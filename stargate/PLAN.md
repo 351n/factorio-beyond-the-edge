@@ -2,97 +2,80 @@
 
 This is the single planning document for `bte-stargate`. Everything here is a proposal, not a promise. Shipped behaviour lives in [README.md](README.md) and [`docs/`](docs/).
 
-All standalone mechanics of the first release are implemented, tested, and documented:
+The **Asked** column counts players who asked for an item after the 0.1 launch, across the YouTube video comments, the Mod Portal threads, and the Reddit post (up to 2026-12-12). Items are listed in order of priority. Priority weighs demand, effort, and how well the item fits the mod.
 
-- Three-technology progression: **Experimental Gates**, then a first random jump, then **Controllable Stargate Jumps**, then **Stargate Rail Transit**.
-- Random landings on solid ground.
-- Construction.
-- Adaptive power bank.
-- Reciprocal pairing.
-- Travel for characters, vehicles, and enemies.
-- Train station transit, one carriage at a time.
-
-The **Asked** column counts players who asked for an item after the 0.1 launch (YouTube video comments, Mod Portal threads, and the Reddit post, up to 2026-12-12). It shows demand, not priority.
+Lore framing for the restrictions below: the engineer did not copy the show's gate. He built his own from references found in Fulgoran ruins, and the Fulgorans were not the original builders either. That is why the first gates follow the old limits, and why late research can lift them.
 
 ---
 
-## 1. Next Release
+## 1. Fixes and Quick Wins
 
-Items already promised in public replies.
+| # | Item | Asked | Notes |
+| --- | --- | --- | --- |
+| 1 | **Check the receiving gate power rule** | — | The README says only the sending gate needs power, even for trains. Replies to players said automatic trains need both gates powered. Check the code and correct whichever is wrong. |
+| 2 | **Quieter travel sound** | 4 | A volume setting, and a passing sound closer to the show. One player asked for a sound pack with the original sounds. The rework waits for new reference recordings. Method: [`docs/dev/generated-assets.md`](../docs/dev/generated-assets.md). |
+| 3 | **Combat robots follow the player** | — | Robots following a character cross the gate with it. |
 
-| Item | Asked | Notes |
-| --- | --- | --- |
-| **Quieter travel sound** | 3 | A volume setting, and a passing sound closer to the show. The rework waits for new reference recordings. Method: [`docs/dev/generated-assets.md`](../docs/dev/generated-assets.md). |
-| **Kawoosh** | 5 | The opening splash, animation, and sound. It ships only if it looks good; otherwise it stays out. Top Reddit comment (145 upvotes). |
-| **Combat robots follow the player** | — | Robots following a character cross the gate with it. |
+## 2. Kawoosh
 
----
+Asked 8 times. The top Reddit comment (146 upvotes) asks for it.
 
-## 2. Lore Mode
+- The opening splash, with animation and sound. It ships only if it looks good.
+- A **deadly kawoosh** as a lore rule (asked 3 times): anything in front of the gate when it opens is destroyed. A later iris could protect the gate.
 
-A **Hardcore lore** map setting, plus separate settings for each rule, for players who want the show's rules. Normal play stays as it is.
+## 3. Balance and Lore Mode
 
-Lore framing: the engineer did not copy the show's gate. He built his own from references found in Fulgoran ruins, and the Fulgorans were not the original builders either. That is why the first gates follow the old limits, and why research can lift them.
+The most common feedback. About 15 players said the gates are too strong or make space platforms pointless. Several suggested the unlock should come later, such as with promethium science or after the Shattered Planet.
 
-| Rule | Asked | Behaviour |
-| --- | --- | --- |
-| **38-minute limit** | 5 | A gate closes after 38 minutes open. A cooldown follows, longer after a longer activation. |
-| **One-way travel** | 5 | Only the dialling side can be entered. The return trip needs the other gate to dial. |
-| **One active gate per planet** | 5 | Only one gate per planet can be open at a time, for sending or receiving. |
-| **Travel energy cost** | 3 | Energy per person, vehicle, wagon, and cargo, maybe scaled by distance. The gate does not check first. It exposes circuit signals (energy level, destination, estimated cost per person, empty wagon, and loaded wagon), so players can sort trains in a depot before the gate. If energy runs out mid-transfer, the gate closes: the train is cut, and the middle wagons are destroyed. |
-| **Distance-based opening cost** | 4 | Opening costs more for farther worlds, such as Aquilo. |
-| **Deadly kawoosh** | 2 | Anything standing in front of the gate when it opens is destroyed. A later iris could protect the gate. |
-| **Late unlocks** | 8 | Two-way travel, several gates per planet, and other conveniences need very late research using every science pack. Lore mode raises the cost a lot, or locks them out. Answers the "makes space platforms useless" comments. |
+A **Hardcore lore** map setting turns on all the rules below, and each rule also has its own setting. Without these settings, the advanced features (several gates per planet, two-way travel, continuous operation) need very late research using every science pack.
 
-Open questions:
+| # | Rule | Asked | Behaviour |
+| --- | --- | --- | --- |
+| 1 | **One-way travel** | 9 | Only the dialling side can be entered. The return trip needs the other gate to dial. |
+| 2 | **One active gate per planet** | 8 | Only one gate per planet can be open at a time, for sending or receiving. |
+| 3 | **38-minute limit** | 8 | A gate closes after 38 minutes open. A cooldown follows, longer after a longer activation. |
+| 4 | **Travel energy cost** | 7 | Energy for opening scales with distance, such as more for Aquilo. Energy for travel scales with the weight of each person, vehicle, wagon, and cargo. The gate does not check first. If energy runs out mid-transfer, the gate closes, the train is cut, and the middle wagons are destroyed. Circuit signals (energy level, destination, and estimated cost) let players sort trains before the gate. One player suggested 10 GW upkeep instead of 1 GW. |
+| 5 | **Promethium fuel** | 2 | The gate consumes promethium, either as asteroid chunks or as a crafted power cell, while open. |
+| 6 | **Explosion when destroyed** | 1 | A destroyed open gate explodes, like the show's overloaded gates. |
 
-- Whether a receiving gate should still need power for automatic trains, so rail signals can confirm a clear exit.
-- Whether a gate should close early when nothing has passed through for a while (asked once).
+Open question: whether a gate should close early when nothing has passed through for a while (asked once).
 
----
+## 4. Circuit Dialling
 
-## 3. Circuit Dialling
+Asked 7 times.
 
-Asked 5 times (Mod Portal, YouTube).
-
-- Circuit signals set a gate's destination, so one gate can serve several worlds on a timer or on demand. Signal symbol sequences could act as gate addresses.
-- Trains already on their way are not redirected. A train only enters when its next stop is on the dialled world; otherwise it waits at the signal before the gate. Chain signals and a stacker before the gate let several trains wait for their world.
+- Circuit signals set a gate's destination, so one gate can serve several worlds on a timer or on demand. Signal sequences could act as gate addresses.
+- Trains already on their way are not redirected. A train enters only when its next stop is on the dialled world; otherwise it waits at the signal before the gate. Chain signals and a stacker before the gate let several trains wait for their world.
 - LTN and Cybersyn 2 trains can try to reroute when a gate changes its target.
-- A player asked that the usual "no path" alert apply when no gate leads to the next stop, the same as when a rail is removed.
+- The usual "no path" alert applies when no gate leads to the next stop, the same as when a rail is removed.
 
----
+## 5. Dialling Visuals
 
-## 4. Visuals
+| # | Item | Asked | Notes |
+| --- | --- | --- | --- |
+| 1 | **Turning inner ring and chevrons** | 10 | The ring turns and the chevrons lock one by one while dialling. Many upvotes on Reddit. Fits circuit dialling and the ancient gates of Homecoming Journey best. One player prefers the current look, without the show's symbols. |
+| 2 | **Rougher look** | 1 | The ring looks too clean for an engineer working from scraps. |
+| 3 | **Entry ramp** | 1 | A ramp in front of the ring, so cars do not drive over the lip. |
+| 4 | **Other orientations** | 3 | Entry from the sides or the top. The current angle relies on the ring hiding wagons while they pass, so other angles do not look right. Low priority. |
 
-| Item | Asked | Notes |
-| --- | --- | --- |
-| **Turning inner ring and chevrons** | 6 | The ring turns and the chevrons light one by one while dialling. Fits circuit dialling and the ancient gates of Homecoming Journey best. |
-| **Rougher look** | 1 | The ring looks too clean for an engineer working from scraps. |
-| **Entry ramp** | 1 | A ramp in front of the ring, so cars do not drive over the lip. |
-| **Other orientations** | 2 | Entry from the sides or the top. The current angle relies on the ring hiding wagons while they pass, so other angles may not look right. |
+## 6. Integrations
 
----
-
-## 5. Integrations
-
-- **Space Exploration recipes** (asked once, publicly proposed). With SE installed, the kit and the site use SE materials:
+- **Space Exploration recipes** (asked twice). With SE installed, the kit and the site use SE materials:
   - Kit: 16 naquium processors, 4 naquium tessaracts, 10 holmium solenoids, 8 efficiency modules 6, and 100 refined concrete.
   - Site: 300 naquium plates, 200 aeroframe scaffolds, 200 heavy composites, and 200 superconductive cables.
   - Research needs deep space science 4. No arcospheres.
   - Needs checking: the SE 0.7 item names, and random jumps to SE orbits and asteroid fields.
 - **Project Cybersyn:** LTN and Cybersyn 2 are supported ([README](README.md#logistic-train-networks), [`docs/logistic-trains.md`](docs/logistic-trains.md)). The original Project Cybersyn has no API for surface connections added by another mod. Support waits for one.
 
----
+## 7. Ideas Under Evaluation
 
-## 6. Ideas Under Evaluation
+Mentioned by players, not yet decided. Ordered by demand.
 
-Mentioned by players, not yet decided.
-
+- **Incoming visitors** (3): gates nobody dialled open from outside and bring hostile forces.
 - **Hardcore trains** (2): no automatic choice of exit track, trains keep their side, a double-track gate cannot send to a single-track gate, and a bad layout derails the train. Alternatively, allow only one centred track.
 - **Whole train arrives at once** (1): carriages appear only after the whole train has entered.
-- **Gates on space platforms** (1).
-- **Incoming visitors** (2): others dial in from outside, bringing hostile forces.
-- **Earlier unlock** (1): a shorter tech tree, reachable around Fulgora.
+- **Gates on space platforms** (1): a setting that ignores the gravity limit. Trains on platforms would need another mod.
+- **Earlier unlock** (1): a shorter tech tree, reachable around Fulgora. Most players ask for the opposite.
 - **Multi-gate routing:** whether a station gate should address several destination gates through circuit signals. Standalone gates currently keep one reciprocal partner by design.
 - **Interactive client spot checks** in a live client window:
   - Cutscene skipping with several riders.
@@ -101,9 +84,9 @@ Mentioned by players, not yet decided.
 
   Automated screenshot probes are documented in [`docs/testing.md`](docs/testing.md#seeing-what-is-drawn).
 
----
+Not planned: pollution and logistic robots crossing gates.
 
-## 7. Homecoming Journey Integration Boundary (`S4`)
+## 8. Homecoming Journey Integration Boundary (`S4`)
 
 This work is owned jointly with [Homecoming Journey](../homecoming-journey/PLAN.md) once the campaign mod is implemented. `bte-stargate` stays standalone. It has no hard dependency on [Mechanoids](../mechanoids/PLAN.md), Warp Drive, Space Lab, or Homecoming Journey.
 
