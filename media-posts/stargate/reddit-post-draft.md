@@ -1,5 +1,7 @@
 # Reddit post (r/factorio)
 
+Posted on r/factorio (https://www.reddit.com/r/factorio/comments/1yibelv/factorio_stargate_yes_even_trains_and_spidertrons/).
+
 A link post to the YouTube video (<https://www.youtube.com/watch?v=GeVcboYy4k0>) with the Modded flair, and the text below as the first comment from the author. See the plan in [media-strategy.md](media-strategy.md#the-reddit-post).
 
 Paste the comment in Markdown mode, so the table and bullets keep their formatting.
