@@ -1,0 +1,83 @@
+# Mod emulators
+
+Browser pages that show each mod's building as the game draws it, with the game's sprites and sounds. They are for quick feedback on visuals, sounds, and effects without starting Factorio. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for how they are built.
+
+| Page | Shows |
+| --- | --- |
+| [`stargate/`](stargate/index.html) | Construction stages, activation with the Kawoosh burst, the open veil, shutdown, a walk through, a train passing, freezing, and the ruin. |
+| [`warp-drive/`](warp-drive/index.html) | The drive's states, the warp field effects, and its sounds. |
+| [`spacelab/`](spacelab/index.html) | The Growth Facility with each specimen, idle and working. No sound, because it only uses vanilla sounds. |
+
+## Running locally
+
+The pages read the mod's files from the repository, so they need a web server rooted at the repository. Opening the HTML file directly does not work, because browsers block reading local files.
+
+```sh
+python3 -m http.server 8791 --bind 127.0.0.1
+```
+
+Then open `http://127.0.0.1:8791/tools/html-emulator/`. The pages need no build step. Pixi, the WebGL renderer, is committed in `vendor/`.
+
+## Using a page
+
+The building is shown in the middle of the page at a fixed size. The panel on the right holds the controls. It is 450 pixels wide and fits a laptop screen without scrolling.
+
+- **Quick actions** at the top of the panel: the actions used most, such as the Warp Drive's **Charge and engage** and **Disengage**, the Stargate's gate states and travel, the Growth Facility's state, and **Pause**.
+- The page's own sections, such as the Stargate's **Construction**, **Travel**, **Train station**, and **Scene**.
+- **View and playback**, shared by all pages:
+  - **Zoom:** 100% is the closest zoom in the game, 96 pixels per tile, at the same size as the game window on the same screen. The view scrolls when it is larger than the window. Each page remembers its zoom. Until a zoom is saved, a narrow window starts zoomed out so the whole view fits its width.
+  - **Speed:** scales game time, from 0.1 to 2 times. Sounds follow it, so their pitch changes too.
+  - **Pause:** stops game time and sound. The space bar does the same.
+  - **Volume:** sound is on by default. Browsers start it after the first click or key press on the page. Move the slider to 0 to mute. The level is shared by all pages.
+
+On a phone (a window up to 760 pixels wide), the view fills the screen and the quick actions sit below it. The menu button at the top right opens every other control. Escape closes it.
+  - **Speed:** scales game time, from 0.1 to 2 times. Sounds follow it, so their pitch changes too.
+  - **Pause:** stops game time and sound. The space bar does the same.
+  - **Volume:** sound is on by default. Browsers start it after the first click or key press on the page. Move the slider to 0 to mute. The level is shared by all pages.
+
+Only the Stargate has a **Night** switch. The Warp Drive and the Growth Facility stand on space platforms, where it is always day. As in the game, game lights such as the Warp Drive's charge flashes therefore do not show there.
+
+### Stargate activation
+
+**Activate** plays the complete opening once. The rim lights up and the centre flares as the veil forms. The burst pulls back, rebounds, and settles into the active veil. Press **Activate** to replay it. The **Speed** slider slows the motion for inspection. A track makes the veil's transparency easier to judge.
+
+The [activation demo](http://127.0.0.1:8791/tools/html-emulator/stargate/?activate) uses the selected draft, candidate 45. The mod supplies the gate, active veil, and shutdown. The WebP adds the moving burst. Its JSON tells the emulator how to reveal the active veil behind the white band and how to bring it back during recoil. See the [design history and reproduction steps](../../stargate/docs/kawoosh.md) before replacing the two files.
+
+## Principles
+
+- **The game's files.** By default each page loads the same PNG sheets the mod ships (`<mod>/graphics/`) and reads each sheet's size, offset, and frame layout from the `.lua` file next to it, as the prototypes do with `util.sprite_load`. Sounds come from `<mod>/resources/audio/`. The draft Stargate activation described above is the exception.
+- **The game's rules, read from the game.** Each page's `game-data.json` holds the constants of the mod's scripts and the values of its resolved prototypes: frame counts, blend modes, glow flags, tints, animation speeds, timings, and sounds. `npm run game-data` regenerates it with Factorio, and the tests fail when it is stale. Draw order and the few values the mod does not define stay in the page code, each with a comment.
+- **Game time.** Animations run at 60 ticks a second, and frame timing follows the prototype's `animation_speed`. The Speed slider scales game time.
+- **Night as in the game.** At night the world is multiplied by a lightmap of the ambient colour, the game's lights, and every `draw_as_glow` layer, as Factorio does. Compared with a game screenshot at midnight, the Stargate's colours match to within two levels out of 255.
+- **Shared parts.** `common/` holds the page shell, the drawing layer, asset loading, sound, floors, and controls. Each page has a model (`<mod>/model.js`, its state machine, tested in Node) and a view (`<mod>/main.js`).
+- **Ground.** `common/ground.webp` (Nauvis grass) and `common/platform.webp` (space platform floor) are cropped, half-size copies of the game's terrain, so each building stands on the ground it is built on: the Stargate on grass, and the Warp Drive and Growth Facility on a platform.
+
+## Development options
+
+Add these to a page's address:
+
+| Option | Effect |
+| --- | --- |
+| `?out=<dir>` | Loads `render.mjs` output from `tools/sprites/out/<dir>/` instead of the mod, to preview renders before exporting. `?out=.` reads `tools/sprites/out/` itself. |
+| `?sounds=<dir>` | Plays sounds from `<dir>` (relative to the page), under the mod's file names, to audition new sounds before replacing the mod's files. |
+| `?activate` | Stargate only: plays the activation on page load. |
+| `?kawoosh=local` | Stargate only: reads the latest burst PNG and metadata from `tools/sprites/out/` while tuning the animation. `?out=` still selects the gate artwork. |
+| `?capture` | Waits for scripted frames instead of playing, and exposes `showFrame(variant, frame)` for `tools/sprites/gif.mjs --showcase` and the visual tests. Stargate variants take flags, such as `active@night,double`, and the Stargate also exposes `showBurst` for the burst alone. Use `?capture&activate` to inspect the full burst frame by frame. |
+
+`tools/sprites/out/` is a local cache that can lag behind the mod. An old render there once drew the Stargate's veil at twice its size, so check the default mode before judging a render.
+
+## Checking changes
+
+From `tools/html-emulator/`, after `npm install`:
+
+```sh
+npm test            # type check, unit tests, and browser tests (smoke, every control, visual references)
+npm run game-data   # after changing a mod's scripts or prototypes: regenerate <mod>/game-data.json
+npm run references  # after an intended visual change: rewrite tests/reference/
+```
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md#tests) for what each test covers.
+
+## Publishing
+
+The pages only use relative paths inside the repository, so they work on GitHub Pages when the site is served from the repository root. The emulators are then at `/tools/html-emulator/`.
