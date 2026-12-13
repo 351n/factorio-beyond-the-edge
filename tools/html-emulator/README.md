@@ -80,4 +80,8 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md#tests) for what each test covers.
 
 ## Publishing
 
+`./deploy.sh` publishes the pages to the `gh-pages` branch, which GitHub Pages serves at <http://olekboiko.com/factorio-beyond-the-edge/>. The branch keeps the repository's paths, so the pages read the same files as locally. It holds this folder (without `node_modules/` and `tests/`) and each mod's `graphics/` and `resources/`.
+
+## Publishing
+
 The pages only use relative paths inside the repository, so they work on GitHub Pages when the site is served from the repository root. The emulators are then at `/tools/html-emulator/`.
