@@ -28,7 +28,7 @@ This document describes how the mod emulators in `tools/html-emulator/` are buil
 | `common/audio.js` | Sound through the Web Audio API, following the game clock. |
 | `common/game-data.js` | Checks and types the values read from `game-data.json`. |
 | `common/math.js` | Seeded randomness, frame timing, and recording variants. |
-| `vanilla/` | Base game sprites copied by `vanilla/extract.mjs`, with their layout in `sheets.json`. |
+| `vanilla/` | Base game objects flattened into one picture each by `vanilla/extract.mjs`, with their sizes in `sheets.json`. |
 | `common/ground.js` | Pre-renders the grass, platform floor, and starfield into textures. |
 | `common/ui.js` | Control panel parts: sections, choices, action buttons, switches, and sliders. |
 | `game-data/` | The generator for `game-data.json`: `spec.js` (what each page reads), `lua.js` (the Lua constant reader), `generate.mjs`. |
@@ -66,7 +66,7 @@ Types live in `.ts` files that hold only type declarations. JavaScript files imp
 
 ## Vanilla sprites
 
-The Stargate page draws the game's own locomotive, cargo wagon, character, tank, and straight rail. `vanilla/extract.mjs` copies them from the local Factorio install into `vanilla/`. It crops only the directions the page needs (north and south), writes each as a WebP strip, and records each strip's size, shift, and frame count in `vanilla/sheets.json`. Sizes and shifts come from the base game's prototypes. `loadVanilla` in `common/assets.js` loads them as ordinary sheets. Masks take the runtime tints the game applies: the default player colour for the character and tank, and the prototypes' default colours for the locomotive and wagon. Run `node vanilla/extract.mjs` again after a game update. `FACTORIO_DATA` points it at another install.
+The Stargate page draws the game's own locomotive, cargo wagon, character, tank, and straight rail. `vanilla/extract.mjs` reads them from the local Factorio install and flattens each object into one WebP picture in `vanilla/`, as a screenshot would show it. Each picture holds the shadow at half strength, the body, and the mask in its runtime colour: the default player colour for the character and tank, and the prototypes' default colours for the locomotive and wagon. There are two pictures, facing north and south, for the locomotive, character, and tank. The single wagon picture serves both ways. The rail is one seamless 2-tile length of all its layers. `vanilla/sheets.json` gives each picture's size and its shift from the entity's centre. Sizes and shifts come from the base game's prototypes. `loadVanilla` in `common/assets.js` loads the pictures as ordinary sheets. Run `node vanilla/extract.mjs` again after a game update. `FACTORIO_DATA` points it at another install.
 
 ## Model and view
 
