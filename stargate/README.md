@@ -162,6 +162,26 @@ Clicking a station gate, or its station on the map, opens the Stargate window. R
 
 Characters, vehicles, and units can still use a station gate. They emerge along the center median on double-track gates, or beside the rail on single-track gates.
 
+### Cross-planet train schedules
+
+Trains cannot find a path to a station on another planet. To cross between planets, a schedule lists the gate's station as a stop before the stations on the far side. Trains drive into the gate's station without stopping, come out of the partner gate, and continue to the next stop.
+
+The train schedule window only lists stations on the train's current planet. However, it keeps stops that were added on another planet. A two-planet route is therefore built in two steps:
+
+1. On the first planet, add the local stations and then the gate leading to the second planet.
+2. Send the train through the gate, either automatically or by driving it manually. On the second planet, add the stations there, followed by the gate leading back.
+
+Worked example, with a gate named "Nauvis Gate" on Nauvis and its partner "Vulcanus Gate" on Vulcanus:
+
+| Stop | Planet | Action |
+| --- | --- | --- |
+| Iron Plate Pickup | Nauvis | Load iron plates. |
+| Nauvis Gate | Nauvis | Pass through to Vulcanus. |
+| Iron Plate Drop | Vulcanus | Unload iron plates. |
+| Vulcanus Gate | Vulcanus | Pass through to Nauvis. |
+
+**Tip:** A train sent to a station on another planet without a gate stop before it reports "No path". Manually driving the train through the gate also gets it moving again, but the schedule still needs the gate stop for the next trip.
+
 ### Signaling and transit rules
 
 1. **Built-in entry signal:** Each gate has its own rail signal at the entrance of the departure lane. It is linked to the partner gate and shows whether the arrival side is free. It turns green when all of these are true:
