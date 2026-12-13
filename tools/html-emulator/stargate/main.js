@@ -264,9 +264,6 @@ void startEmulator({
       value: state.phase,
       onChange: (value) => { setPhase(state, value); refresh(); }
     });
-    const { build } = construction.actions({
-      build: { label: "Build (timeline)", onClick: () => { startBuild(state); refresh(); } }
-    });
     const gate = panel.quick().choice({
       options: [{ value: "closed", label: "Closed" }, { value: "frozen", label: "Frozen" }, { value: "activating", label: "Activate", title: "Plays the opening; press again to replay" },
         { value: "active", label: "Active" }, { value: "closing", label: "Shut down" }],
@@ -286,11 +283,13 @@ void startEmulator({
       trainOut: { label: "Train arrives", onClick: () => startTrain(state, "out") }
     });
     const station = panel.section("Train station");
-    const rails = station.choice({
-      label: "Tracks",
+    const rails = panel.quick().choice({
       options: [{ value: "off", label: "None" }, { value: "single", label: "One track" }, { value: "double", label: "Two tracks" }],
       value: state.rails,
       onChange: (value) => { state.rails = value; refresh(); }
+    });
+    const { build } = panel.quick().actions({
+      build: { label: "Build", title: "Plays the construction timeline", onClick: () => { startBuild(state); refresh(); } }
     });
     // Tiles a second, up to the game's MAX_SPEED; km/h is tiles a second times 3.6.
     const trainSpeed = station.slider({ label: "Train speed", min: 3, max: SCRIPTS.railway.MAX_SPEED * 60, step: 1, value: state.trainSpeed,

@@ -19,7 +19,7 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .app { display: grid; grid-template-columns: minmax(0, 1fr) 450px; height: 100vh; height: 100dvh; }
 
 /* The view: the canvas keeps its own size and scrolls when it is larger than the window. */
-.stage { overflow: auto; display: flex; }
+.stage { overflow: auto; display: flex; touch-action: pan-x pan-y; }
 .frame { margin: auto; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 #view { display: block; background: #000; box-shadow: 0 0 0 1px var(--line), 0 8px 30px rgb(0 0 0 / 0.5); }
 .status { color: #8fd8f5; min-height: 1.4em; text-align: center; }
@@ -32,10 +32,12 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .back::before { content: "‹ "; }
 .back:hover { color: var(--text); }
 .quick { background: #15171a; border-bottom: 1px solid var(--line); }
-.quick .section { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.quick .section { display: flex; flex-wrap: wrap; align-items: center; }
 .quick .row { flex: 1 1 100%; }
 .quick .actions { display: flex; flex-wrap: wrap; flex: 1 1 auto; }
 .quick .action { flex: 1 1 auto; text-align: center; }
+.icons { display: flex; gap: 6px; flex: none; margin-left: auto; }
+.action.icon { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; }
 .menu { display: flex; flex-direction: column; flex: 1; }
 .controls.footer { margin-top: auto; border-top: 1px solid var(--line); background: #15171a; }
 .menu-button { display: none; width: 38px; height: 34px; flex: none; padding: 0; background: var(--raised) no-repeat center / 18px 14px;
@@ -53,7 +55,9 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .label { color: var(--muted); }
 .note { margin: 0; color: var(--muted); font-size: 12px; }
 .note[hidden] { display: none; }
-.fps { font-variant-numeric: tabular-nums; }
+/* The frame rate in the view's top right corner, white like the game's FPS counter. */
+.fps { position: fixed; top: 8px; right: calc(450px + 12px); z-index: 5; color: #fff; font: 14px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 2px #000, 0 1px 2px #000; pointer-events: none; }
 
 button { font: inherit; color: var(--text); cursor: pointer; }
 button:disabled { opacity: 0.35; cursor: default; }
@@ -90,7 +94,9 @@ button:disabled { opacity: 0.35; cursor: default; }
   .stage { grid-row: 2; }
   .quick { grid-row: 3; border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
   .quick .action, .segmented button { padding: 8px 10px; }
+  .quick .action.icon { width: 40px; height: 36px; padding: 0; }
   .frame { padding: 8px; }
+  .fps { top: 60px; right: 10px; }
   .menu-button { display: block; }
   .menu { display: none; position: fixed; inset: 52px 0 0 0; z-index: 10; overflow-y: auto; background: var(--panel); }
   .menu-open .menu { display: flex; }

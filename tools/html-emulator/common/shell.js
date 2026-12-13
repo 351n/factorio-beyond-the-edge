@@ -3,7 +3,7 @@
 // frame the shell advances the page's model (`update`), then draws it (`draw`).
 /** @import { Bounds, Clock, PageSpec } from "./types.ts" */
 import { Container, autoDetectRenderer } from "pixi.js";
-import { params, textures } from "./assets.js";
+import { downloads, params, textures } from "./assets.js";
 import { Painter } from "./painter.js";
 import { Panel } from "./ui.js";
 
@@ -35,6 +35,49 @@ function h(tag, attributes = {}, children = []) {
 const widthOf = (b) => b.right - b.left;
 /** @param {Bounds} b */
 const heightOf = (b) => b.bottom - b.top;
+
+/**
+ * Zooms with two fingers on a touch screen, and with a trackpad pinch (a wheel event with Ctrl).
+ * The view keeps the point between the fingers in place, like the game's zoom keeps the cursor.
+ * @param {HTMLElement} view the scrolling element around the canvas
+ * @param {() => number} get
+ * @param {(zoom: number) => void} set
+ */
+function pinchZoom(view, get, set) {
+  /** Scales the zoom by `factor`, keeping the point at (x, y) in the window under the same spot. */
+  const scale = (/** @type {number} */ factor, /** @type {number} */ x, /** @type {number} */ y) => {
+    const before = get();
+    set(before * factor);
+    const ratio = get() / before;
+    const box = view.getBoundingClientRect();
+    const px = x - box.left, py = y - box.top;
+    view.scrollLeft = (view.scrollLeft + px) * ratio - px;
+    view.scrollTop = (view.scrollTop + py) * ratio - py;
+  };
+  /** @type {{ distance: number } | null} */
+  let pinch = null;
+  /** @param {TouchList} t */
+  const measure = (t) => {
+    const a = /** @type {Touch} */ (t[0]), b = /** @type {Touch} */ (t[1]);
+    return { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+  };
+  view.addEventListener("touchstart", (event) => {
+    if (event.touches.length === 2) pinch = { distance: measure(event.touches).distance };
+  }, { passive: true });
+  view.addEventListener("touchmove", (event) => {
+    if (!pinch || event.touches.length !== 2) return;
+    event.preventDefault();
+    const now = measure(event.touches);
+    if (now.distance > 0 && pinch.distance > 0) scale(now.distance / pinch.distance, now.x, now.y);
+    pinch.distance = now.distance;
+  }, { passive: false });
+  view.addEventListener("touchend", (event) => { if (event.touches.length < 2) pinch = null; });
+  view.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    scale(Math.exp(-event.deltaY / 100), event.clientX, event.clientY);
+  }, { passive: false });
+}
 
 /**
  * Builds the page and runs it.
@@ -79,7 +122,14 @@ export async function startEmulator(spec) {
     });
     const stage = new Container();
     const painter = new Painter(renderer, stage);
+    const showLoading = () => {
+      const left = downloads.requested - downloads.finished;
+      status.textContent = left > 0 ? `Loading… ${downloads.finished} of ${downloads.requested} files` : "Loading…";
+    };
+    downloads.onChange = showLoading;
+    showLoading();
     await spec.load();
+    downloads.onChange = null;
     painter.warm(textures);
 
     const panel = new Panel(controls, quick);
@@ -92,15 +142,27 @@ export async function startEmulator(spec) {
     const clock = { time: 0, dt: 0, paused: false };
     const playback = new Panel(footer).section("View and playback");
     const zoom = playback.slider({
-      label: "Zoom", min: 0.1, max: 2, step: 0.05, title: "100% is the game's closest zoom.",
+      label: "Zoom", min: 0.1, max: 2, step: 0.01, title: "100% is the game's closest zoom.",
       value: Number(localStorage.getItem(zoomKey) ?? Math.max(0.1, Math.min(ZOOM_DEFAULT, fitZoom))),
       format: (v) => `${Math.round(v * 100)}%`, onChange: (v) => localStorage.setItem(zoomKey, String(v))
     });
     const speed = playback.slider({ label: "Speed", min: 0.1, max: 2, step: 0.05, value: 1, format: (v) => `${v.toFixed(2)}×` });
-    const pause = panel.quick().actions({ pause: { label: "Pause", title: "Space", onClick: () => togglePause() } }).pause;
+    /** @param {number} value */
+    const setZoom = (value) => {
+      zoom.value = Math.min(2, Math.max(0.1, Math.round(value * 100) / 100));
+      localStorage.setItem(zoomKey, String(zoom.value));
+      // Resize now, not on the next frame, so a pinch can scroll the larger canvas straight away.
+      layout();
+    };
+    const { pause } = panel.quick().icons({
+      zoomOut: { icon: "zoomOut", label: "Zoom out", onClick: () => setZoom(zoom.value / 1.25) },
+      zoomIn: { icon: "zoomIn", label: "Zoom in", onClick: () => setZoom(zoom.value * 1.25) },
+      pause: { icon: "pause", label: "Pause (Space)", onClick: () => togglePause() }
+    });
+    pinchZoom(view, () => zoom.value, setZoom);
     const togglePause = () => {
       clock.paused = !clock.paused;
-      pause.setLabel(clock.paused ? "Resume" : "Pause");
+      pause.set(clock.paused ? "play" : "pause", clock.paused ? "Resume (Space)" : "Pause (Space)");
       pause.setActive(clock.paused);
     };
     addEventListener("keydown", (event) => {
@@ -120,8 +182,8 @@ export async function startEmulator(spec) {
       sounds.onChange(showHint);
       showHint();
     }
-    const fps = playback.note("");
-    fps.classList.add("fps");
+    const fps = h("div", { class: "fps", "aria-hidden": "true" });
+    document.body.append(fps);
 
     /** Resizes the canvas to the page's bounds at the current zoom; returns pixels per tile. */
     const layout = () => {
@@ -180,7 +242,7 @@ export async function startEmulator(spec) {
         draw();
         frames++;
         if (ms - fpsSince >= 500) {
-          fps.textContent = `${Math.round(frames * 1000 / (ms - fpsSince))} frames a second`;
+          fps.textContent = `FPS: ${Math.round(frames * 1000 / (ms - fpsSince))}`;
           frames = 0;
           fpsSince = ms;
         }

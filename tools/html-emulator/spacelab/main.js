@@ -43,9 +43,7 @@ void startEmulator({
   },
 
   controls(panel) {
-    const building = panel.section("Building");
-    const recipe = building.choice({
-      label: "Recipe",
+    const recipe = panel.quick().choice({
       options: [{ value: "none", label: "None" }, ...PROTOTYPES.recipes.map((r) => ({ value: r.name, label: shortLabel(r) }))],
       value: state.recipe ?? "none",
       onChange: (value) => { state.recipe = value === "none" ? null : value; state.progress = 0; refresh(); }
