@@ -24,11 +24,13 @@ const state = createModel();
 let model;
 /** @type {Texture} */
 let floor;
-/** @type {{ recipe: Choice<string>, mode: Choice<Mode>, floor: Toggle, shadow: Toggle, lights: Toggle }} */
+/** @type {{ recipe: Choice<string>, mode: Choice<Mode | "none">, floor: Toggle, shadow: Toggle, lights: Toggle }} */
 let ui;
 
-/** "bte-biter-egg-incubation" to "Biter egg" @param {typeof PROTOTYPES.recipes[number]} recipe */
-const shortLabel = (recipe) => recipe.label.replace(/ (cultivation|incubation)$/, "");
+/** "bte-biter-egg-incubation" to "Biter", so the four recipes fit one row on a phone. @param {typeof PROTOTYPES.recipes[number]} recipe */
+const shortLabel = (recipe) => recipe.label.replace(/( egg)? (cultivation|incubation)$/, "");
+/** The recipe picked last, restored when a state is chosen while no recipe is set. */
+let lastRecipe = PROTOTYPES.recipes[0]?.name ?? null;
 
 void startEmulator({
   title: "Growth Facility",
@@ -43,15 +45,25 @@ void startEmulator({
   },
 
   controls(panel) {
+    // Two rows: the recipes, then the state, where "No recipe" clears the recipe.
     const recipe = panel.quick().choice({
-      options: [{ value: "none", label: "None" }, ...PROTOTYPES.recipes.map((r) => ({ value: r.name, label: shortLabel(r) }))],
-      value: state.recipe ?? "none",
-      onChange: (value) => { state.recipe = value === "none" ? null : value; state.progress = 0; refresh(); }
+      options: PROTOTYPES.recipes.map((r) => ({ value: r.name, label: shortLabel(r), title: r.label })),
+      value: state.recipe ?? "",
+      onChange: (value) => { state.recipe = lastRecipe = value; state.progress = 0; refresh(); }
     });
     const mode = panel.quick().choice({
-      options: [{ value: "working", label: "Working" }, { value: "idle", label: "No ingredients" }, { value: "nopower", label: "No power" }],
+      options: [{ value: /** @type {const} */ ("none"), label: "No recipe" }, { value: /** @type {const} */ ("working"), label: "Working" },
+        { value: /** @type {const} */ ("idle"), label: "No ingredients" }, { value: /** @type {const} */ ("nopower"), label: "No power" }],
       value: state.mode,
-      onChange: (value) => { state.mode = value; }
+      onChange: (value) => {
+        if (value === "none") state.recipe = null;
+        else state.mode = value;
+        if (state.recipe === null && value !== "none") {
+          state.recipe = lastRecipe;
+          state.progress = 0;
+        }
+        refresh();
+      }
     });
     const scene = panel.section("Scene");
     ui = {
@@ -99,6 +111,7 @@ void startEmulator({
 });
 
 function refresh() {
-  ui?.mode.setDisabled(state.recipe === null);
-  ui?.mode.setCleared(state.recipe === null);
+  if (!ui) return;
+  ui.recipe.setCleared(state.recipe === null);
+  ui.mode.value = state.recipe === null ? "none" : state.mode;
 }

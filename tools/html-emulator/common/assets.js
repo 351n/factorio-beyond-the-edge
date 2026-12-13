@@ -2,6 +2,7 @@
 // tools/html-emulator/<mod>/index.html.
 /** @import { Model, ModelMeta, ModelSource, Sheet, SheetData, SheetMeta } from "./types.ts" */
 import { ImageSource, Rectangle, Texture } from "pixi.js";
+import VANILLA from "../vanilla/sheets.json" with { type: "json" };
 
 export const params = new URLSearchParams(location.search);
 export const REPO = "../../../";
@@ -193,4 +194,22 @@ async function gameModel(source) {
     sheets[layer] = makeSheet(texture, sheet, data);
   }));
   return { meta, sheets };
+}
+
+/**
+ * Loads vanilla sprites copied from the game by vanilla/extract.mjs, such as the locomotive or the
+ * character, keyed by name. Each is a strip of frames laid out by vanilla/sheets.json.
+ * @template {keyof typeof VANILLA} K
+ * @param {readonly K[]} names
+ * @returns {Promise<Record<K, Sheet>>}
+ */
+export async function loadVanilla(names) {
+  /** @type {Partial<Record<K, Sheet>>} */
+  const sheets = {};
+  await Promise.all(names.map(async (name) => {
+    const { width, height, shift, line_length, frame_count } = VANILLA[name];
+    const meta = { width, height, line_length, frame_count, shift: /** @type {[number, number]} */ ([shift[0] ?? 0, shift[1] ?? 0]) };
+    sheets[name] = makeSheet(await loadTexture(`../vanilla/${name}.webp`), meta);
+  }));
+  return /** @type {Record<K, Sheet>} */ (sheets);
 }

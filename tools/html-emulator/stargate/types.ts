@@ -38,6 +38,8 @@ export interface TransferPose {
   y: number;
   alpha: number;
   walk: number;
+  /** Set while he runs out of the paired gate, facing the camera; otherwise he faces the gate. */
+  south?: boolean;
   passage?: number;
   label: string;
 }
