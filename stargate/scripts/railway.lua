@@ -1463,11 +1463,21 @@ function Railway.update()
         local flashed = transfer.flashed[front.unit_number] or 0
         if flashed < 1 and (front_y + rear) / 2 <= c.y + RING_PLANE + speed * DEPART_LEAD_TICKS then
           flashed = 1
-          splash(record, layout(record).depart, "bte-stargate-car-in")
+          splash(record, layout(record).depart, "bte-stargate-wagon")
+          -- One quiet liquid body under the whole train, once per transfer on each side.
+          if not transfer.body_in then
+            transfer.body_in = true
+            record.entity.surface.play_sound({path = "bte-stargate-train-body", position = {c.x, c.y + RING_PLANE}})
+          end
         end
         if flashed < 2 and rear <= c.y + RING_PLANE + lead then
           flashed = 2
-          splash(target, layout(target).arrive, "bte-stargate-car-out")
+          splash(target, layout(target).arrive, "bte-stargate-wagon")
+          if not transfer.body_out then
+            transfer.body_out = true
+            local t = center(target)
+            target.entity.surface.play_sound({path = "bte-stargate-train-body", position = {t.x, t.y + RING_PLANE}})
+          end
         end
         transfer.flashed[front.unit_number] = flashed
         local ready = rear <= c.y + RING_PLANE

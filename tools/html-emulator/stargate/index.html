@@ -1,10 +1,10 @@
 <!doctype html>
 <!--
   Stargate emulator: every look of the gate on one page, with the game's own sprites and sounds.
-  See ../README.md for how to serve it and the ?out= and ?sounds= development options.
-  Construction phases, the progress bar, the veil, the status lights
-  (cyan, or red when short of power), the opening and closing animations, and the sounds are the
-  game's; the transfer plays the game's passage and arrival animations and timings, with the same
+  See ../README.md for how to serve it and the ?activate, ?out= and ?sounds= development options.
+  Activate plays the complete draft opening. The construction phases, progress bar, active veil,
+  status lights, shutdown and sounds come from the game. The transfer plays the game's passage
+  and arrival animations and timings, with the same
   gate standing in for the partner. The finished gate is drawn in the game's layers:
   the floor under everything, the building (with the lights below the ring's top), and the upper
   arc with its own lights, which the game draws over spidertrons.
@@ -15,7 +15,7 @@
   body { margin: 0; background: #101113; color: #ddd; font: 13px system-ui, sans-serif; }
   header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 8px 14px; background: #1d1f22; border-bottom: 1px solid #333; }
   h1 { font-size: 15px; margin: 0 8px 0 0; }
-  fieldset { display: flex; gap: 4px; align-items: center; border: 1px solid #3a3d42; border-radius: 4px; padding: 3px 8px; margin: 0; }
+  fieldset { display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; align-items: center; border: 1px solid #3a3d42; border-radius: 4px; padding: 3px 8px; margin: 0; }
   legend { color: #8a8f96; font-size: 11px; padding: 0 3px; }
   button { background: #2c2f33; color: #ddd; border: 1px solid #44484e; border-radius: 3px; padding: 3px 9px; cursor: pointer; }
   button:hover { background: #393d42; }
@@ -47,8 +47,16 @@
     <button data-gate="active">Active</button>
     <button data-gate="closing">Shut down</button>
     <button id="transfer">🚶 Transfer</button>
+    <select id="traveller" title="Who walks or drives through: sets the crossing sound">
+      <option value="person">Person</option>
+      <option value="vehicle">Vehicle</option>
+    </select>
     <button id="train-in">🚂 Train leaves</button>
     <button id="train-out">🚂 Train arrives</button>
+  </fieldset>
+  <fieldset><legend>Train</legend>
+    <label>Speed <input type="range" id="train-speed" min="3" max="72" step="1" value="18"> <span id="train-speed-label"></span></label>
+    <label>Carriages <input type="range" id="train-cars" min="1" max="12" step="1" value="4"> <span id="train-cars-label"></span></label>
   </fieldset>
   <fieldset><legend>Train station</legend>
     <button data-rails="off">Off</button>
@@ -79,6 +87,7 @@ const COT = 1 / Math.tan(50 * Math.PI / 180); // projected height per tile of he
 const RING_Z = 2;                              // ring plane, tiles south of the centre
 const VEIL_CENTER = 2.8;                       // ring axis height
 const VEIL_RADIUS = 4.6;
+const VEIL_DY = 6 / TILE;                      // portal artwork offset, shared with its reveal mask
 const BUILD_SECONDS = 9;                       // the timeline compresses the game's minute
 const STAGES = ["stargate-site", "stargate-stage1", "stargate-stage2", "stargate-stage3", "stargate-stage4", "stargate-stage5"];
 const MODELS = [...STAGES, "stargate", "stargate-ruin"];
@@ -92,6 +101,9 @@ const ARRIVAL_SECONDS = 64 / 60;
 const ARRIVE_AT = 1.9, EXIT_DISTANCE = 5, RUN_SPEED = 9;
 const play = Emulator.soundPlayer("stargate/resources/audio", () => $("sound").checked);
 const sound = (name) => play(`stargate-${name}.ogg`);
+// Like the game's sound prototypes with `variations` (stargate/prototypes/entities.lua): one at random.
+const VARIATIONS = { person: 6, wagon: 6 };
+const crossing = (name) => sound(`${name}-${1 + Math.floor(Math.random() * VARIATIONS[name])}`);
 const PHASE_MODEL = { site: "stargate-site", stage1: "stargate-stage1", stage2: "stargate-stage2", stage3: "stargate-stage3", stage4: "stargate-stage4", stage5: "stargate-stage5", finished: "stargate", ruin: "stargate-ruin" };
 
 const $ = (id) => document.getElementById(id);
@@ -113,6 +125,26 @@ const GAME_SHEETS = {
     "cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "opening", "glow-splash", "glow-passage"]]
 };
 const GAME_FRAMES = { "glow-veil-back": 48, "glow-veil-front": 48, opening: 15, "glow-passage": 32, "glow-splash": 16 };
+
+// Only load the draft overlay. The gate, tracks, lamps and veil come from the mod (or ?out=).
+// ?kawoosh=local reads the renderer's latest sheet directly while tuning a new candidate.
+const BURST = "stargate-kawoosh";
+async function loadBurst() {
+  const local = Emulator.params.get("kawoosh") === "local";
+  const path = local ? `../../sprites/out/${BURST}` : "kawoosh";
+  const response = await fetch(`${path}.json`, {cache: "no-cache"});
+  if (!response.ok) throw new Error("Missing opening preview");
+  const meta = await response.json();
+  const veil = local ? meta.sheets["cover-veil-front"].preview : meta;
+  const image = await Emulator.loadImage(local ? `${path}-kawoosh.png?${Date.now()}` : `${path}.webp`);
+  await image.decode();
+  images[`${BURST}-kawoosh`] = image;
+  metas[BURST] = {
+    fps: meta.fps,
+    sheets: { kawoosh: local ? meta.sheets.kawoosh : meta.sheet },
+    fadeIn: veil.fadeIn, iris: veil.iris,
+  };
+}
 
 async function load() {
   for (const name of MODELS) {
@@ -140,10 +172,10 @@ async function load() {
   await Emulator.groundReady;
 }
 
-// --- drawing helpers; the building's centre is the canvas centre, (x, y) in tiles on the ground, h tiles up.
+// --- drawing helpers; the burst preview adds space south of the gate, keeping the gate fixed.
 let W, H, Z;
 const px = (x) => W / 2 + x * TILE * Z;
-const py = (y, h = 0) => H / 2 + (y - h * COT) * TILE * Z;
+const py = (y, h = 0) => (500 + (y - h * COT) * TILE) * Z;
 
 function sheet(name, layer, frame = 0, opts = {}) {
   const meta = metas[name].sheets[layer];
@@ -152,9 +184,9 @@ function sheet(name, layer, frame = 0, opts = {}) {
   const f = frame % meta.frame_count;
   const sx = (f % meta.line_length) * meta.width, sy = Math.floor(f / meta.line_length) * meta.height;
   // The soft portal sheets are stored at 32 px/tile; the deck and covers use 64.
-  const scale = /^(opening|glow-(veil-(back|front)|passage|splash))$/.test(layer) ? 2 : 1;
+  const scale = meta.halfRes || /^(opening|glow-(veil-(back|front)|passage|splash))$/.test(layer) ? 2 : 1;
   const w = meta.width * Z * scale, h = meta.height * Z * scale;
-  const veilDy = /^(opening|(?:cover|glow)-veil-(?:back|front)|glow-(?:passage|splash))$/.test(layer) ? 6 / 64 : 0;
+  const veilDy = /^(opening|kawoosh|(?:cover|glow)-veil-(?:back|front)|glow-(?:passage|splash))$/.test(layer) ? VEIL_DY : 0;
   const x = px(meta.shift[0] + (opts.dx ?? 0)) - w / 2, y = py(meta.shift[1] + veilDy) - h / 2;
   ctx.drawImage(img, sx, sy, meta.width, meta.height, x, y, w, h);
 }
@@ -163,29 +195,33 @@ function ground() {
   Emulator.drawGround(ctx, W, H, px(-1), py(-1), Z, $("grass").checked);
 }
 
+// Subtracting the activation duration can put an exact frame just below its boundary.
+const frameAt = (seconds, fps) => Math.floor(seconds * fps + 1e-6);
+
 // The veil, as the game draws it: a back part under every entity and a front part over them all
-// (lib/stargate-parts.js veilFront), each its cover (normal blending) and its light (additive). Open,
-// `t` seconds into its loop, or forming or collapsing (look.transition), `look.since` seconds in;
-// 4 ticks (1/15 s) a frame.
+// (lib/stargate-parts.js veilFront), each its cover (normal blending) and its light (additive).
+// The original forming sheet now plays only in reverse for the game's 72-tick shutdown.
 function veilPart(part, look, t) {
-  if (look.transition) {
-    if (part === "front") {
-      const progress = look.since / (look.transition === "closing" ? 1.2 : 2);
-      const index = Math.min(14, Math.floor(progress * 15));
-      sheet("stargate", "opening", look.transition === "closing" ? 14 - index : index);
-    }
+  if (look.closing !== undefined) {
+    if (part === "front") sheet("stargate", "opening", 14 - Math.min(14, frameAt(look.closing, 15 / 1.2)));
     return;
   }
-  if (!look.transition && look.alpha <= 0) return;
-  const state = look.transition ?? "veil";
-  const glow = metas.stargate.sheets[`glow-${state}-${part}`];
-  if (!glow) return;
-  const frame = look.transition ? Math.min(glow.frame_count - 1, Math.floor(look.since * 15)) : Math.floor(t * 15) % glow.frame_count;
-  const cover = metas.stargate.sheets[`cover-${state}-${part}`];
-  if (cover) sheet("stargate", `cover-${state}-${part}`, Math.min(cover.frame_count - 1, frame));
+  if (look.alpha <= 0 || look.veilAlpha === 0) return;
+  const frame = look.burst ?? frameAt(t, 15);
   ctx.save();
+  // At ignition the actual cover and additive light show outside the moving white crest.
+  // Clip both halves in the same place, independent of their individual sheet crops.
+  if (look.iris) {
+    const [x, y, rx, ry] = look.iris;
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.ellipse(px(x), py(y + VEIL_DY), rx * TILE * Z, ry * TILE * Z, 0, 0, Math.PI * 2);
+    ctx.clip("evenodd");
+  }
+  ctx.globalAlpha = look.veilAlpha ?? 1;
+  sheet("stargate", `cover-veil-${part}`);
   ctx.globalCompositeOperation = "lighter";
-  sheet("stargate", `glow-${state}-${part}`, frame);
+  sheet("stargate", `glow-veil-${part}`, frame);
   ctx.restore();
 }
 
@@ -233,30 +269,35 @@ function progressBar(fraction) {
   ctx.fillRect(px(x), py(y), 8 * fraction * TILE * Z, 0.35 * TILE * Z);
 }
 
-// Gate state over time: veil reach and strength, and the activation flash.
+// Gate state over time: a single clock runs from the first ripple through the rebound.
 function gateLook(now) {
   const since = now - state.gateSince;
   switch (state.gate) {
-    // The game's timings: opening 120 ticks, closing 72.
     case "activating": {
-      if (since > 2) { setGate("active", now - (since - 2)); return gateLook(now); }
-      return { reach: 0, alpha: Math.min(1, since), flash: 0, surge: 0, transition: "opening", since };
+      const { fps, sheets, fadeIn: [start, end] } = metas[BURST];
+      const burst = frameAt(since, fps);
+      if (burst < sheets.kawoosh.frame_count) {
+        const iris = metas[BURST].iris[burst];
+        const veilAlpha = iris ? 1 : Math.max(0, Math.min(1, (burst - start) / (end - start)));
+        return { alpha: Math.min(1, since / .35), burst, iris, veilAlpha };
+      }
+      setGate("active", state.gateSince + sheets.kawoosh.frame_count / fps);
+      return gateLook(now);
     }
-    case "active": return { reach: 1, alpha: 1, flash: 0, surge: 0 };
+    case "active": return { alpha: 1 };
     case "closing": {
-      if (since > 1.2) { setGate("closed", now); return gateLook(now); }
-      return { reach: 0, alpha: 1 - since / 1.2, flash: 0, surge: 0, transition: "closing", since };
+      if (since >= 1.2) { setGate("closed", now); return gateLook(now); }
+      return { alpha: 1 - since / 1.2, closing: since };
     }
-    default: return { reach: 0, alpha: 0, flash: 0, surge: 0 };
+    default: return { alpha: 0 };
   }
 }
 
 function setGate(gate, now = state.time) {
   // The game's open and close sounds, as the veil forms and collapses.
   const open = (g) => g === "activating" || g === "active";
-  if (open(gate) && !open(state.gate)) sound("open");
+  if (gate === "activating" || (gate === "active" && !open(state.gate))) sound("open");
   if (!open(gate) && open(state.gate)) sound("close");
-  if (gate === "activating") state.activatedAt = now;
   state.gate = gate; state.gateSince = now;
   refreshButtons();
 }
@@ -305,6 +346,7 @@ function frame(dt) {
   lamps("glow-lights-high");
   // The front veil, over every entity, then passage and splashes over it.
   if (finished && !state.building) veilPart("front", look, veilTime);
+  if (look.burst !== undefined) sheet(BURST, "kawoosh", look.burst);
   // The game's passage animation over the veil while someone passes, reversed for the arrival.
   if (tr && tr.passage !== undefined && metas.stargate.sheets["glow-passage"]) {
     ctx.save(); ctx.globalCompositeOperation = "lighter";
@@ -331,11 +373,13 @@ function frame(dt) {
     : { frozen: "Frozen: unheated on Aquilo", closed: "Closed: unpaired, off, or unpowered", activating: "Opening…", active: "Open: 1 GW, walk through to travel", closing: "Shutting down…" }[state.gate];
 }
 
-// A train through a station gate, as scripts/railway.lua runs it: four carriages (a locomotive and
-// three wagons, 7 tiles apart) driven north up the departure lane at 0.3 tiles a tick, each vanishing
-// once it is wholly behind the veil, with a splash (glow-splash, 32 frames at 2 ticks) and the
-// stargate-car-in sound at its lane; then at the partner (this gate standing in for it) each appears
-// behind the veil on the arrival lane with a splash and stargate-car-out and drives out south.
+// A train through a station gate, as scripts/railway.lua runs it: carriages 7 tiles apart (a
+// locomotive and wagons) driven north up the departure lane, each vanishing once it is wholly behind
+// the veil, with a splash (glow-splash, 32 frames at 2 ticks) and the bte-stargate-wagon sound at its
+// lane; then at the partner (this gate standing in for it) each appears behind the veil on the arrival
+// lane with a splash and the same sound and drives out south. The train body plays once on each side
+// with the first carriage. Speed (tiles a second; the game's default is 0.3 tiles a tick, 18) and
+// carriage count come from the Train controls.
 // `state.train.only` shows one side alone: "in" (leaving through this gate) or "out" (arriving).
 const TRAIN = { cars: 4, spacing: 7, length: 5.2, speed: 18, height: 1.6 };
 function trainLanes() {
@@ -359,8 +403,14 @@ function trainCars(now) {
     // the carriage's centre passes the ring (drawn behind it from then on), the arriving one when
     // its rear does and it is sent.
     const lead = TRAIN.speed * 16 / 60;
-    if ((front + rear) / 2 <= RING_Z + TRAIN.speed * 11 / 60 && tr.flash[i] === undefined) { tr.flash[i] = now; if (leaves) sound("car-in"); }
-    if (rear <= RING_Z + lead && tr.come[i] === undefined) { tr.come[i] = now; if (arrives) sound("car-out"); }
+    if ((front + rear) / 2 <= RING_Z + TRAIN.speed * 11 / 60 && tr.flash[i] === undefined) {
+      tr.flash[i] = now;
+      if (leaves) { crossing("wagon"); if (i === 0) sound("train-body"); }
+    }
+    if (rear <= RING_Z + lead && tr.come[i] === undefined) {
+      tr.come[i] = now;
+      if (arrives) { crossing("wagon"); if (i === 0) sound("train-body"); }
+    }
     if (leaves && tr.flash[i] !== undefined && now - tr.flash[i] < 1.1) splashes.push({ x: lanes.depart, since: now - tr.flash[i] });
     if (arrives && tr.come[i] !== undefined && now - tr.come[i] < 1.1) splashes.push({ x: lanes.arrive, since: now - tr.come[i] });
     if (rear <= RING_Z) {
@@ -413,9 +463,11 @@ function transferPose(now) {
   }
   if (y > RING_Z) return { y, alpha: 1, walk: t * 2.5, flash: 0, label: "Walking into the portal…" };
   const after = (RING_Z - y) / speed;
-  // Sounds as in game: departure as he steps in, arrival when the trip ends at the partner.
-  if (!state.transfer.departed) { state.transfer.departed = true; sound("depart"); }
-  if (after >= TRIP_SECONDS && !state.transfer.arrived) { state.transfer.arrived = true; sound("arrive"); }
+  // Sounds as in game: the same crossing sound as he steps in and when the trip ends at the partner.
+  const traveller = $("traveller").value;
+  const cross = () => traveller === "person" ? crossing("person") : sound("vehicle");
+  if (!state.transfer.departed) { state.transfer.departed = true; cross(); }
+  if (after >= TRIP_SECONDS && !state.transfer.arrived) { state.transfer.arrived = true; cross(); }
   // Departure: he fades into the veil as the passage animation plays (4 ticks a frame).
   if (after < TRIP_SECONDS) {
     return { y: RING_Z, alpha: Math.max(0, 1 - after * 6), walk: t * 2.5, passage: Math.floor(after * 15),
@@ -450,8 +502,17 @@ function refreshButtons() {
 
 function resize() {
   Z = +$("zoom").value;
-  W = Math.round(1100 * Z); H = Math.round(1000 * Z);
-  canvas.width = W; canvas.height = H;
+  let height = 1000;
+  // Keep the active-only GIF capture at its original size.
+  if (!Emulator.params.has("capture") || Emulator.params.has("activate")) {
+    const sheet = metas[BURST].sheets.kawoosh;
+    height = Math.ceil(500 + sheet.shift[1] * TILE + sheet.height * (sheet.halfRes ? 1 : .5) + 40);
+    // Fit the whole excursion at the default zoom, even in the narrow embedded browser.
+    const room = innerHeight - document.querySelector("header").offsetHeight - 24;
+    canvas.style.width = `${Math.round(Math.min(1100, Math.max(320, room) * 1100 / height) * Z)}px`;
+  } else canvas.style.width = "";
+  W = Math.round(1100 * Z); H = Math.round(height * Z);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
 }
 
 let last = performance.now();
@@ -472,10 +533,20 @@ document.querySelectorAll("[data-rails]").forEach((b) => b.onclick = () => { sta
 $("build").onclick = () => { state.building = state.time; state.transfer = null; refreshButtons(); };
 $("transfer").onclick = () => { state.transfer = { at: state.time }; };
 for (const only of ["in", "out"]) $(`train-${only}`).onclick = () => { state.train = { at: state.time, gone: [], flash: [], come: [], only }; };
+// Train controls: tiles a second (km/h is tiles a second times 3.6) and carriages.
+function trainControls() {
+  TRAIN.speed = +$("train-speed").value;
+  TRAIN.cars = +$("train-cars").value;
+  $("train-speed-label").textContent = `${TRAIN.speed} tiles/s (${Math.round(TRAIN.speed * 3.6)} km/h)`;
+  $("train-cars-label").textContent = TRAIN.cars;
+}
+$("train-speed").oninput = $("train-cars").oninput = trainControls;
+trainControls();
 $("pause").onclick = () => { state.paused = !state.paused; $("pause").textContent = state.paused ? "▶" : "⏸"; };
 
-load().then(() => {
+Promise.all([load(), loadBurst()]).then(() => {
   refreshButtons();
+  if (Emulator.params.has("activate") || Emulator.params.has("kawoosh")) setGate("activating");
   if (new URLSearchParams(location.search).has("capture")) {
     // Let gif.mjs sample exact game frames, using the same layer order and tints as this view.
     resize();
@@ -487,7 +558,10 @@ load().then(() => {
       state.time = index / meta.fps;
       frame(0);
     };
-  } else requestAnimationFrame(tick);
+  } else {
+    last = performance.now();
+    requestAnimationFrame(tick);
+  }
   window.previewReady = true;
 })
   .catch((e) => { $("error").textContent = Emulator.params.get("out")

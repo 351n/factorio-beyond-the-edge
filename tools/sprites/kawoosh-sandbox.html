@@ -1,0 +1,246 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Kawoosh sandbox</title>
+<!--
+  Draft sandbox for shaping the Stargate opening burst ("kawoosh") before it becomes a sprite model.
+  Serve tools/sprites over HTTP (module imports do not load from file://):
+    cd tools/sprites && python3 -m http.server 8765   then open http://localhost:8765/kawoosh-sandbox.html
+  Reference stills are read from out/kawoosh-ref/*.jpg (git-ignored, extracted locally with ffmpeg).
+  Units: the gate's inner radius is 1; the burst grows along +Z out of the gate plane.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 12px system-ui, sans-serif; overflow: hidden; }
+  #view { position: absolute; inset: 0 300px 0 0; }
+  #view canvas { display: block; }
+  #ref { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; opacity: 0; }
+  #panel { position: absolute; top: 0; right: 0; bottom: 0; width: 300px; overflow-y: auto; background: #1b1b1f; border-left: 1px solid #333; padding: 8px 10px; box-sizing: border-box; }
+  h3 { margin: 12px 0 4px; font-size: 12px; color: #8cf; text-transform: uppercase; letter-spacing: .05em; }
+  .row { display: grid; grid-template-columns: 92px 1fr 40px; gap: 6px; align-items: center; margin: 2px 0; }
+  .row input[type=range] { width: 100%; }
+  .row span { text-align: right; font-variant-numeric: tabular-nums; }
+  button, select { background: #2a2a33; color: #ddd; border: 1px solid #444; border-radius: 3px; padding: 3px 7px; margin: 2px 2px 2px 0; font: inherit; cursor: pointer; }
+  button:hover { background: #363645; }
+  #phase { position: absolute; left: 10px; top: 8px; font: 13px ui-monospace, monospace; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+<div id="view"><img id="ref" alt=""><div id="phase"></div></div>
+<div id="panel">
+  <div>
+    <button id="play">Pause</button><button id="restart">Restart</button>
+    <button data-preset="vortex">Vortex preset</button><button data-preset="series">Series preset</button>
+  </div>
+  <div class="row"><label>time (s)</label><input id="time" type="range" min="0" max="3" step="0.001"><span id="timeV"></span></div>
+  <div>
+    Camera: <button data-cam="side">Side</button><button data-cam="front">Front</button><button data-cam="factorio">Factorio</button><button data-cam="persp">3/4</button>
+    <label><input id="ortho" type="checkbox" checked> ortho</label>
+  </div>
+  <div><label><input id="vertical" type="checkbox"> gate lying flat (burst points up)</label></div>
+  <div><label><input id="wire" type="checkbox"> wireframe</label> <label><input id="clay" type="checkbox"> clay</label></div>
+  <h3>Reference overlay</h3>
+  <div><select id="refSel"><option value="">none</option></select></div>
+  <div id="params"></div>
+  <h3>Preset JSON</h3>
+  <button id="copy">Copy parameters</button><button id="paste">Load from clipboard</button>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { FPS, PRESETS, createKawoosh, kawooshDuration, kawooshState, smooth } from "./lib/kawoosh.js";
+
+// name: [min, max, step, group]. Defaults come from PRESETS in lib/kawoosh.js (shared with the
+// sprite model), plus the sandbox-only playback and lighting values below.
+const SPEC = {
+  speed:      [0, 2, 0.01, "Playback"],
+  refOpacity: [0, 1, 0.01, "Playback"],
+  refScale:   [0.3, 4, 0.01, "Playback"],
+  refX:       [-50, 50, 0.5, "Playback"],
+  refY:       [-50, 50, 0.5, "Playback"],
+  tRipple:    [0, 1, 0.01, "Timing (s)"],
+  tBurst:     [0.1, 1.5, 0.01, "Timing (s)"],
+  tHold:      [0, 1.5, 0.01, "Timing (s)"],
+  tRetract:   [0.1, 2, 0.01, "Timing (s)"],
+  tFade:      [0, 1, 0.01, "Timing (s)"],
+  burstEase:  [1, 6, 0.1, "Timing (s)"],
+  length:     [0.5, 4, 0.01, "Shape (gate radii)"],
+  baseR:      [0.3, 1.2, 0.01, "Shape (gate radii)"],
+  neckPos:    [0.02, 0.6, 0.01, "Shape (gate radii)"],
+  neckR:      [0.2, 1.2, 0.01, "Shape (gate radii)"],
+  headPos:    [0.2, 0.95, 0.01, "Shape (gate radii)"],
+  headR:      [0.2, 1.4, 0.01, "Shape (gate radii)"],
+  capStart:   [0.3, 0.98, 0.01, "Shape (gate radii)"],
+  capFlat:    [1, 6, 0.1, "Shape (gate radii)"],
+  lipSize:    [0, 0.5, 0.01, "Shape (gate radii)"],
+  droop:      [0, 1, 0.01, "Shape (gate radii)"],
+  arms:       [0, 12, 1, "Vortex"],
+  armDepth:   [0, 0.3, 0.005, "Vortex"],
+  twist:      [0, 3, 0.05, "Vortex"],
+  spin:       [-6, 6, 0.1, "Vortex"],
+  foldAmp:    [0, 0.2, 0.005, "Surface"],
+  foldCount:  [0, 12, 0.5, "Surface"],
+  noiseAmp:   [0, 0.3, 0.005, "Surface"],
+  noiseScale: [0.5, 10, 0.1, "Surface"],
+  noiseFlow:  [0, 3, 0.05, "Surface"],
+  swell:      [0, 0.2, 0.005, "Surface"],
+  opacity:    [0.1, 1, 0.01, "Surface"],
+  water:      [0, 1, 0.01, "Material"],
+  thickness:  [0, 3, 0.01, "Material"],
+  roughness:  [0, 0.6, 0.01, "Material"],
+  gloss:      [0, 1, 0.01, "Material"],
+  tintDepth:  [0.1, 5, 0.05, "Material"],
+  cloud:      [0, 1.5, 0.01, "Material"],
+  cover:      [0, 1, 0.01, "Material"],
+  puffs:      [0, 600, 1, "Steam"],
+  puffSize:   [0.05, 1, 0.01, "Steam"],
+  steam:      [0, 1.5, 0.01, "Steam"],
+  puffFlow:   [0, 2, 0.01, "Steam"],
+  froth:      [0, 1, 0.01, "Steam"],
+  cloudScale: [0.5, 8, 0.1, "Material"],
+  cloudFlow:  [0, 2, 0.01, "Material"],
+  coreScale:  [0.5, 1, 0.01, "Material"],
+  glow:       [0, 3, 0.01, "Material"],
+  gateLight:  [0, 40, 0.5, "Material"],
+  bloom:      [0, 2, 0.01, "Material"],
+};
+const SANDBOX = { speed: 1, refOpacity: 0.5, refScale: 1, refX: 0, refY: 0, gateLight: 5, bloom: 0.3 };
+const P = {};
+const preset = (which) => Object.assign(P, SANDBOX, PRESETS[which === "series" ? "series" : "vortex"]);
+preset("vortex");
+try { Object.assign(P, JSON.parse(localStorage.getItem("kawoosh") || "{}")); } catch {}
+
+const totalTime = () => kawooshDuration(P) + 0.4;
+const state = (t) => kawooshState(P, t);
+
+// --- Scene ---
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio);
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0c0f16);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// a soft studio environment gives the water skin something to reflect and refract
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x202030, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-3, 5, 4); scene.add(sun);
+const back = new THREE.DirectionalLight(0x6aa8ff, 1.5); back.position.set(3, -1, -4); scene.add(back);
+
+const rig = new THREE.Group(); scene.add(rig); // rotated when the gate lies flat
+const grid = new THREE.GridHelper(12, 24, 0x334, 0x223); grid.position.y = -1.35; scene.add(grid);
+const gate = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.16, 24, 96), new THREE.MeshStandardMaterial({ color: 0x5a6070, metalness: 0.7, roughness: 0.45 }));
+rig.add(gate);
+const kawoosh = createKawoosh(P);
+rig.add(kawoosh.group);
+// Share the moving wave field with the burst. This simple pool approximates the active gate's
+// split cover and light; the sprite preview composites the actual four layers on the track.
+const horizonMat = new THREE.ShaderMaterial({
+  transparent: true, side: THREE.DoubleSide, depthWrite: false,
+  uniforms: { veilMap: { value: kawoosh.veilMap }, show: { value: 1 }, iris: { value: 0 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
+  fragmentShader: `varying vec2 vUv; uniform sampler2D veilMap; uniform float show, iris;
+    void main(){
+      vec2 p = (vUv - .5) * 2.; float r = length(p);
+      if (r < iris || r > 1.) discard;
+      float wave = texture2D(veilMap, vUv).r;
+      vec3 col = vec3(.01, .06, .16) + vec3(.15, .8, 1.4) * wave * wave;
+      float cover = .5 + .5 * smoothstep(-.8, .8, p.y);
+      gl_FragColor = vec4(col, cover * show); }`,
+});
+const horizon = new THREE.Mesh(new THREE.CircleGeometry(1, 96), horizonMat);
+horizon.position.z = -0.01; // just behind the burst's base, which lies in the gate plane
+rig.add(horizon);
+
+const { burst, core, lip, skin: burstMat } = kawoosh;
+const clayMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b4, roughness: 0.8, transparent: true });
+// light thrown out of the gate by the event horizon and the burst
+const gateGlow = new THREE.PointLight(0x7fb4ff, 14, 9, 1.6); gateGlow.position.set(0, 0, 0.6); rig.add(gateGlow);
+
+function buildBurst(s) {
+  kawoosh.update(s);
+  // clay and wireframe show the bare shape, without the mist
+  core.visible &&= !$("clay").checked && !$("wire").checked;
+  kawoosh.puffMesh.visible &&= !$("clay").checked && !$("wire").checked;
+  clayMat.opacity = P.opacity * s.alpha;
+  // the gate light flares with the opening flash and follows the burst's length
+  gateGlow.intensity = P.gateLight * (0.35 + 0.65 * s.ext + 2 * s.flash);
+}
+
+// --- Cameras ---
+const persp = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
+const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 100);
+let cam = ortho; const controls = new OrbitControls(persp, renderer.domElement);
+const orthoControls = new OrbitControls(ortho, renderer.domElement);
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, ortho);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.4, 0.85);
+composer.addPass(renderPass); composer.addPass(bloomPass); composer.addPass(new OutputPass());
+const CAMS = { side: [8, 0, 1.4], front: [0, 0, 9], factorio: [0, 6.13, 6.44], persp: [6, 3, 6] };
+function setCam(name) {
+  const [x, y, z] = CAMS[name];
+  for (const [c, ctl] of [[persp, controls], [ortho, orthoControls]]) { c.position.set(x, y, z); ctl.target.set(0, 0, name === "front" ? 0 : 1.3); c.zoom = 1; c.updateProjectionMatrix(); ctl.update(); }
+}
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); composer.setSize(w, h);
+  persp.aspect = w / h; persp.updateProjectionMatrix();
+  const s = 3.2; Object.assign(ortho, { left: -s * w / h, right: s * w / h, top: s, bottom: -s }); ortho.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+
+// --- UI ---
+const $ = (id) => document.getElementById(id);
+const save = () => localStorage.setItem("kawoosh", JSON.stringify(P));
+const inputs = {};
+{ let group = "";
+  for (const [k, [min, max, step, g]] of Object.entries(SPEC)) {
+    if (g !== group) { group = g; $("params").insertAdjacentHTML("beforeend", `<h3>${g}</h3>`); }
+    $("params").insertAdjacentHTML("beforeend", `<div class="row"><label>${k}</label><input type="range" id="p_${k}" min="${min}" max="${max}" step="${step}"><span id="v_${k}"></span></div>`);
+    const el = $("p_" + k); inputs[k] = el;
+    el.oninput = () => { P[k] = +el.value; $("v_" + k).textContent = (+el.value).toFixed(2); save(); };
+  } }
+const syncUI = () => { for (const k in inputs) { inputs[k].value = P[k]; $("v_" + k).textContent = (+P[k]).toFixed(2); } };
+syncUI();
+for (const b of document.querySelectorAll("[data-preset]")) b.onclick = () => { preset(b.dataset.preset); syncUI(); save(); };
+for (const b of document.querySelectorAll("[data-cam]")) b.onclick = () => setCam(b.dataset.cam);
+$("ortho").onchange = () => { cam = $("ortho").checked ? ortho : persp; };
+$("vertical").onchange = () => { rig.rotation.x = $("vertical").checked ? -Math.PI / 2 : 0; rig.position.y = $("vertical").checked ? -1.2 : 0; };
+$("wire").onchange = () => { burstMat.wireframe = clayMat.wireframe = $("wire").checked; };
+$("clay").onchange = () => { burst.material = lip.material = $("clay").checked ? clayMat : burstMat; };
+for (const f of ["film-side-grow", "film-side-full", "film-side-retract", "series-front", "series-vertical", "series-side"])
+  $("refSel").insertAdjacentHTML("beforeend", `<option value="out/kawoosh-ref/${f}.jpg">${f}</option>`);
+$("refSel").onchange = () => { $("ref").src = $("refSel").value; };
+$("copy").onclick = () => navigator.clipboard.writeText(JSON.stringify(P, null, 1));
+$("paste").onclick = async () => { Object.assign(P, JSON.parse(await navigator.clipboard.readText())); syncUI(); save(); };
+
+let t = 0, playing = true, last = performance.now();
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; };
+$("restart").onclick = () => { t = 0; };
+$("time").oninput = () => { t = +$("time").value; playing = false; $("play").textContent = "Play"; };
+// ?t=1.2 freezes a moment, ?cam=side picks a view (for scripted screenshots)
+const q = new URLSearchParams(location.search);
+if (q.has("t")) { t = +q.get("t"); playing = false; $("play").textContent = "Play"; }
+if (q.has("preset")) preset(q.get("preset")), syncUI();
+
+resize(); setCam(q.get("cam") || "persp");
+renderer.setAnimationLoop((now) => {
+  const dt = (now - last) / 1000; last = now;
+  const T = totalTime(); $("time").max = T.toFixed(2);
+  if (playing) t = (t + dt * P.speed) % T;
+  $("time").value = t; $("timeV").textContent = t.toFixed(2);
+  const s = state(t);
+  $("phase").textContent = `${s.phase}  t=${t.toFixed(2)}s  frame@${FPS}=${s.frame}`;
+  horizonMat.uniforms.iris.value = s.iris ?? 0;
+  horizonMat.uniforms.show.value = s.iris !== null ? 1 : smooth(.5, .9, s.settle);
+  buildBurst(s);
+  $("ref").style.opacity = $("refSel").value ? P.refOpacity : 0;
+  $("ref").style.transform = `translate(${P.refX}%, ${P.refY}%) scale(${P.refScale})`;
+  renderPass.camera = cam; bloomPass.strength = P.bloom;
+  composer.render();
+});
+</script>

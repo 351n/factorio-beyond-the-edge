@@ -519,6 +519,8 @@ function sheet(crops, W, H, halfRes = false) {
     height: outH,
     frame_count: crops.length,
     line_length: lineLength,
+    // Half-resolution sheets are drawn at twice their pixel size (scale 1 in game, not 0.5).
+    ...(halfRes ? { halfRes: true } : {}),
     // Factorio `shift` is in tiles: the offset from the entity centre to the frame centre.
     shift: [(x0 + width / 2 - W / 2) / TILE, (y0 + height / 2 - H / 2) / TILE]
   };

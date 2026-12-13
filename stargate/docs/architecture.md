@@ -178,4 +178,4 @@ Two rules keep the handoff to the open veil smooth:
 - The opening's surface runs at the loop's pace and ends one frame before the loop's first frame.
 - Entity animations run on the game tick, so each veil companion has one variation per frame, each starting the loop at a different frame. `show_veil` picks the variation for its first frame on the tick it places the companion and stops the opening there, so the two never draw together.
 
-The Stargate emulator (`tools/html-emulator/stargate/`, `?out=blender` for the Blender renders) plays the open veil, opening, and closing as the game does.
+The Stargate emulator (`tools/html-emulator/stargate/`, `?out=blender` for the Blender renders) uses the game's active veil and shutdown. **Activate** previews the [draft Kawoosh sequence](kawoosh.md) in place of the game's opening.

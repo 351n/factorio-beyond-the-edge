@@ -5,7 +5,9 @@
 // main sheet's frame count unless the model sets `loop` (for a static main sheet under animated
 // layers). A layer's `preview.variant` (a name or a list) shows it only for those variants (as the running recipe does
 // in game), `preview.tint: "variant"` multiplies it by the variant's colour, and
-// `preview.blend: "additive"` draws it as light, and `preview.building: true` marks a lit part of
+// `preview.blend: "additive"` draws it as light. `preview.fadeIn: [from, to]` fades it in over those
+// frames. `preview.iris` supplies a cutout [x, y, radiusX, radiusY] in projected tiles for each
+// initial frame that shows the layer before that fade. `preview.building: true` marks a lit part of
 // the building (drawn by order, dark at night, shown with no recipe), such as a floor patch drawn
 // under it with `preview.order` below -2.
 // The model's `sounds` play behind a Sound checkbox: `states` [{variants, enter, leave}] play
@@ -20,7 +22,8 @@
 // "No recipe" shows the idle building as the game does with no recipe set: no variant layers, no
 // tinted or glow layers, and the building frozen on its first frame.
 // URL options: ?frame=n freezes one building frame, ?variant=name picks the variant (none for no
-// recipe), ?fps=n sets the speed, ?grid starts with the plain grid.
+// recipe), ?fps=n sets the speed, ?grid starts with the plain grid, ?zoom=0.5 sets the display
+// scale (default "fit": two panels side by side in the window; the Zoom menu changes it).
 // window.showFrame(variant, frame) draws one frame for scripted capture (tools/sprites/gif.mjs);
 // window.previewInfo.periods gives each variant's cycle length in building frames.
 (function () {
@@ -59,6 +62,7 @@
       tintByVariant: meta.sheets[layer].preview?.tint === "variant",
       slider: meta.sheets[layer].preview?.slider,
       gain: meta.sheets[layer].preview?.gain ?? 1,
+      fadeIn: meta.sheets[layer].preview?.fadeIn,
       // Model layers are drawn with draw_as_glow in game, so they stay fully lit at night.
       glow: Boolean(meta.sheets[layer].preview) && !meta.sheets[layer].preview.building,
       // Drawn only while a recipe runs: recipe layers and working lights.
@@ -83,12 +87,21 @@
   let extentY = 0;
   for (const panel of panels) {
     for (const layer of panel.layers) {
-      extentX = Math.max(extentX, Math.abs(layer.shift[0]) * TILE + layer.width / 2);
-      extentY = Math.max(extentY, Math.abs(layer.shift[1]) * TILE + layer.height / 2);
+      const k = layer.halfRes ? 2 : 1;
+      extentX = Math.max(extentX, Math.abs(layer.shift[0]) * TILE + (layer.width * k) / 2);
+      extentY = Math.max(extentY, Math.abs(layer.shift[1]) * TILE + (layer.height * k) / 2);
     }
   }
   const W = Math.ceil(extentX / TILE + 0.5) * 2 * TILE;
   const H = Math.ceil(extentY / TILE + 0.5) * 2 * TILE;
+  // Display zoom only (the canvases keep 64 px per tile): "fit" sizes two panels side by side to the
+  // window, so large buildings and long effects stay viewable. ?zoom=0.5 picks a fixed scale.
+  let zoomChoice = params.get("zoom") ?? "fit";
+  const applyZoom = () => {
+    const z = zoomChoice === "fit" ? Math.min(1, (innerWidth / 2 - 24) / W, (innerHeight - 90) / H) : Number(zoomChoice);
+    for (const canvas of document.querySelectorAll("main canvas")) Object.assign(canvas.style, { width: `${W * z}px`, height: `${H * z}px` });
+  };
+  addEventListener("resize", applyZoom);
 
   document.body.innerHTML = `
     <header>
@@ -99,10 +112,13 @@
       <label><input id="real" type="checkbox" ${realBackground ? "checked" : ""} ${meta.background ? "" : "disabled"}> Use real background</label>
       <button id="play">${playing ? "Pause" : "Play"}</button>
       <span id="frame"></span>
+      <label>Zoom <select id="zoom">${["fit", "0.25", "0.5", "1"].map((z) => `<option value="${z}" ${z === zoomChoice ? "selected" : ""}>${z === "fit" ? "Fit" : `${z * 100}%`}</option>`).join("")}</select></label>
       ${generated.filter((l) => l.slider).map((l) => `<label>${l.slider} <input id="gain-${l.layer}" type="range" min="0" max="3" step="0.05" value="${l.gain}"> <span id="gain-${l.layer}-value">${l.gain.toFixed(2)}</span></label>`).join("")}
     </header>
     <main>${panels.map((p, i) => `<figure><canvas id="panel-${i}" width="${W}" height="${H}"></canvas><figcaption>${p.label}</figcaption></figure>`).join("")}</main>`;
   const $ = (id) => document.getElementById(id);
+  $("zoom").onchange = (e) => { zoomChoice = e.target.value; applyZoom(); };
+  applyZoom();
   // Sounds: copies of the game's files, played only once the Sound box is ticked.
   const sounds = meta.sounds;
   let soundOn = false;
@@ -232,17 +248,37 @@
       s.drawImage(image, sx, sy, layer.width, layer.height, 0, 0, layer.width, layer.height);
       [image, sx, sy] = [scratch, 0, 0];
     }
+    // During an initial iris reveal, cut out the centre of each layer in the same screen space.
+    // After those frames the normal fadeIn applies (the Stargate veil returning after the burst).
+    const at = index % (periods[variant] || loop);
+    const hole = layer.preview?.iris?.[at];
+    let fade = 1;
+    if (hole) {
+      const [x, y, rx, ry] = hole;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.ellipse(W / 2 + x * TILE, H / 2 + y * TILE, rx * TILE, ry * TILE, 0, 0, Math.PI * 2);
+      ctx.clip("evenodd");
+    } else if (layer.fadeIn) {
+      const [a, b] = layer.fadeIn;
+      fade = Math.min(1, Math.max(0, (at - a) / (b - a)));
+      if (fade <= 0) return;
+    }
     ctx.globalCompositeOperation = layer.blend === "additive" ? "lighter" : "source-over";
     // A slider's gain above 1 adds the light again; the remainder is drawn at partial strength.
     const gain = layer.slider ? layer.gain : 1;
     for (let pass = 0; pass < Math.ceil(gain); pass++) {
-      ctx.globalAlpha = Math.min(1, gain - pass);
+      ctx.globalAlpha = Math.min(1, gain - pass) * fade;
+      // half-resolution sheets cover twice their pixel size
+      const k = layer.halfRes ? 2 : 1;
       ctx.drawImage(image, sx, sy, layer.width, layer.height,
-        W / 2 + layer.shift[0] * TILE - layer.width / 2, H / 2 + layer.shift[1] * TILE - layer.height / 2,
-        layer.width, layer.height);
+        W / 2 + layer.shift[0] * TILE - (layer.width * k) / 2, H / 2 + layer.shift[1] * TILE - (layer.height * k) / 2,
+        layer.width * k, layer.height * k);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
+    if (hole) ctx.restore();
   }
 
   function draw() {

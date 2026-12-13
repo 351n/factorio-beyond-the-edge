@@ -534,3 +534,21 @@ for _, name in pairs({"open", "close", "depart", "arrive", "car-in", "car-out"})
     audible_distance_modifier = 1.5
   }})
 end
+
+-- Crossing sounds, processed from CC0 Freesound recordings (docs/dev/generated-assets.md).
+-- The engine picks one variation at random each time it plays.
+local function variations(prefix, count)
+  local list = {}
+  for i = 1, count do
+    list[i] = {filename = "__bte-stargate__/resources/audio/" .. prefix .. "-" .. i .. ".ogg", volume = 0.8}
+  end
+  return list
+end
+data:extend({
+  {type = "sound", name = "bte-stargate-person", variations = variations("stargate-person", 6), audible_distance_modifier = 1.5},
+  {type = "sound", name = "bte-stargate-wagon", variations = variations("stargate-wagon", 6), audible_distance_modifier = 1.5},
+  {type = "sound", name = "bte-stargate-vehicle", filename = "__bte-stargate__/resources/audio/stargate-vehicle.ogg",
+    volume = 0.8, audible_distance_modifier = 1.5},
+  {type = "sound", name = "bte-stargate-train-body", filename = "__bte-stargate__/resources/audio/stargate-train-body.ogg",
+    volume = 0.8, audible_distance_modifier = 1.5},
+})

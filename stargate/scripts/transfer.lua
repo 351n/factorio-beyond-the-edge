@@ -321,7 +321,9 @@ function Transfer.start(entity, record)
   storage.next_transfer = id + 1
   local surface, gate = record.entity.surface, record.entity.position
   local passage = play("bte-stargate-passage", surface, gate, TRANSIT_TICKS)
-  surface.play_sound({path = "bte-stargate-depart", position = {gate.x + 1, gate.y + 1}})
+  -- The same crossing sound plays going in and coming out.
+  local crossing = entity.type == "character" and "bte-stargate-person" or "bte-stargate-vehicle"
+  surface.play_sound({path = crossing, position = {gate.x + 1, gate.y + 1}})
   local watchers = watching(entity)
   for _, watcher in pairs(watchers) do
     cutscene(game.get_player(watcher.player), {position = {gate.x + 1, gate.y + 1 + VIEW_Y}, transition_time = 20,
@@ -343,7 +345,7 @@ function Transfer.start(entity, record)
   storage.transfers[id] = {
     entity = entity, watchers = watchers, from = record.entity.unit_number,
     to = partner and partner.entity.unit_number, random = random, start = game.tick, passage = passage,
-    origin = origin
+    origin = origin, crossing = crossing
   }
 end
 
@@ -451,15 +453,17 @@ local function sound_arrival(transfer)
     return
   end
   local travelling = {}
+  -- Transfers saved before the crossing sounds keep the old arrival sound.
+  local path = transfer.crossing or "bte-stargate-arrive"
   for _, watcher in pairs(transfer.watchers) do
     travelling[watcher.player] = true
   end
   for _, player in pairs(game.connected_players) do
     if travelling[player.index] then
       -- The traveller hears it at full volume wherever its camera is.
-      player.play_sound({path = "bte-stargate-arrive"})
+      player.play_sound({path = path})
     elseif player.surface == surface then
-      player.play_sound({path = "bte-stargate-arrive", position = sound.position})
+      player.play_sound({path = path, position = sound.position})
     end
   end
 end
