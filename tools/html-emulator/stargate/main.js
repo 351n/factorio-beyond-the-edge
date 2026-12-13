@@ -66,16 +66,12 @@ let burstSheet;
 let state;
 /** @type {Texture} */
 let grass;
-const VANILLA = /** @type {const} */ (["locomotive-north", "locomotive-mask-north", "locomotive-shadow-north", "locomotive-south",
-  "locomotive-mask-south", "locomotive-shadow-south", "cargo-wagon", "cargo-wagon-mask", "cargo-wagon-shadow",
-  "character-north", "character-mask-north", "character-shadow-north", "character-south", "character-mask-south", "character-shadow-south",
-  "tank-north", "tank-mask-north", "tank-shadow-north", "tank-turret-north", "tank-turret-mask-north", "tank-turret-shadow-north",
-  "tank-south", "tank-mask-south", "tank-shadow-south", "tank-turret-south", "tank-turret-mask-south", "tank-turret-shadow-south",
-  "rail-stone-path", "rail-stone-path-inside", "rail-ties", "rail-backplates", "rail-metals"]);
+const VANILLA = /** @type {const} */ (["locomotive-north", "locomotive-south", "cargo-wagon", "character-north", "character-south",
+  "tank-north", "tank-south", "rail"]);
 /** @type {Record<typeof VANILLA[number], Sheet>} */
 let vanilla;
-/** @type {{ phase: Choice<Phase>, build: Action, gate: Choice<GateState>, traveller: Choice<Traveller>,
- *   travel: Record<"transfer" | "trainIn" | "trainOut", Action>, rails: Choice<Rails>, trainSpeed: Slider, trainCars: Slider,
+/** @type {{ phase: Choice<Phase>, build: Action, gate: Choice<GateState>,
+ *   travel: Record<"transfer" | "drive" | "trainIn" | "trainOut", Action>, rails: Choice<Rails>, trainSpeed: Slider, trainCars: Slider,
  *   night: Toggle, grass: Toggle, shadow: Toggle, lights: Toggle, red: Toggle }} */
 let ui;
 
@@ -133,79 +129,44 @@ function veilPart(painter, part, look, t) {
   });
 }
 
-// Runtime tints of the vanilla masks: the default player colour (utility-constants.lua
-// player_colors "default") for the character and the tank, and the prototypes' default colours for the rolling stock.
-/** @type {Rgb} */
-const PLAYER_COLOR = [0.869, 0.5, 0.13];
-/** @type {Rgb} */
-const LOCOMOTIVE_COLOR = [0.92, 0.07, 0];
-/** @type {Rgb} */
-const WAGON_COLOR = [0.43, 0.23, 0];
-/** The character's running animation: 22 frames a stride. */
-const RUN_FRAMES = 22;
-/** Straight rails are 2 tiles long; the rail layers in the game's draw order, bottom first. */
+/** Straight rails are 2 tiles long. */
 const RAIL_LENGTH = 2;
-const RAIL_LAYERS = /** @type {const} */ (["rail-stone-path", "rail-stone-path-inside", "rail-ties", "rail-backplates", "rail-metals"]);
 
 /**
- * The traveller with the ground point at (x, y): the game's character running, or a tank for a
- * vehicle (standing still, as the tank's tracks are not animated here).
+ * The traveller with the ground point at (x, y): the game's character, or a tank for a vehicle.
+ * Both are single pictures (vanilla/extract.mjs) facing the way they move.
  * @param {Painter} painter
  * @param {number} x
  * @param {number} y
  * @param {number} alpha
- * @param {number} walk strides since the start
  * @param {boolean} south
  */
-function traveller(painter, x, y, alpha, walk, south) {
-  if (alpha <= 0) return;
-  const facing = south ? "south" : "north", at = { x, y, alpha };
-  if (state.traveller === "vehicle") {
-    painter.sheet(vanilla[`tank-shadow-${facing}`], 0, at);
-    painter.sheet(vanilla[`tank-turret-shadow-${facing}`], 0, at);
-    painter.sheet(vanilla[`tank-${facing}`], 0, at);
-    painter.sheet(vanilla[`tank-mask-${facing}`], 0, { ...at, tint: PLAYER_COLOR });
-    painter.sheet(vanilla[`tank-turret-${facing}`], 0, at);
-    painter.sheet(vanilla[`tank-turret-mask-${facing}`], 0, { ...at, tint: PLAYER_COLOR });
-    return;
-  }
-  const frame = Math.floor(walk * RUN_FRAMES);
-  painter.sheet(vanilla[`character-shadow-${facing}`], frame, at);
-  painter.sheet(vanilla[`character-${facing}`], frame, at);
-  painter.sheet(vanilla[`character-mask-${facing}`], frame, { ...at, tint: PLAYER_COLOR });
+function traveller(painter, x, y, alpha, south) {
+  const tank = state.traveller === "vehicle";
+  const picture = south ? vanilla[tank ? "tank-south" : "character-south"] : vanilla[tank ? "tank-north" : "character-north"];
+  painter.sheet(picture, 0, { x, y, alpha });
 }
 
 /**
- * A carriage from `front` to `rear` on lane x: the game's locomotive or cargo wagon, facing the
- * way it drives (north when leaving, south when arriving).
+ * A carriage from `front` to `rear` on lane x: the game's locomotive, facing the way it drives
+ * (north when leaving, south when arriving), or a cargo wagon.
  * @param {Painter} painter
  * @param {Carriage} c
  */
 function carriage(painter, c) {
-  const at = { x: c.x, y: (c.front + c.rear) / 2 };
-  if (c.loco) {
-    const facing = c.out ? "south" : "north";
-    painter.sheet(vanilla[`locomotive-shadow-${facing}`], 0, at);
-    painter.sheet(vanilla[`locomotive-${facing}`], 0, at);
-    painter.sheet(vanilla[`locomotive-mask-${facing}`], 0, { ...at, tint: LOCOMOTIVE_COLOR });
-  } else {
-    painter.sheet(vanilla["cargo-wagon-shadow"], 0, at);
-    painter.sheet(vanilla["cargo-wagon"], 0, at);
-    painter.sheet(vanilla["cargo-wagon-mask"], 0, { ...at, tint: WAGON_COLOR });
-  }
+  const picture = c.loco ? vanilla[c.out ? "locomotive-south" : "locomotive-north"] : vanilla["cargo-wagon"];
+  painter.sheet(picture, 0, { x: c.x, y: (c.front + c.rear) / 2 });
 }
 
 /**
- * Straight north-south rails along each lane, across the whole view, layer by layer as the game draws them.
+ * Straight north-south rails along each lane, across the whole view.
  * @param {Painter} painter
  * @param {number[]} lanes
  */
 function railTracks(painter, lanes) {
-  const first = Math.floor(BOUNDS.top / RAIL_LENGTH) * RAIL_LENGTH - RAIL_LENGTH;
-  for (const layer of RAIL_LAYERS) {
-    for (const x of lanes) {
-      for (let y = first; y <= BOUNDS.bottom + RAIL_LENGTH; y += RAIL_LENGTH) painter.sheet(vanilla[layer], 0, { x, y });
-    }
+  const first = Math.floor(BOUNDS.top / RAIL_LENGTH) * RAIL_LENGTH - RAIL_LENGTH / 2;
+  for (const x of lanes) {
+    for (let y = first; y <= BOUNDS.bottom + RAIL_LENGTH; y += RAIL_LENGTH) painter.sheet(vanilla.rail, 0, { x, y });
   }
 }
 
@@ -250,7 +211,7 @@ function drawScene(painter) {
   lamps(rails ? `glow-lights-${rails}` : "glow-lights");
   if (complete) veilPart(painter, "back", look, t);
   const pose = transferPose(state);
-  if (pose) traveller(painter, 0, pose.y, pose.alpha, pose.walk, pose.south ?? false);
+  if (pose && pose.alpha > 0) traveller(painter, 0, pose.y, pose.alpha, pose.south ?? false);
   const train = rails && !frozen ? trainView(state) : null;
   if (train) for (const car of train.cars) carriage(painter, car);
   if (complete) sheet(painter, model, frozen ? "top-frozen" : "top");
@@ -281,6 +242,7 @@ function refresh() {
   ui.gate.setDisabled(!finished);
   ui.gate.setCleared(!finished);
   ui.travel.transfer.setDisabled(!finished || state.gate === "frozen");
+  ui.travel.drive.setDisabled(!finished || state.gate === "frozen");
   ui.travel.trainIn.setDisabled(!finished || state.gate === "frozen" || state.rails === "off");
   ui.travel.trainOut.setDisabled(!finished || state.gate === "frozen" || state.rails === "off");
   ui.rails.setDisabled(!finished);
@@ -320,17 +282,13 @@ void startEmulator({
       value: state.gate,
       onChange: (value) => { setGate(state, value); refresh(); }
     });
-    const travelSection = panel.section("Travel");
-    const traveller = travelSection.choice({
-      label: "Traveller (sets the crossing sound)",
-      options: [{ value: "person", label: "Person" }, { value: "vehicle", label: "Vehicle" }],
-      value: state.traveller,
-      onChange: (value) => { state.traveller = value; }
-    });
+    /** @param {Traveller} who */
+    const walkThrough = (who) => { state.traveller = who; startTransfer(state); };
     const travel = panel.quick().actions({
-      transfer: { label: "Walk through", onClick: () => startTransfer(state) },
-      trainIn: { label: "Train leaves", onClick: () => startTrain(state, "in") },
-      trainOut: { label: "Train arrives", onClick: () => startTrain(state, "out") }
+      transfer: { label: "Walk", title: "The character walks through", onClick: () => walkThrough("person") },
+      drive: { label: "Drive", title: "A tank drives through", onClick: () => walkThrough("vehicle") },
+      trainIn: { label: "Train outgoing", onClick: () => startTrain(state, "in") },
+      trainOut: { label: "Train incoming", onClick: () => startTrain(state, "out") }
     });
     const station = panel.section("Train station");
     const rails = panel.quick().choice({
@@ -346,7 +304,7 @@ void startEmulator({
       format: (v) => `${v} tiles/s (${Math.round(v * 3.6)} km/h)`, onChange: (v) => { state.trainSpeed = v; } });
     const trainCars = station.slider({ label: "Carriages", min: 1, max: 12, step: 1, value: state.trainCars, onChange: (v) => { state.trainCars = v; } });
     const scene = panel.section("Scene");
-    ui = { phase, build, gate, traveller, travel, rails, trainSpeed, trainCars,
+    ui = { phase, build, gate, travel, rails, trainSpeed, trainCars,
       night: scene.toggle({ label: "Night", value: false }),
       grass: scene.toggle({ label: "Grass", value: true }),
       shadow: scene.toggle({ label: "Shadow", value: true }),

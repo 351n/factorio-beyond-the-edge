@@ -1,11 +1,12 @@
-// Copies the few vanilla sprites the Stargate page draws from the local Factorio install into
-// vanilla/: a locomotive, a cargo wagon, the character, the tank, and a straight rail, each facing
-// north or south only. Each sheet becomes one WebP strip with its frames in a row, and
-// vanilla/sheets.json gives every strip's layout in the shape of a mod sheet's .lua.
+// Draws the few vanilla objects the Stargate page shows from the local Factorio install into
+// vanilla/: a locomotive (north and south), a cargo wagon, the tank and the character (north and
+// south), and a straight rail. Each object is flattened into one picture, as a screenshot would
+// show it: the shadow (at half strength), the body, and the mask in its runtime colour. The rail is
+// one seamless 2-tile length of all its layers. vanilla/sheets.json gives each picture's size and shift.
 //   node vanilla/extract.mjs
 // FACTORIO_DATA overrides the game's data directory (the folder holding base/ and core/).
 // Sizes and shifts are copied from base/prototypes/entity/{trains,entities,character-animations,rail-pictures}.lua.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,46 +18,53 @@ const DATA = [process.env.FACTORIO_DATA, "/Applications/factorio.app/Contents/da
   .find((dir) => dir && existsSync(join(dir, "base")));
 if (!DATA) throw new Error("Factorio data not found; set FACTORIO_DATA");
 const ENTITY = join(DATA, "base/graphics/entity");
-/** util.by_pixel: 32 pixels a tile. */
-const px = (/** @type {number} */ x, /** @type {number} */ y) => [x / 32, y / 32];
+const PIXELS_PER_TILE = 64;
+/** Shadows are drawn at this opacity, lighter than the game's, so they do not overpower the emulator's floor. */
+const SHADOW_ALPHA = 0.5;
+/** Mask colours: the default player colour (utility-constants.lua) and the prototypes' default train colours. */
+const PLAYER = [0.869, 0.5, 0.13], LOCOMOTIVE = [0.92, 0.07, 0], WAGON = [0.43, 0.23, 0];
+
+/**
+ * One layer: a crop of a game file, its shift in game pixels (util.by_pixel), and how it is drawn.
+ * @typedef {{ file: string, x: number, y: number, w: number, h: number, shift: [number, number], kind: "main" | "mask" | "shadow", tint?: number[] }} Layer
+ */
 
 /**
  * A frame of a rotated sheet split over files (`filenames`, `line_length`, `lines_per_file`).
- * @param {string} base without "-<n>.png"
- * @param {number} w @param {number} h @param {number} lineLength @param {number} linesPerFile @param {number} index
+ * @param {string} base without "-<n>.png" @param {number} w @param {number} h @param {number} index
  */
-function rotated(base, w, h, lineLength, linesPerFile, index) {
+function rotated(base, w, h, index, lineLength = 4, linesPerFile = 8) {
   const perFile = lineLength * linesPerFile, local = index % perFile;
   return { file: `${base}-${Math.floor(index / perFile) + 1}.png`, x: (local % lineLength) * w, y: Math.floor(local / lineLength) * h, w, h };
 }
 
-/** @typedef {{ file: string, x: number, y: number, w: number, h: number }} Crop */
-/** @type {Record<string, { shift: number[], frames: Crop[] }>} */
-const SHEETS = {};
-/** @param {string} name @param {number[]} shift @param {Crop[]} frames */
-const add = (name, shift, frames) => { SHEETS[name] = { shift, frames }; };
+/** @type {Record<string, Layer[]>} */
+const OBJECTS = {};
 
 // Rolling stock: 256 directions for the locomotive (0 is north, 128 south); the wagon's 128 cover a half turn.
 for (const [facing, index] of /** @type {const} */ ([["north", 0], ["south", 128]])) {
-  add(`locomotive-${facing}`, px(0, -16), [rotated("locomotive/locomotive", 474, 458, 4, 8, index)]);
-  add(`locomotive-mask-${facing}`, px(0, -15), [rotated("locomotive/locomotive-mask", 472, 454, 4, 8, index)]);
-  add(`locomotive-shadow-${facing}`, px(6, 0), [rotated("locomotive/locomotive-shadow", 490, 420, 4, 8, index)]);
+  OBJECTS[`locomotive-${facing}`] = [
+    { ...rotated("locomotive/locomotive-shadow", 490, 420, index), shift: [6, 0], kind: "shadow" },
+    { ...rotated("locomotive/locomotive", 474, 458, index), shift: [0, -16], kind: "main" },
+    { ...rotated("locomotive/locomotive-mask", 472, 454, index), shift: [0, -15], kind: "mask", tint: LOCOMOTIVE }
+  ];
 }
-add("cargo-wagon", px(0, -25), [rotated("cargo-wagon/cargo-wagon", 442, 408, 4, 8, 0)]);
-add("cargo-wagon-mask", px(1, -30), [rotated("cargo-wagon/cargo-wagon-mask", 400, 372, 4, 8, 0)]);
-add("cargo-wagon-shadow", px(10.5, 0), [rotated("cargo-wagon/cargo-wagon-shadow", 462, 400, 4, 8, 0)]);
+OBJECTS["cargo-wagon"] = [
+  { ...rotated("cargo-wagon/cargo-wagon-shadow", 462, 400, 0), shift: [10.5, 0], kind: "shadow" },
+  { ...rotated("cargo-wagon/cargo-wagon", 442, 408, 0), shift: [0, -25], kind: "main" },
+  { ...rotated("cargo-wagon/cargo-wagon-mask", 400, 372, 0), shift: [1, -30], kind: "mask", tint: WAGON }
+];
 
-// The character runs in 8 directions (rows, 0 north, 4 south) of 22 frames (columns).
-const RUN = 22;
+// The character in mid-stride: running rows are directions (0 north, 4 south), columns the 22 frames.
 for (const [facing, row] of /** @type {const} */ ([["north", 0], ["south", 4]])) {
-  const frames = (/** @type {(f: number) => Crop} */ crop) => Array.from({ length: RUN }, (_, f) => crop(f));
-  add(`character-${facing}`, px(0, -18), frames((f) => ({ file: "character/level1_running.png", x: f * 88, y: row * 132, w: 88, h: 132 })));
-  add(`character-mask-${facing}`, px(0, -22), frames((f) => ({ file: "character/level1_running_mask.png", x: f * 78, y: row * 110, w: 78, h: 110 })));
-  // The shadow is split in two stripes of 11 frames.
-  add(`character-shadow-${facing}`, px(30, 2.5), frames((f) => ({ file: `character/level1_running_shadow-${f < 11 ? 1 : 2}.png`, x: (f % 11) * 190, y: row * 68, w: 190, h: 68 })));
+  OBJECTS[`character-${facing}`] = [
+    { file: "character/level1_running_shadow-1.png", x: 0, y: row * 68, w: 190, h: 68, shift: [30, 2.5], kind: "shadow" },
+    { file: "character/level1_running.png", x: 0, y: row * 132, w: 88, h: 132, shift: [0, -18], kind: "main" },
+    { file: "character/level1_running_mask.png", x: 0, y: row * 110, w: 78, h: 110, shift: [0, -22], kind: "mask", tint: PLAYER }
+  ];
 }
 
-// The tank: 64 directions (0 north, 32 south); the hull in stripes of 16 directions, the turret 8 a row.
+// The tank: 64 directions (0 north, 32 south); the hull in stripes of 16 directions (the mask 22, 22, 20), the turret 8 a row.
 const TANK_Y = 6;
 for (const [facing, d] of /** @type {const} */ ([["north", 0], ["south", 32]])) {
   const stripe = (/** @type {string} */ base, /** @type {number} */ w, /** @type {number} */ h, /** @type {number[]} */ heights) => {
@@ -64,51 +72,126 @@ for (const [facing, d] of /** @type {const} */ ([["north", 0], ["south", 32]])) 
     while (row >= (heights[file] ?? Infinity)) row -= heights[file++] ?? 0;
     return { file: `tank/${base}-${file + 1}.png`, x: 0, y: row * h, w, h };
   };
-  add(`tank-${facing}`, px(0, -16 + TANK_Y), [stripe("tank-base", 270, 212, [16, 16, 16, 16])]);
-  add(`tank-mask-${facing}`, px(0, -16 + TANK_Y), [stripe("tank-base-mask", 208, 166, [22, 22, 20])]);
-  add(`tank-shadow-${facing}`, px(22.5, 1 + TANK_Y), [stripe("tank-base-shadow", 302, 194, [16, 16, 16, 16])]);
   const turret = (/** @type {string} */ file, /** @type {number} */ w, /** @type {number} */ h) => ({ file: `tank/${file}`, x: (d % 8) * w, y: Math.floor(d / 8) * h, w, h });
-  add(`tank-turret-${facing}`, px(0.25, -40.5 + TANK_Y), [turret("tank-turret.png", 179, 132)]);
-  add(`tank-turret-mask-${facing}`, px(0, -41.5 + TANK_Y), [turret("tank-turret-mask.png", 72, 66)]);
-  add(`tank-turret-shadow-${facing}`, px(56.25, 0.5 + TANK_Y), [turret("tank-turret-shadow.png", 193, 134)]);
+  OBJECTS[`tank-${facing}`] = [
+    { ...stripe("tank-base-shadow", 302, 194, [16, 16, 16, 16]), shift: [22.5, 1 + TANK_Y], kind: "shadow" },
+    { ...turret("tank-turret-shadow.png", 193, 134), shift: [56.25, 0.5 + TANK_Y], kind: "shadow" },
+    { ...stripe("tank-base", 270, 212, [16, 16, 16, 16]), shift: [0, -16 + TANK_Y], kind: "main" },
+    { ...stripe("tank-base-mask", 208, 166, [22, 22, 20]), shift: [0, -16 + TANK_Y], kind: "mask", tint: PLAYER },
+    { ...turret("tank-turret.png", 179, 132), shift: [0.25, -40.5 + TANK_Y], kind: "main" },
+    { ...turret("tank-turret-mask.png", 72, 66), shift: [0, -41.5 + TANK_Y], kind: "mask", tint: PLAYER }
+  ];
 }
 
-// A north-south straight rail (rail-pictures.lua key "north": 256 by 256 at {0, 256}), its first variation, layer by layer.
-for (const layer of ["stone-path", "stone-path-inside", "ties", "backplates", "metals"]) {
-  add(`rail-${layer}`, [0, 0], [{ file: `rails/rail/rail-${layer}.png`, x: 0, y: 256, w: 256, h: 256 }]);
-}
+/** The rail layers bottom first; rail-pictures.lua key "north" is 256 by 256 at {0, 256}, first variation. */
+const RAIL_LAYERS = ["stone-path", "stone-path-inside", "ties", "backplates", "metals"].map((layer) => `rails/rail/rail-${layer}.png`);
+const RAIL = { w: 256, h: 256, y: 256, length: 2 * PIXELS_PER_TILE };
 
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? "chrome", headless: true });
 try {
   const page = await browser.newPage();
+  const files = [...new Set([...Object.values(OBJECTS).flat().map((l) => l.file), ...RAIL_LAYERS])];
+  const urls = Object.fromEntries(files.map((file) => [file, `data:image/png;base64,${readFileSync(join(ENTITY, file)).toString("base64")}`]));
+  await page.evaluate(async (urls) => {
+    /** @type {Record<string, HTMLImageElement>} */
+    const images = {};
+    await Promise.all(Object.entries(urls).map(async ([file, url]) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      images[file] = image;
+    }));
+    Object.assign(window, { images });
+  }, urls);
+
+  for (const name of readdirSync(HERE)) if (name.endsWith(".webp")) rmSync(join(HERE, name));
   /** @type {Record<string, { width: number, height: number, shift: number[], line_length: number, frame_count: number }>} */
   const meta = {};
-  for (const [name, { shift, frames }] of Object.entries(SHEETS)) {
-    const sources = [...new Set(frames.map((f) => f.file))];
-    const urls = Object.fromEntries(sources.map((file) => [file, `data:image/png;base64,${readFileSync(join(ENTITY, file)).toString("base64")}`]));
-    const w = Math.max(...frames.map((f) => f.w)), h = Math.max(...frames.map((f) => f.h));
-    const webp = await page.evaluate(async ({ urls, frames, w, h }) => {
-      /** @type {Record<string, HTMLImageElement>} */
-      const images = {};
-      await Promise.all(Object.entries(urls).map(([file, url]) => new Promise((done) => {
-        const image = new Image();
-        image.onload = () => { images[file] = image; done(undefined); };
-        image.src = url;
-      })));
+  /** @param {string} name @param {string} webp @param {number} width @param {number} height @param {number[]} shift */
+  const save = (name, webp, width, height, shift) => {
+    writeFileSync(join(HERE, `${name}.webp`), Buffer.from(webp.split(",")[1] ?? "", "base64"));
+    meta[name] = { width, height, shift, line_length: 1, frame_count: 1 };
+    console.log(`${name}: ${width} x ${height}`);
+  };
+
+  for (const [name, layers] of Object.entries(OBJECTS)) {
+    // Each layer's rectangle in pixels around the entity's centre (shifts are in game pixels, half the sheet's).
+    const rects = layers.map((l) => ({ left: l.shift[0] * 2 - l.w / 2, top: l.shift[1] * 2 - l.h / 2 }));
+    const left = Math.floor(Math.min(...rects.map((r) => r.left))), top = Math.floor(Math.min(...rects.map((r) => r.top)));
+    const width = Math.ceil(Math.max(...rects.map((r, i) => r.left + (layers[i]?.w ?? 0)))) - left;
+    const height = Math.ceil(Math.max(...rects.map((r, i) => r.top + (layers[i]?.h ?? 0)))) - top;
+    const webp = await page.evaluate(({ layers, rects, left, top, width, height, shadowAlpha }) => {
+      const images = /** @type {Record<string, HTMLImageElement>} */ (/** @type {any} */ (window).images);
       const canvas = document.createElement("canvas");
-      canvas.width = w * frames.length;
-      canvas.height = h;
+      canvas.width = width;
+      canvas.height = height;
       const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
-      frames.forEach((f, i) => {
-        const image = images[f.file];
-        if (image) context.drawImage(image, f.x, f.y, f.w, f.h, i * w + (w - f.w) / 2, (h - f.h) / 2, f.w, f.h);
+      // Shadows gather on their own canvas, then go under the body at SHADOW_ALPHA.
+      const shadows = document.createElement("canvas");
+      shadows.width = width;
+      shadows.height = height;
+      const shadowContext = /** @type {CanvasRenderingContext2D} */ (shadows.getContext("2d"));
+      layers.forEach((l, i) => {
+        const image = images[l.file], r = rects[i];
+        if (!image || !r) return;
+        const x = r.left - left, y = r.top - top;
+        if (l.kind === "shadow") {
+          shadowContext.drawImage(image, l.x, l.y, l.w, l.h, x, y, l.w, l.h);
+          shadowContext.globalCompositeOperation = "source-in";
+          shadowContext.fillStyle = "#000";
+          shadowContext.fillRect(0, 0, width, height);
+          shadowContext.globalCompositeOperation = "source-over";
+          return;
+        }
+        if (i === layers.findIndex((m) => m.kind !== "shadow")) {
+          context.globalAlpha = shadowAlpha;
+          context.drawImage(shadows, 0, 0);
+          context.globalAlpha = 1;
+        }
+        if (l.kind === "main") {
+          context.drawImage(image, l.x, l.y, l.w, l.h, x, y, l.w, l.h);
+          return;
+        }
+        // A mask: its grey multiplied by the tint, keeping its own alpha.
+        const mask = document.createElement("canvas");
+        mask.width = l.w;
+        mask.height = l.h;
+        const m = /** @type {CanvasRenderingContext2D} */ (mask.getContext("2d"));
+        m.drawImage(image, l.x, l.y, l.w, l.h, 0, 0, l.w, l.h);
+        m.globalCompositeOperation = "multiply";
+        const [red = 1, green = 1, blue = 1] = l.tint ?? [];
+        m.fillStyle = `rgb(${red * 255} ${green * 255} ${blue * 255})`;
+        m.fillRect(0, 0, l.w, l.h);
+        m.globalCompositeOperation = "destination-in";
+        m.drawImage(image, l.x, l.y, l.w, l.h, 0, 0, l.w, l.h);
+        context.drawImage(mask, x, y);
       });
       return canvas.toDataURL("image/webp", 0.92);
-    }, { urls, frames, w, h });
-    writeFileSync(join(HERE, `${name}.webp`), Buffer.from(webp.split(",")[1] ?? "", "base64"));
-    meta[name] = { width: w, height: h, shift, line_length: frames.length, frame_count: frames.length };
-    console.log(`${name}: ${frames.length} frame(s) of ${w} x ${h}`);
+    }, { layers, rects, left, top, width, height, shadowAlpha: SHADOW_ALPHA });
+    // The picture's centre, from the entity's centre, in tiles.
+    save(name, webp, width, height, [(left + width / 2) / PIXELS_PER_TILE, (top + height / 2) / PIXELS_PER_TILE]);
   }
+
+  // The rail: pieces every 2 tiles, each layer over all pieces before the next layer, then the middle period.
+  const rail = await page.evaluate(({ layers, w, h, y, length }) => {
+    const images = /** @type {Record<string, HTMLImageElement>} */ (/** @type {any} */ (window).images);
+    const strip = document.createElement("canvas");
+    strip.width = w;
+    strip.height = length * 5;
+    const context = /** @type {CanvasRenderingContext2D} */ (strip.getContext("2d"));
+    for (const file of layers) {
+      const image = images[file];
+      if (!image) continue;
+      for (let piece = -2; piece <= 7; piece++) context.drawImage(image, 0, y, w, h, 0, piece * length - (h - length) / 2, w, h);
+    }
+    const tile = document.createElement("canvas");
+    tile.width = w;
+    tile.height = length;
+    /** @type {CanvasRenderingContext2D} */ (tile.getContext("2d")).drawImage(strip, 0, 2 * length, w, length, 0, 0, w, length);
+    return tile.toDataURL("image/webp", 0.92);
+  }, { layers: RAIL_LAYERS, ...RAIL });
+  save("rail", rail, RAIL.w, RAIL.length, [0, 0]);
+
   writeFileSync(join(HERE, "sheets.json"), `${JSON.stringify(meta, null, 1)}\n`);
 } finally {
   await browser.close();
