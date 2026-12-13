@@ -37,7 +37,7 @@ The frame rate shows in the top right corner of the view, as `FPS: 60`. While a 
 
 On a phone (a window up to 760 pixels wide), the view fills the screen and the quick actions sit below it. The menu button at the top right opens every other control. Escape closes it.
 
-The Stargate page draws trains, rails, the character, and the tank from the base game's sprites. `vanilla/extract.mjs` flattens each object into a single still picture, with lighter shadows than the game's.
+The Stargate page draws trains, rails, the character, and the tank from the base game's sprites. `sprites/extract.mjs` flattens each object into a single still picture, with lighter shadows than the game's.
 
 Only the Stargate has a **Night** switch. The Warp Drive and the Growth Facility stand on space platforms, where it is always day. As in the game, game lights such as the Warp Drive's charge flashes therefore do not show there.
 
@@ -54,7 +54,7 @@ The [activation demo](http://127.0.0.1:8791/tools/html-emulator/stargate/?activa
 - **Game time.** Animations run at 60 ticks a second, and frame timing follows the prototype's `animation_speed`. The Speed slider scales game time.
 - **Night as in the game.** At night the world is multiplied by a lightmap of the ambient colour, the game's lights, and every `draw_as_glow` layer, as Factorio does. Compared with a game screenshot at midnight, the Stargate's colours match to within two levels out of 255.
 - **Shared parts.** `common/` holds the page shell, the drawing layer, asset loading, sound, floors, and controls. Each page has a model (`<mod>/model.js`, its state machine, tested in Node) and a view (`<mod>/main.js`).
-- **Ground.** `common/ground.webp` (Nauvis grass) and `common/platform.webp` (space platform floor) are cropped, half-size copies of the game's terrain, so each building stands on the ground it is built on: the Stargate on grass, and the Warp Drive and Growth Facility on a platform.
+- **Ground.** `sprites/grass.webp` (Nauvis grass) and `sprites/platform.webp` (space platform floor) are laid out once from the game's terrain, so each building stands on the ground it is built on: the Stargate on grass, and the Warp Drive and Growth Facility on a platform.
 
 ## Development options
 

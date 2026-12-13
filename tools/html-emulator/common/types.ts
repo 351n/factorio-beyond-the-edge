@@ -52,6 +52,10 @@ export interface SheetMeta {
   frame_count: number;
   /** Set on sheets stored at 32 px per tile (Factorio scale 1); the rest are 64 (scale 0.5). */
   halfRes?: boolean;
+  /** Pixels per tile of a picture from sprites/, which overrides `halfRes`. */
+  pixelsPerTile?: number;
+  /** For a picture from sprites/: where its body starts north of the entity's centre, in tiles (negative). */
+  north?: number;
 }
 
 /** `window.SPRITE_META` from a `render.mjs` `.meta.js` file, or the same shape built from the mod. */

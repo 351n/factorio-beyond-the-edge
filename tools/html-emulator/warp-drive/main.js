@@ -6,17 +6,16 @@
 /** @import { Action, Choice, Slider, Toggle } from "../common/ui.js" */
 /** @import { Texture } from "pixi.js" */
 /** @import { Drive, State } from "./model.js" */
-import { loadModel } from "../common/assets.js";
+import { loadFloor, loadModel } from "../common/assets.js";
 import { SoundBank } from "../common/audio.js";
-import { floorTexture, starsTexture } from "../common/ground.js";
+import { starsTexture } from "../common/ground.js";
 import { seeded } from "../common/math.js";
 import { startEmulator } from "../common/shell.js";
 import { PROTOTYPES, SHEET_DATA, anomalyLook, arcLight, createModel, interrupt, overlays, ringLook, setDrive, status,
   streakLook, strikeLook, update } from "./model.js";
 
-// The view, and the platform around the drive, in tiles from its centre; space beyond it.
+// The view in tiles from the drive's centre; the platform floor (sprites/platform.webp) covers 20 by 16 tiles of it, space the rest.
 const BOUNDS = { left: -12, top: -10, right: 12, bottom: 10 };
-const PLATFORM = { left: -10, top: -8, right: 10, bottom: 8 };
 const P = PROTOTYPES;
 const LAMP_SPEED = SHEET_DATA["warp-drive-lamps"]?.animation_speeds[0] ?? 0.0625;
 // Stand-in colours for the engine's arc beam and lightning bolt.
@@ -33,7 +32,7 @@ let state = Object.assign(createModel(seeded(Date.now()), BOUNDS), { detector: 1
 let drive;
 /** @type {Model} */
 let field;
-/** @type {Texture} */
+/** @type {Awaited<ReturnType<typeof loadFloor>>} */
 let platform;
 /** @type {Texture} */
 let stars;
@@ -105,7 +104,7 @@ function drawScene(painter, s) {
     const look = anomalyLook(s, a);
     if (look.alpha > 0.003) painter.sheet(f.anomaly, look.frame, look);
   }
-  painter.image(platform, PLATFORM);
+  painter.image(platform.texture, platform.rect);
   if (ui.shadow.value) painter.sheet(d.shadow, 0);
   painter.sheet(d.main, 0);
   const o = overlays(s);
@@ -157,7 +156,7 @@ void startEmulator({
         layers: ["shadow", "main", "interior", "glow-standby", "glow-charge", "glow-warp", "lamps"] }),
       loadModel({ model: "warp-field", prefix: "warp-drive/graphics/entity/warp-field/warp-field", fallback: true, data: SHEET_DATA,
         layers: ["shockwave", "nebula", "anomaly", "streak"] }),
-      floorTexture("platform", PLATFORM, [PLATFORM.left, PLATFORM.top])
+      loadFloor("platform")
     ]);
     stars = starsTexture(BOUNDS);
   },

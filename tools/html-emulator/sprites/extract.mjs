@@ -1,9 +1,11 @@
-// Draws the few vanilla objects the Stargate page shows from the local Factorio install into
-// vanilla/: a locomotive (north and south), a cargo wagon, the tank and the character (north and
-// south), and a straight rail. Each object is flattened into one picture, as a screenshot would
+// Draws the few base game pictures the pages show from the local Factorio install into sprites/:
+// a locomotive (north and south), a cargo wagon, the tank and the character (north and south), a
+// straight rail, and two floors. Each object is flattened into one picture, as a screenshot would
 // show it: the shadow (at half strength), the body, and the mask in its runtime colour. The rail is
-// one seamless 2-tile length of all its layers. vanilla/sheets.json gives each picture's size and shift.
-//   node vanilla/extract.mjs
+// one seamless 2-tile length of all its layers. Each floor is laid out once over a fixed area, as
+// one picture the page places without tiling. sprites/sheets.json gives each picture's size, its
+// shift, and how far it reaches north of the entity's centre; floors give their area in tiles.
+//   node sprites/extract.mjs
 // FACTORIO_DATA overrides the game's data directory (the folder holding base/ and core/).
 // Sizes and shifts are copied from base/prototypes/entity/{trains,entities,character-animations,rail-pictures}.lua.
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -18,15 +20,19 @@ const DATA = [process.env.FACTORIO_DATA, "/Applications/factorio.app/Contents/da
   .find((dir) => dir && existsSync(join(dir, "base")));
 if (!DATA) throw new Error("Factorio data not found; set FACTORIO_DATA");
 const ENTITY = join(DATA, "base/graphics/entity");
-const PIXELS_PER_TILE = 64;
+const TERRAIN = join(DATA, "base/graphics/terrain"), SPACE_TERRAIN = join(DATA, "space-age/graphics/terrain");
+/** The game's sheets hold 64 px a tile; the pictures are stored at 21, about a third, which keeps a 2-tile rail a whole 42 px. */
+const PIXELS_PER_TILE = 64, OUTPUT_PIXELS_PER_TILE = 21;
 /** Shadows are drawn at this opacity, lighter than the game's, so they do not overpower the emulator's floor. */
 const SHADOW_ALPHA = 0.5;
 /** Mask colours: the default player colour (utility-constants.lua) and the prototypes' default train colours. */
 const PLAYER = [0.869, 0.5, 0.13], LOCOMOTIVE = [0.92, 0.07, 0], WAGON = [0.43, 0.23, 0];
+/** The locomotive's red mask at half strength, toned down from the game's default so it does not glare. */
+const LOCOMOTIVE_MASK_ALPHA = 0.5;
 
 /**
  * One layer: a crop of a game file, its shift in game pixels (util.by_pixel), and how it is drawn.
- * @typedef {{ file: string, x: number, y: number, w: number, h: number, shift: [number, number], kind: "main" | "mask" | "shadow", tint?: number[] }} Layer
+ * @typedef {{ file: string, x: number, y: number, w: number, h: number, shift: [number, number], kind: "main" | "mask" | "shadow", tint?: number[], maskAlpha?: number }} Layer
  */
 
 /**
@@ -46,7 +52,7 @@ for (const [facing, index] of /** @type {const} */ ([["north", 0], ["south", 128
   OBJECTS[`locomotive-${facing}`] = [
     { ...rotated("locomotive/locomotive-shadow", 490, 420, index), shift: [6, 0], kind: "shadow" },
     { ...rotated("locomotive/locomotive", 474, 458, index), shift: [0, -16], kind: "main" },
-    { ...rotated("locomotive/locomotive-mask", 472, 454, index), shift: [0, -15], kind: "mask", tint: LOCOMOTIVE }
+    { ...rotated("locomotive/locomotive-mask", 472, 454, index), shift: [0, -15], kind: "mask", tint: LOCOMOTIVE, maskAlpha: LOCOMOTIVE_MASK_ALPHA }
   ];
 }
 OBJECTS["cargo-wagon"] = [
@@ -87,11 +93,25 @@ for (const [facing, d] of /** @type {const} */ ([["north", 0], ["south", 32]])) 
 const RAIL_LAYERS = ["stone-path", "stone-path-inside", "ties", "backplates", "metals"].map((layer) => `rails/rail/rail-${layer}.png`);
 const RAIL = { w: 256, h: 256, y: 256, length: 2 * PIXELS_PER_TILE };
 
+/**
+ * Floors, laid out at OUTPUT_PIXELS_PER_TILE in cells of one variation each, chosen by a
+ * fixed hash of the cell. Grass is Nauvis grass-1's 4-tile variations (the row of 256 px cells at
+ * y 320 in grass-1.png); the platform is the 2-tile space platform cells of space-platform-2x2.png.
+ * The grass covers the Stargate view with the opening burst's room below; the platform is the Warp
+ * Drive's 20 by 16 tile platform, and the Growth Facility shows the middle of the same picture.
+ */
+const FLOORS = {
+  grass: { file: join(TERRAIN, "grass-1.png"), y: 320, pixels: 256, tiles: 4, rect: { left: -9, top: -9, right: 9, bottom: 19 }, origin: [-1, -1] },
+  platform: { file: join(SPACE_TERRAIN, "space-platform/space-platform-2x2.png"), y: 0, pixels: 128, tiles: 2, rect: { left: -10, top: -8, right: 10, bottom: 8 }, origin: [-10, -8] }
+};
+const FLOOR_PIXELS_PER_TILE = OUTPUT_PIXELS_PER_TILE;
+
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? "chrome", headless: true });
 try {
   const page = await browser.newPage();
   const files = [...new Set([...Object.values(OBJECTS).flat().map((l) => l.file), ...RAIL_LAYERS])];
   const urls = Object.fromEntries(files.map((file) => [file, `data:image/png;base64,${readFileSync(join(ENTITY, file)).toString("base64")}`]));
+  for (const floor of Object.values(FLOORS)) urls[floor.file] = `data:image/png;base64,${readFileSync(floor.file).toString("base64")}`;
   await page.evaluate(async (urls) => {
     /** @type {Record<string, HTMLImageElement>} */
     const images = {};
@@ -101,18 +121,52 @@ try {
       await image.decode();
       images[file] = image;
     }));
-    Object.assign(window, { images });
+    /** A canvas scaled to `width` by `height` in halving steps, so the result stays smooth. */
+    const shrink = (/** @type {HTMLCanvasElement} */ source, /** @type {number} */ width, /** @type {number} */ height) => {
+      let canvas = source;
+      while (canvas.width / 2 >= width) {
+        const half = document.createElement("canvas");
+        half.width = Math.round(canvas.width / 2);
+        half.height = Math.round(canvas.height / 2);
+        const c = /** @type {CanvasRenderingContext2D} */ (half.getContext("2d"));
+        c.imageSmoothingQuality = "high";
+        c.drawImage(canvas, 0, 0, half.width, half.height);
+        canvas = half;
+      }
+      const out = document.createElement("canvas");
+      out.width = width;
+      out.height = height;
+      const c = /** @type {CanvasRenderingContext2D} */ (out.getContext("2d"));
+      c.imageSmoothingQuality = "high";
+      c.drawImage(canvas, 0, 0, width, height);
+      return out;
+    };
+    Object.assign(window, { images, shrink });
   }, urls);
+  const scale = OUTPUT_PIXELS_PER_TILE / PIXELS_PER_TILE;
 
   for (const name of readdirSync(HERE)) if (name.endsWith(".webp")) rmSync(join(HERE, name));
-  /** @type {Record<string, { width: number, height: number, shift: number[], line_length: number, frame_count: number }>} */
+  /** @type {Record<string, { width: number, height: number, shift: number[], north: number, pixels_per_tile: number, line_length: number, frame_count: number }>} */
   const meta = {};
-  /** @param {string} name @param {string} webp @param {number} width @param {number} height @param {number[]} shift */
-  const save = (name, webp, width, height, shift) => {
-    writeFileSync(join(HERE, `${name}.webp`), Buffer.from(webp.split(",")[1] ?? "", "base64"));
-    meta[name] = { width, height, shift, line_length: 1, frame_count: 1 };
-    console.log(`${name}: ${width} x ${height}`);
+  /** @type {Record<string, { left: number, top: number, right: number, bottom: number }>} */
+  const floors = {};
+  /** @param {string} name @param {string} webp */
+  const write = (name, webp) => writeFileSync(join(HERE, `${name}.webp`), Buffer.from(webp.split(",")[1] ?? "", "base64"));
+  /** @param {string} name @param {{ webp: string, top: number }} picture @param {number} width @param {number} height @param {number[]} shift */
+  const save = (name, picture, width, height, shift) => {
+    write(name, picture.webp);
+    // The first mostly opaque row, from the entity's centre, in tiles: where the picture starts to the north.
+    const north = Math.round((shift[1] ?? 0) * PIXELS_PER_TILE - height / 2 + picture.top) / PIXELS_PER_TILE;
+    const out = { width: Math.round(width * scale), height: Math.round(height * scale) };
+    meta[name] = { ...out, shift, north, pixels_per_tile: OUTPUT_PIXELS_PER_TILE, line_length: 1, frame_count: 1 };
+    console.log(`${name}: ${out.width} x ${out.height}`);
   };
+  /** The first row with a pixel more than half opaque, run in the page on a finished canvas. */
+  const firstRow = `(canvas) => {
+    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) if (data[(y * canvas.width + x) * 4 + 3] > 128) return y;
+    return 0;
+  }`;
 
   for (const [name, layers] of Object.entries(OBJECTS)) {
     // Each layer's rectangle in pixels around the entity's centre (shifts are in game pixels, half the sheet's).
@@ -120,7 +174,7 @@ try {
     const left = Math.floor(Math.min(...rects.map((r) => r.left))), top = Math.floor(Math.min(...rects.map((r) => r.top)));
     const width = Math.ceil(Math.max(...rects.map((r, i) => r.left + (layers[i]?.w ?? 0)))) - left;
     const height = Math.ceil(Math.max(...rects.map((r, i) => r.top + (layers[i]?.h ?? 0)))) - top;
-    const webp = await page.evaluate(({ layers, rects, left, top, width, height, shadowAlpha }) => {
+    const picture = await page.evaluate(({ layers, rects, left, top, width, height, shadowAlpha, firstRow, scale }) => {
       const images = /** @type {Record<string, HTMLImageElement>} */ (/** @type {any} */ (window).images);
       const canvas = document.createElement("canvas");
       canvas.width = width;
@@ -164,16 +218,28 @@ try {
         m.fillRect(0, 0, l.w, l.h);
         m.globalCompositeOperation = "destination-in";
         m.drawImage(image, l.x, l.y, l.w, l.h, 0, 0, l.w, l.h);
+        context.globalAlpha = l.maskAlpha ?? 1;
         context.drawImage(mask, x, y);
+        context.globalAlpha = 1;
       });
-      return canvas.toDataURL("image/webp", 0.92);
-    }, { layers, rects, left, top, width, height, shadowAlpha: SHADOW_ALPHA });
+      // Shadows are faint, so the body sets where the picture starts.
+      const body = document.createElement("canvas");
+      body.width = width;
+      body.height = height;
+      const bodyContext = /** @type {CanvasRenderingContext2D} */ (body.getContext("2d"));
+      bodyContext.drawImage(canvas, 0, 0);
+      bodyContext.globalCompositeOperation = "destination-out";
+      bodyContext.globalAlpha = 1;
+      bodyContext.drawImage(shadows, 0, 0);
+      const small = /** @type {any} */ (window).shrink(canvas, Math.round(width * scale), Math.round(height * scale));
+      return { webp: small.toDataURL("image/webp", 0.92), top: (0, eval)(firstRow)(body) };
+    }, { layers, rects, left, top, width, height, shadowAlpha: SHADOW_ALPHA, firstRow, scale });
     // The picture's centre, from the entity's centre, in tiles.
-    save(name, webp, width, height, [(left + width / 2) / PIXELS_PER_TILE, (top + height / 2) / PIXELS_PER_TILE]);
+    save(name, picture, width, height, [(left + width / 2) / PIXELS_PER_TILE, (top + height / 2) / PIXELS_PER_TILE]);
   }
 
   // The rail: pieces every 2 tiles, each layer over all pieces before the next layer, then the middle period.
-  const rail = await page.evaluate(({ layers, w, h, y, length }) => {
+  const rail = await page.evaluate(({ layers, w, h, y, length, scale }) => {
     const images = /** @type {Record<string, HTMLImageElement>} */ (/** @type {any} */ (window).images);
     const strip = document.createElement("canvas");
     strip.width = w;
@@ -188,11 +254,40 @@ try {
     tile.width = w;
     tile.height = length;
     /** @type {CanvasRenderingContext2D} */ (tile.getContext("2d")).drawImage(strip, 0, 2 * length, w, length, 0, 0, w, length);
-    return tile.toDataURL("image/webp", 0.92);
-  }, { layers: RAIL_LAYERS, ...RAIL });
-  save("rail", rail, RAIL.w, RAIL.length, [0, 0]);
+    return /** @type {any} */ (window).shrink(tile, Math.round(w * scale), Math.round(length * scale)).toDataURL("image/webp", 0.92);
+  }, { layers: RAIL_LAYERS, ...RAIL, scale });
+  save("rail", { webp: rail, top: 0 }, RAIL.w, RAIL.length, [0, 0]);
 
-  writeFileSync(join(HERE, "sheets.json"), `${JSON.stringify(meta, null, 1)}\n`);
+  for (const [name, floor] of Object.entries(FLOORS)) {
+    const webp = await page.evaluate(({ floor, scale }) => {
+      const image = /** @type {Record<string, HTMLImageElement>} */ (/** @type {any} */ (window).images)[floor.file];
+      const { rect, origin, tiles, pixels, y } = floor;
+      const canvas = document.createElement("canvas");
+      canvas.width = (rect.right - rect.left) * scale;
+      canvas.height = (rect.bottom - rect.top) * scale;
+      const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+      context.imageSmoothingQuality = "high";
+      /** A stable pseudo-random variation for one cell. @param {number} cx @param {number} cy */
+      const variation = (cx, cy) => {
+        let h = Math.imul(cx | 0, 374761393) + Math.imul(cy | 0, 668265263);
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        return ((h ^ (h >>> 16)) >>> 0) % 16;
+      };
+      const first = (/** @type {number} */ edge, /** @type {number} */ o) => Math.floor((edge - o) / tiles);
+      for (let cy = first(rect.top, origin[1] ?? 0); (origin[1] ?? 0) + cy * tiles < rect.bottom; cy++) {
+        for (let cx = first(rect.left, origin[0] ?? 0); (origin[0] ?? 0) + cx * tiles < rect.right; cx++) {
+          const dx = ((origin[0] ?? 0) + cx * tiles - rect.left) * scale, dy = ((origin[1] ?? 0) + cy * tiles - rect.top) * scale;
+          if (image) context.drawImage(image, variation(cx, cy) * pixels, y, pixels, pixels, dx, dy, tiles * scale, tiles * scale);
+        }
+      }
+      return canvas.toDataURL("image/webp", 0.9);
+    }, { floor: { ...floor, file: floor.file }, scale: FLOOR_PIXELS_PER_TILE });
+    write(name, webp);
+    floors[name] = floor.rect;
+    console.log(`${name}: floor over ${floor.rect.right - floor.rect.left} x ${floor.rect.bottom - floor.rect.top} tiles`);
+  }
+
+  writeFileSync(join(HERE, "sheets.json"), `${JSON.stringify({ sheets: meta, floors }, null, 1)}\n`);
 } finally {
   await browser.close();
 }

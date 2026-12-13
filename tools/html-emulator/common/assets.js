@@ -1,8 +1,8 @@
 // Loading the mod's sprite sheets as Pixi textures. Paths are relative to a page,
 // tools/html-emulator/<mod>/index.html.
-/** @import { Model, ModelMeta, ModelSource, Sheet, SheetData, SheetMeta } from "./types.ts" */
+/** @import { Bounds, Model, ModelMeta, ModelSource, Sheet, SheetData, SheetMeta } from "./types.ts" */
 import { ImageSource, Rectangle, Texture } from "pixi.js";
-import VANILLA from "../vanilla/sheets.json" with { type: "json" };
+import SPRITES from "../sprites/sheets.json" with { type: "json" };
 
 export const params = new URLSearchParams(location.search);
 export const REPO = "../../../";
@@ -101,7 +101,7 @@ export function makeSheet(texture, meta, look = {}) {
   const count = Math.max(1, meta.frame_count);
   return {
     meta,
-    pixelsPerTile: meta.halfRes ? 32 : 64,
+    pixelsPerTile: meta.pixelsPerTile ?? (meta.halfRes ? 32 : 64),
     blend: look.blend ?? "normal",
     glow: look.glow ?? false,
     frame(index) {
@@ -197,19 +197,29 @@ async function gameModel(source) {
 }
 
 /**
- * Loads vanilla sprites copied from the game by vanilla/extract.mjs, such as the locomotive or the
- * character, keyed by name. Each is a strip of frames laid out by vanilla/sheets.json.
- * @template {keyof typeof VANILLA} K
+ * Loads base game pictures prepared by sprites/extract.mjs, such as the locomotive or the
+ * character, keyed by name. Each is one still picture with its size and shift in sprites/sheets.json.
+ * @template {keyof typeof SPRITES.sheets} K
  * @param {readonly K[]} names
  * @returns {Promise<Record<K, Sheet>>}
  */
-export async function loadVanilla(names) {
+export async function loadSprites(names) {
   /** @type {Partial<Record<K, Sheet>>} */
   const sheets = {};
   await Promise.all(names.map(async (name) => {
-    const { width, height, shift, line_length, frame_count } = VANILLA[name];
-    const meta = { width, height, line_length, frame_count, shift: /** @type {[number, number]} */ ([shift[0] ?? 0, shift[1] ?? 0]) };
-    sheets[name] = makeSheet(await loadTexture(`../vanilla/${name}.webp`), meta);
+    const { width, height, shift, north, pixels_per_tile, line_length, frame_count } = SPRITES.sheets[name];
+    const meta = { width, height, line_length, frame_count, north, pixelsPerTile: pixels_per_tile,
+      shift: /** @type {[number, number]} */ ([shift[0] ?? 0, shift[1] ?? 0]) };
+    sheets[name] = makeSheet(await loadTexture(`../sprites/${name}.webp`), meta);
   }));
   return /** @type {Record<K, Sheet>} */ (sheets);
+}
+
+/**
+ * Loads a floor from sprites/: one picture laid out over a fixed area, placed there without tiling.
+ * @param {keyof typeof SPRITES.floors} name
+ * @returns {Promise<{ texture: Texture, rect: Bounds }>}
+ */
+export async function loadFloor(name) {
+  return { texture: await loadTexture(`../sprites/${name}.webp`), rect: SPRITES.floors[name] };
 }
