@@ -52,7 +52,13 @@ status=0
 for mod in "${ALL_MODS[@]}"; do
   check "alone" "$(dump_data "$mod" "$mod")" "$mod" || status=1
 done
-check "together" "$(dump_data together "${ALL_MODS[@]}")" "${ALL_MODS[@]}" || status=1
+TOGETHER="$(dump_data together "${ALL_MODS[@]}")"
+check "together" "$TOGETHER" "${ALL_MODS[@]}" || status=1
+# The browser emulators read the mods' prototypes from tools/html-emulator/<mod>/game-data.json.
+if ! node "$REPO_DIR/tools/html-emulator/game-data/generate.mjs" --check --dump "$(dirname "$TOGETHER")"; then
+  printf 'Emulator game data is stale: run npm run game-data in tools/html-emulator\n' >&2
+  status=1
+fi
 
 # Stargate in the base game alone, without Space Age, Quality, and Elevated Rails.
 export BTE_VANILLA=1

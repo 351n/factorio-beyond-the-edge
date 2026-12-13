@@ -91,7 +91,7 @@ Activation takes 48 frames at 15 fps (3.2 s). Frame numbers start at 0. Frame `f
 
 The phase boundaries fall between samples. Frame 6 is both the last masked frame and the first burst frame, with zero extension. Frame 7 is the first visible column. Frame 46 still has a tiny displacement, but the overlay is already transparent at sprite precision. `gateLook` changes from `activating` to `active` at frame 48. It keeps the elapsed time beyond that boundary so a slow browser frame cannot restart the waves late.
 
-The model cues `stargate-open.ogg` at activation time 0. In the emulator, **Sound** enables the same cue on **Activate**. The main hit in [the sound generator](../resources/audio/generate.py) is at 0.6 s, or frame 9. The column has reached 1.80 radii by then. The switch to `active` does not fire the cue again.
+The model cues `stargate-open.ogg` at activation time 0. In the emulator, **Activate** plays the same cue (sound is on by default; see the **Volume** slider). The main hit in [the sound generator](../resources/audio/generate.py) is at 0.6 s, or frame 9. The column has reached 1.80 radii by then. The switch to `active` does not fire the cue again.
 
 ## Current technique (in detail)
 
@@ -357,13 +357,16 @@ window.showFrame("activating", 48); // first ordinary active frame
 window.showFrame("active", 0);      // same image as the previous call
 ```
 
-For the local render, append `&kawoosh=local`. At default zoom, the following browser console check reproduces the end comparison on the currently selected layout and lighting. Repeat with **Off**, **One track**, and **Two tracks**, both by day and at night.
+For the local render, append `&kawoosh=local`. At default zoom, the following browser console check reproduces the end comparison on the currently selected layout and lighting. The view is a WebGL canvas, so the check copies it into a 2D canvas before reading pixels. Repeat with **None**, **One track**, and **Two tracks**, both by day and at night.
 
 ```js
 {
-  const context = document.getElementById("view").getContext("2d");
+  const view = document.getElementById("view");
+  const copy = Object.assign(document.createElement("canvas"), { width: view.width, height: view.height });
+  const context = copy.getContext("2d");
   const pixels = (state, frame) => {
     window.showFrame(state, frame);
+    context.drawImage(view, 0, 0);
     return context.getImageData(240, 215, 620, 570).data;
   };
   for (const frame of [46, 47, 48, 50]) {
@@ -376,7 +379,7 @@ For the local render, append `&kawoosh=local`. At default zoom, the following br
 
 All 24 comparisons per source returned `true` in Chrome for candidate 45. The same check passed for both the portable WebP and the local PNG. The capture also drew all 48 burst frames once, in order, inside the canvas. The opening remained active after 3.2 s. Shutdown returned to the closed gate after 1.2 s.
 
-For a rim measurement, clear the capture canvas and call `sheet(BURST, "kawoosh", 20)` in the emulator console. This isolates the overlay without the opaque ground. Sample the alpha channel at angles 0.5° through 179.5° in 1° steps. Use radii 0.91 to below 0.975 in steps of 0.005. The sample coordinates at default zoom are `floor(550 + 297.6 × r × cos(angle))` and `floor(506 − 249.7 × r × sin(angle))`. Convert the angle to radians first. Divide mean alpha by 255 to compare with the contact measurements above.
+For a rim measurement, call `showBurst(20)` in the capture view's console. It draws the overlay alone on a transparent canvas, without the opaque ground. Copy the canvas into a 2D canvas as above to read it. Sample the alpha channel at angles 0.5° through 179.5° in 1° steps. Use radii 0.91 to below 0.975 in steps of 0.005. The sample coordinates at default zoom are `floor(550 + 297.6 × r × cos(angle))` and `floor(506 − 249.7 × r × sin(angle))`. Convert the angle to radians first. Divide mean alpha by 255 to compare with the contact measurements above.
 
 ## Files
 

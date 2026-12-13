@@ -1,0 +1,166 @@
+// Unit tests for the Stargate model: node --test (from tools/html-emulator, `npm run test:unit`).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { seeded } from "../common/math.js";
+import kawoosh from "./kawoosh.json" with { type: "json" };
+import { ARRIVE_AT, CLOSING, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildView, closingFrame, createModel, gateLook, setGate,
+  setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight } from "./model.js";
+
+/** @returns {import("./model.js").Burst} */
+const burst = () => ({ frameCount: kawoosh.sheet.frame_count, fps: kawoosh.fps, fadeIn: [kawoosh.fadeIn[0] ?? 0, kawoosh.fadeIn[1] ?? 0],
+  iris: kawoosh.iris.map((i) => [i[0] ?? 0, i[1] ?? 0, i[2] ?? 0, i[3] ?? 0]) });
+const model = () => Object.assign(createModel(burst()), { random: seeded(3) });
+/** @param {ReturnType<typeof model>} state @param {number} to @param {number} [step] */
+const run = (state, to, step = 1 / 60) => { for (let t = state.time + step; t <= to + 1e-9; t += step) update(state, t); };
+/** @param {ReturnType<typeof model>} state */
+const drain = (state) => state.sounds.splice(0).map((s) => s.file);
+
+test("opening: the open sound once, the burst's 48 frames, then the active veil", () => {
+  const state = model();
+  setGate(state, "activating");
+  run(state, 47 / 15);
+  assert.equal(state.gate, "activating");
+  assert.equal(gateLook(state).burst, 47);
+  run(state, 48 / 15 + 0.02);
+  assert.equal(state.gate, "active");
+  assert.equal(state.gateSince, 48 / 15, "active from the burst's end, so the veil loop continues");
+  assert.deepEqual(drain(state), ["stargate-open.ogg"]);
+});
+
+test("the burst reveals the veil through the iris, then fades it in over fadeIn", () => {
+  const state = model();
+  setGate(state, "activating");
+  run(state, 2 / 15);
+  assert.ok(gateLook(state).iris, "an iris on frame 2");
+  run(state, 41 / 15);
+  const look = gateLook(state);
+  assert.equal(look.iris, undefined);
+  assert.ok((look.veilAlpha ?? 0) > 0 && (look.veilAlpha ?? 0) < 1);
+});
+
+test("shutdown: the close sound, the opening reversed over 72 ticks, then closed", () => {
+  const state = model();
+  setGate(state, "active");
+  drain(state);
+  setGate(state, "closing");
+  assert.equal(closingFrame(0), CLOSING.frames - 1);
+  run(state, CLOSING.ticks / 60 - 0.02);
+  assert.equal(state.gate, "closing");
+  run(state, CLOSING.ticks / 60 + 0.02);
+  assert.equal(state.gate, "closed");
+  assert.deepEqual(drain(state), ["stargate-open.ogg".replace("open", "close")]);
+});
+
+test("the veil light crests at 0.7 and settles at VEIL_LIGHT.intensity, 1.6 tiles above the ring plane", () => {
+  const state = model();
+  assert.equal(veilLight(state), null);
+  setGate(state, "activating");
+  run(state, SCRIPTS.gate.VEIL_FORM_TICKS * 0.8 / 60);
+  assert.ok(Math.abs((veilLight(state)?.intensity ?? 0) - 0.7) < 0.01);
+  run(state, SCRIPTS.gate.VEIL_FORM_TICKS / 60);
+  assert.ok(Math.abs((veilLight(state)?.intensity ?? 0) - SCRIPTS.gate.VEIL_LIGHT.intensity) < 1e-9);
+  assert.equal(veilLight(state)?.y, RING_Z - SCRIPTS.gate.VEIL_LIGHT_UP);
+  assert.equal(veilLight(state)?.size, 9.375 * SCRIPTS.gate.VEIL_LIGHT.scale);
+});
+
+test("a walk through: a crossing sound on entering and on arriving, TRANSIT_TICKS apart", () => {
+  const state = model();
+  setGate(state, "active");
+  drain(state);
+  startTransfer(state);
+  /** @type {[number, string][]} */
+  const heard = [];
+  for (let t = state.time; t < 10; t += 1 / 60) {
+    update(state, t);
+    for (const file of drain(state)) heard.push([t, file]);
+  }
+  assert.equal(heard.length, 2);
+  assert.ok(heard.every(([, f]) => /^stargate-person-[1-6]\.ogg$/.test(f)));
+  const gap = (heard[1]?.[0] ?? 0) - (heard[0]?.[0] ?? 0);
+  assert.ok(Math.abs(gap - TRIP_SECONDS) < 1 / 30, `gap ${gap}`);
+  assert.equal(state.transfer, null, "finished");
+});
+
+test("the traveller comes out ARRIVE_AT (1.9 tiles) in front of the ring", () => {
+  assert.ok(Math.abs(ARRIVE_AT - 1.9) < 1e-9);
+  const state = model();
+  setGate(state, "active");
+  startTransfer(state);
+  let first = null;
+  for (let t = 0; t < 10 && !first; t += 1 / 60) {
+    update(state, t);
+    const pose = transferPose(state);
+    if (pose?.label.startsWith("Arrived")) first = pose;
+  }
+  assert.ok(first && Math.abs(first.y - (RING_Z + ARRIVE_AT)) < 0.2);
+});
+
+test("a vehicle uses the vehicle sound", () => {
+  const state = model();
+  state.traveller = "vehicle";
+  setGate(state, "active");
+  drain(state);
+  startTransfer(state);
+  run(state, 5);
+  assert.deepEqual(drain(state), ["stargate-vehicle.ogg", "stargate-vehicle.ogg"]);
+});
+
+test("a train: one wagon sound per carriage on each side and the train body once per side", () => {
+  const state = model();
+  state.rails = "double";
+  state.trainCars = 3;
+  setGate(state, "active");
+  drain(state);
+  startTrain(state, "in");
+  run(state, 8);
+  const leaving = drain(state);
+  assert.equal(leaving.filter((f) => f.startsWith("stargate-wagon-")).length, 3);
+  assert.equal(leaving.filter((f) => f === "stargate-train-body.ogg").length, 1);
+  assert.equal(state.train, null);
+});
+
+test("splashes play SPLASH_FRAMES at SPLASH_FRAMES / SPLASH_TICKS a tick, with a 48-tick light", () => {
+  const { SPLASH_FRAMES, SPLASH_TICKS } = SCRIPTS.railway;
+  const state = model();
+  state.rails = "single";
+  state.trainCars = 1;
+  setGate(state, "active");
+  startTrain(state, "in");
+  let started = null;
+  for (let t = 0; t < 5 && started === null; t += 1 / 60) {
+    update(state, t);
+    if (trainView(state).splashes.length) started = t;
+  }
+  assert.ok(started !== null);
+  run(state, started + 32 / 60);
+  const view = trainView(state);
+  assert.equal(view.splashes[0]?.frame, Math.floor(32 * SPLASH_FRAMES / SPLASH_TICKS));
+  assert.equal(view.lights.length, 1);
+  run(state, started + 50 / 60);
+  assert.equal(trainView(state).lights.length, 0, "the light ends after 48 ticks");
+});
+
+test("a train waits at the station while the gate is closed", () => {
+  const state = model();
+  state.rails = "single";
+  startTrain(state, "in");
+  run(state, 3);
+  assert.match(trainView(state).label, /waits/);
+  assert.equal(state.sounds.length, 0);
+});
+
+test("the build timeline steps through the six phases and finishes closed", () => {
+  const state = model();
+  setPhase(state, "site");
+  startBuild(state);
+  /** @type {string[]} */
+  const phases = [];
+  for (let t = 0; t < 10; t += 0.1) {
+    update(state, t);
+    const { phase } = buildView(state);
+    if (phases.at(-1) !== phase) phases.push(phase);
+  }
+  assert.deepEqual(phases, ["site", "stage1", "stage2", "stage3", "stage4", "stage5", "finished"]);
+  assert.equal(state.gate, "closed");
+  assert.equal(PROTOTYPES.build_ticks, 3600);
+});

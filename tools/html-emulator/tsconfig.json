@@ -1,0 +1,24 @@
+{
+  // Type-checks the emulator's JavaScript against its JSDoc; nothing is emitted. The browser runs
+  // the same files directly, with "pixi.js" mapped to vendor/ by each page's import map.
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
+  },
+  "include": ["common/**/*", "game-data/**/*", "tests/**/*", "*/main.js", "*/model.js", "*/*.test.js", "*/*.ts", "*.mjs"],
+  "exclude": ["node_modules", "vendor"]
+}

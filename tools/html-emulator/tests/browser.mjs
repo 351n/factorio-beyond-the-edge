@@ -1,0 +1,169 @@
+// Browser tests for the emulator pages, in headless Chrome. The script serves the repository itself.
+//   node tests/browser.mjs             smoke, click-through, and visual comparison
+//   node tests/browser.mjs --update    rewrite the visual references in tests/reference/
+// CHROME_CHANNEL=chromium selects Chromium instead of Google Chrome.
+//
+// Smoke: every page and development option loads with no page error or failed request.
+// Click-through: every button and switch on each page is pressed once, with no page error.
+// Visual: recorded frames (the gif.mjs capture hooks) match tests/reference/ within a tolerance,
+// at half size, as JPEG (the new frame is encoded the same way before comparing). On a mismatch the frame and the reference are written to tests/output/.
+import { createServer } from "node:http";
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const HERE = fileURLToPath(new URL(".", import.meta.url));
+const ROOT = resolve(HERE, "../../..");
+const REFERENCES = join(HERE, "reference");
+const OUTPUT = join(HERE, "output");
+const UPDATE = process.argv.includes("--update");
+/** Mean difference per channel (0 to 255), and the share of pixels allowed to differ by more than 24. */
+const TOLERANCE = { mean: 1.5, over: 0.005 };
+
+/** @type {Record<string, string>} */
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
+  ".png": "image/png", ".webp": "image/webp", ".ogg": "audio/ogg", ".lua": "text/plain" };
+
+const SMOKE = ["", "spacelab/", "warp-drive/", "stargate/", "stargate/?activate"];
+const CLICK_THROUGH = ["spacelab/", "warp-drive/", "stargate/"];
+/** Page address, then the recorded frames: [variant, frame]. */
+/** @type {[string, [string, number][]][]} */
+const VISUAL = [
+  ["stargate/?capture", [["active", 5], ["active@double,night", 12], ["closing", 6]]],
+  ["stargate/?capture&activate", [["activating", 3], ["activating", 20]]],
+  ["spacelab/?capture", [["bte-biter-egg-incubation", 4], ["bte-yumako-cultivation", 9]]],
+  ["warp-drive/?capture", [["idle", 10], ["charging", 20], ["warp", 90]]]
+];
+
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname));
+  const file = join(ROOT, path.endsWith("/") ? `${path}index.html` : path);
+  try {
+    if (!file.startsWith(ROOT)) throw new Error("outside");
+    const body = await readFile(file);
+    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", () => done(undefined)));
+const address = server.address();
+const base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}/tools/html-emulator`;
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? "chrome", headless: true });
+
+/**
+ * Opens a page and collects its problems.
+ * @param {string} path
+ */
+async function open(path) {
+  const tab = await browser.newPage({ viewport: { width: 1600, height: 1200 } });
+  /** @type {string[]} */
+  const problems = [];
+  tab.on("pageerror", (error) => problems.push(error.message));
+  tab.on("requestfailed", (request) => problems.push(`request failed: ${request.url()}`));
+  tab.on("response", (response) => { if (response.status() >= 400 && !response.url().endsWith("favicon.ico")) problems.push(`${response.status()} ${response.url()}`); });
+  await tab.goto(`${base}/${path}`);
+  if (path && !path.startsWith("?")) {
+    await tab.waitForFunction(() => window.previewReady === true || !document.getElementById("error")?.hidden, null, { timeout: 30000 })
+      .catch(() => problems.push("never became ready"));
+    const error = await tab.evaluate(() => document.getElementById("error")?.textContent ?? "");
+    if (error) problems.push(error.split("\n")[0] ?? error);
+  }
+  return { tab, problems };
+}
+
+let failed = 0;
+/** @param {string} name @param {string[]} problems */
+function report(name, problems) {
+  console.log(`${problems.length ? "FAIL" : "ok  "} ${name}${problems.map((p) => `\n     ${p}`).join("")}`);
+  if (problems.length) failed++;
+}
+
+try {
+  for (const path of SMOKE) {
+    const { tab, problems } = await open(path);
+    if (path) await tab.waitForTimeout(800);
+    report(`smoke ${path || "index"}`, problems);
+    await tab.close();
+  }
+
+  for (const path of CLICK_THROUGH) {
+    const { tab, problems } = await open(path);
+    const count = await tab.evaluate(async () => {
+      const wait = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined))));
+      const controls = [...document.querySelectorAll(".panel button, .panel .switch input")];
+      for (const control of controls) {
+        if (control instanceof HTMLButtonElement && control.disabled) continue;
+        /** @type {HTMLElement} */ (control).click();
+        await wait();
+      }
+      return controls.length;
+    });
+    await tab.waitForTimeout(500);
+    report(`click-through ${path} (${count} controls)`, problems);
+    await tab.close();
+  }
+
+  mkdirSync(REFERENCES, { recursive: true });
+  for (const [path, frames] of VISUAL) {
+    const { tab, problems } = await open(path);
+    for (const [variant, index] of frames) {
+      const name = `${path.split("/")[0]}${path.includes("activate") ? "-activate" : ""}-${variant.replace(/[@,]/g, "-")}-${index}.jpg`;
+      const reference = join(REFERENCES, name);
+      const frame = await tab.evaluate(([v, i]) => {
+        window.showFrame?.(String(v), Number(i));
+        const view = /** @type {HTMLCanvasElement} */ (document.getElementById("view"));
+        const half = document.createElement("canvas");
+        half.width = Math.round(view.width / 2);
+        half.height = Math.round(view.height / 2);
+        const context = /** @type {CanvasRenderingContext2D} */ (half.getContext("2d"));
+        context.imageSmoothingQuality = "high";
+        context.drawImage(view, 0, 0, half.width, half.height);
+        return half.toDataURL("image/jpeg", 0.9);
+      }, [variant, index]);
+      const jpeg = Buffer.from(frame.split(",")[1] ?? "", "base64");
+      if (UPDATE || !existsSync(reference)) {
+        writeFileSync(reference, jpeg);
+        report(`visual ${name} (reference written)`, problems.splice(0));
+        continue;
+      }
+      const diff = await tab.evaluate(async ([a, b]) => {
+        /** @param {string} src @returns {Promise<HTMLImageElement>} */
+        const load = (src) => new Promise((done) => { const image = new Image(); image.onload = () => done(image); image.src = src; });
+        const [A, B] = await Promise.all([load(String(a)), load(String(b))]);
+        if (A.width !== B.width || A.height !== B.height) return { size: `${A.width}x${A.height} vs ${B.width}x${B.height}`, mean: 255, over: 1 };
+        /** @param {HTMLImageElement} image */
+        const pixels = (image) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width; canvas.height = image.height;
+          const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, image.width, image.height).data;
+        };
+        const p = pixels(A), q = pixels(B);
+        let sum = 0, over = 0;
+        for (let i = 0; i < p.length; i += 4) {
+          const e = (Math.abs((p[i] ?? 0) - (q[i] ?? 0)) + Math.abs((p[i + 1] ?? 0) - (q[i + 1] ?? 0)) + Math.abs((p[i + 2] ?? 0) - (q[i + 2] ?? 0))) / 3;
+          sum += e;
+          if (e > 24) over++;
+        }
+        const n = p.length / 4;
+        return { size: "", mean: sum / n, over: over / n };
+      }, [frame, `data:image/jpeg;base64,${readFileSync(reference).toString("base64")}`]);
+      if (diff.size || diff.mean > TOLERANCE.mean || diff.over > TOLERANCE.over) {
+        mkdirSync(OUTPUT, { recursive: true });
+        writeFileSync(join(OUTPUT, name), jpeg);
+        writeFileSync(join(OUTPUT, name.replace(".jpg", ".reference.jpg")), readFileSync(reference));
+        problems.push(diff.size ? `size ${diff.size}` : `mean ${diff.mean.toFixed(2)}, ${(diff.over * 100).toFixed(2)}% of pixels differ; see tests/output/`);
+      }
+      report(`visual ${name} (mean ${diff.mean.toFixed(2)})`, problems.splice(0));
+    }
+    await tab.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+process.exit(failed ? 1 : 0);
