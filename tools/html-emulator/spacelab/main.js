@@ -7,8 +7,7 @@
 /** @import { Choice, Toggle } from "../common/ui.js" */
 /** @import { Texture } from "pixi.js" */
 /** @import { Mode } from "./model.js" */
-import { loadModel } from "../common/assets.js";
-import { floorTexture } from "../common/ground.js";
+import { loadFloor, loadModel } from "../common/assets.js";
 import { parseVariant } from "../common/math.js";
 import { startEmulator } from "../common/shell.js";
 import { PROTOTYPES, SHEET_DATA, createModel, sheetLayers, status, update } from "./model.js";
@@ -22,7 +21,7 @@ const LAYERS = ["main", "shadow", ...new Set(PROTOTYPES.visualisations.flatMap((
 const state = createModel();
 /** @type {Model} */
 let model;
-/** @type {Texture} */
+/** @type {Awaited<ReturnType<typeof loadFloor>>} */
 let floor;
 /** @type {{ recipe: Choice<string>, mode: Choice<Mode | "none">, floor: Toggle, shadow: Toggle, lights: Toggle }} */
 let ui;
@@ -40,7 +39,7 @@ void startEmulator({
   async load() {
     [model, floor] = await Promise.all([
       loadModel({ model: MODEL, prefix: `spacelab/graphics/entity/growth-facility/${PREFIX}`, layers: LAYERS, data: SHEET_DATA }),
-      floorTexture("platform", BOUNDS)
+      loadFloor("platform")
     ]);
   },
 
@@ -81,7 +80,7 @@ void startEmulator({
 
   draw(painter) {
     const s = model.sheets;
-    if (ui.floor.value) painter.image(floor, BOUNDS);
+    if (ui.floor.value) painter.image(floor.texture, floor.rect);
     else painter.fill([0.17, 0.17, 0.18]);
     if (ui.shadow.value) painter.sheet(s.shadow, 0);
     painter.sheet(s.main, 0);

@@ -1,0 +1,114 @@
+{
+ "sheets": {
+  "locomotive-north": {
+   "width": 162,
+   "height": 155,
+   "shift": [
+    0.15625,
+    -0.3984375
+   ],
+   "north": -4.0625,
+   "pixels_per_tile": 21,
+   "line_length": 1,
+   "frame_count": 1
+  },
+  "locomotive-south": {
+   "width": 162,
+   "height": 155,
+   "shift": [
+    0.15625,
+    -0.3984375
+   ],
+   "north": -4.015625,
+   "pixels_per_tile": 21,
+   "line_length": 1,
+   "frame_count": 1
+  },
+  "cargo-wagon": {
+   "width": 155,
+   "height": 149,
+   "shift": [
+    0.2421875,
+    -0.421875
+   ],
+   "north": -3.953125,
+   "pixels_per_tile": 21,
+   "line_length": 1,
+   "frame_count": 1
+  },
+  "character-north": {
+   "width": 65,
+   "height": 46,
+   "shift": [
+    0.8671875,
+    -0.4921875
+   ],
+   "north": -1.5625,
+   "pixels_per_tile": 21,
+   "line_length": 1,
+   "frame_count": 1
+  },
+  "character-south": {
+   "width": 65,
+   "height": 46,
+   "shift": [
+    0.8671875,
+    -0.4921875
+   ],
+   "north": -1.328125,
+   "pixels_per_tile": 21,
+   "line_length": 1,
+   "frame_count": 1
+  },
+  "tank-north": {
+   "width": 113,
+   "height": 81,
+   "shift": [
+    0.578125,
+    -0.1875
+   ],
+   "north": -2.078125,
+   "pixels_per_tile": 21,
+   "line_length": 1,
+   "frame_count": 1
+  },
+  "tank-south": {
+   "width": 113,
+   "height": 81,
+   "shift": [
+    0.578125,
+    -0.1875
+   ],
+   "north": -1.9375,
+   "pixels_per_tile": 21,
+   "line_length": 1,
+   "frame_count": 1
+  },
+  "rail": {
+   "width": 84,
+   "height": 42,
+   "shift": [
+    0,
+    0
+   ],
+   "north": -1,
+   "pixels_per_tile": 21,
+   "line_length": 1,
+   "frame_count": 1
+  }
+ },
+ "floors": {
+  "grass": {
+   "left": -9,
+   "top": -9,
+   "right": 9,
+   "bottom": 19
+  },
+  "platform": {
+   "left": -10,
+   "top": -8,
+   "right": 10,
+   "bottom": 8
+  }
+ }
+}

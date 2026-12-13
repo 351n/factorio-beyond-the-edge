@@ -24,11 +24,11 @@ This document describes how the mod emulators in `tools/html-emulator/` are buil
 | `common/types.ts` | Types shared by all pages. |
 | `common/shell.js` | Page layout, renderer, game clock, zoom, playback, volume, frame loop, and capture hooks. |
 | `common/painter.js` | Drawing interface over Pixi, in tiles, with the night lightmap. |
-| `common/assets.js` | Loads sheets from the mod, from `render.mjs` output, or from `vanilla/`. Limits concurrent requests and counts them for the loading message. |
+| `common/assets.js` | Loads sheets from the mod, from `render.mjs` output, or from `sprites/`. Limits concurrent requests and counts them for the loading message. |
 | `common/audio.js` | Sound through the Web Audio API, following the game clock. |
 | `common/game-data.js` | Checks and types the values read from `game-data.json`. |
 | `common/math.js` | Seeded randomness, frame timing, and recording variants. |
-| `vanilla/` | Base game objects flattened into one picture each by `vanilla/extract.mjs`, with their sizes in `sheets.json`. |
+| `sprites/` | Base game objects and floors prepared as one picture each by `sprites/extract.mjs`, with their sizes in `sheets.json`. |
 | `common/ground.js` | Pre-renders the grass, platform floor, and starfield into textures. |
 | `common/ui.js` | Control panel parts: sections, choices, action buttons, switches, and sliders. |
 | `game-data/` | The generator for `game-data.json`: `spec.js` (what each page reads), `lua.js` (the Lua constant reader), `generate.mjs`. |
@@ -64,9 +64,15 @@ TypeScript resolves the same import to the types in `node_modules`. Models impor
 
 Types live in `.ts` files that hold only type declarations. JavaScript files import them with the JSDoc `@import` tag, which TypeScript removes, so browsers never request the `.ts` files. JSON strings and arrays are narrowed to their real types by the runtime checks in `common/game-data.js`, not by casts.
 
-## Vanilla sprites
+## Base game sprites
 
-The Stargate page draws the game's own locomotive, cargo wagon, character, tank, and straight rail. `vanilla/extract.mjs` reads them from the local Factorio install and flattens each object into one WebP picture in `vanilla/`, as a screenshot would show it. Each picture holds the shadow at half strength, the body, and the mask in its runtime colour: the default player colour for the character and tank, and the prototypes' default colours for the locomotive and wagon. There are two pictures, facing north and south, for the locomotive, character, and tank. The single wagon picture serves both ways. The rail is one seamless 2-tile length of all its layers. `vanilla/sheets.json` gives each picture's size and its shift from the entity's centre. Sizes and shifts come from the base game's prototypes. `loadVanilla` in `common/assets.js` loads the pictures as ordinary sheets. Run `node vanilla/extract.mjs` again after a game update. `FACTORIO_DATA` points it at another install.
+The pages draw a few base game pictures: the locomotive, cargo wagon, character, tank, and straight rail on the Stargate page, the Nauvis grass under the Stargate, and the space platform floor under the Warp Drive and the Growth Facility. `sprites/extract.mjs` reads them from the local Factorio install and prepares them in `sprites/` as WebP pictures at 21 pixels per tile, about a third of the game's 64:
+
+- Each object is flattened into one still picture, as a screenshot would show it. The picture holds the shadow at half strength, the body, and the mask in its runtime colour. The character and tank take the default player colour. The wagon takes its prototype's default colour, and the locomotive its default red at half strength. The locomotive, character, and tank have two pictures, facing north and south. The single wagon picture serves both ways.
+- The rail is one seamless 2-tile length of all its layers. The page repeats it along each lane.
+- Each floor is laid out once over a fixed area, from the game's grass-1 4-tile cells or the space platform's 2-tile cells. The page places it without tiling. The grass covers the Stargate view with the opening burst's room below. The platform covers 20 by 16 tiles. The Warp Drive shows all of it, and the Growth Facility shows its middle.
+
+`sprites/sheets.json` gives each picture's size, its shift from the entity's centre, and where its body starts north of the centre. It also gives each floor's area in tiles. Sizes and shifts come from the base game's prototypes. An arriving carriage is placed by where its body starts, so it appears at the end of the hidden rails and no part of it shows north of the ring. `loadSprites` and `loadFloor` in `common/assets.js` load the pictures. Run `node sprites/extract.mjs` again after a game update. `FACTORIO_DATA` points it at another install.
 
 ## Model and view
 

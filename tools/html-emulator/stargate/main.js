@@ -9,9 +9,8 @@
 /** @import { BurstJson, BurstPreview, Carriage, GateLook, GateState, Phase, Rails, Traveller } from "./types.ts" */
 /** @import { Texture } from "pixi.js" */
 /** @import { Burst } from "./model.js" */
-import { loadModel, loadTexture, loadVanilla, makeSheet, params, request } from "../common/assets.js";
+import { loadFloor, loadModel, loadSprites, loadTexture, makeSheet, params, request } from "../common/assets.js";
 import { SoundBank } from "../common/audio.js";
-import { floorTexture } from "../common/ground.js";
 import { frameAt, parseVariant, seeded } from "../common/math.js";
 import { rgbNumber } from "../common/painter.js";
 import { startEmulator } from "../common/shell.js";
@@ -64,12 +63,12 @@ const models = /** @type {Record<ModelName, Model>} */ ({});
 let burstSheet;
 /** @type {ReturnType<typeof createModel>} */
 let state;
-/** @type {Texture} */
+/** @type {Awaited<ReturnType<typeof loadFloor>>} */
 let grass;
-const VANILLA = /** @type {const} */ (["locomotive-north", "locomotive-south", "cargo-wagon", "character-north", "character-south",
+const SPRITES = /** @type {const} */ (["locomotive-north", "locomotive-south", "cargo-wagon", "character-north", "character-south",
   "tank-north", "tank-south", "rail"]);
-/** @type {Record<typeof VANILLA[number], Sheet>} */
-let vanilla;
+/** @type {Record<typeof SPRITES[number], Sheet>} */
+let sprites;
 /** @type {{ phase: Choice<Phase>, build: Action, gate: Choice<GateState>,
  *   travel: Record<"transfer" | "drive" | "trainIn" | "trainOut", Action>, rails: Choice<Rails>, trainSpeed: Slider, trainCars: Slider,
  *   night: Toggle, grass: Toggle, shadow: Toggle, lights: Toggle, red: Toggle }} */
@@ -134,7 +133,7 @@ const RAIL_LENGTH = 2;
 
 /**
  * The traveller with the ground point at (x, y): the game's character, or a tank for a vehicle.
- * Both are single pictures (vanilla/extract.mjs) facing the way they move.
+ * Both are single pictures (sprites/extract.mjs) facing the way they move.
  * @param {Painter} painter
  * @param {number} x
  * @param {number} y
@@ -143,19 +142,22 @@ const RAIL_LENGTH = 2;
  */
 function traveller(painter, x, y, alpha, south) {
   const tank = state.traveller === "vehicle";
-  const picture = south ? vanilla[tank ? "tank-south" : "character-south"] : vanilla[tank ? "tank-north" : "character-north"];
+  const picture = south ? sprites[tank ? "tank-south" : "character-south"] : sprites[tank ? "tank-north" : "character-north"];
   painter.sheet(picture, 0, { x, y, alpha });
 }
 
 /**
- * A carriage from `front` to `rear` on lane x: the game's locomotive, facing the way it drives
+ * A carriage from `front` to `rear` on lane x: the game's locomotive (sprites/), facing the way it drives
  * (north when leaving, south when arriving), or a cargo wagon.
  * @param {Painter} painter
  * @param {Carriage} c
  */
 function carriage(painter, c) {
-  const picture = c.loco ? vanilla[c.out ? "locomotive-south" : "locomotive-north"] : vanilla["cargo-wagon"];
-  painter.sheet(picture, 0, { x: c.x, y: (c.front + c.rear) / 2 });
+  const picture = c.loco ? sprites[c.out ? "locomotive-south" : "locomotive-north"] : sprites["cargo-wagon"];
+  // An arriving carriage appears at the end of the hidden rails. Its picture starts there, so no
+  // part of it shows north of the ring before it has come through.
+  const y = c.out ? Math.min(c.front, c.rear) - (picture.meta.north ?? 0) : (c.front + c.rear) / 2;
+  painter.sheet(picture, 0, { x: c.x, y });
 }
 
 /**
@@ -166,7 +168,7 @@ function carriage(painter, c) {
 function railTracks(painter, lanes) {
   const first = Math.floor(BOUNDS.top / RAIL_LENGTH) * RAIL_LENGTH - RAIL_LENGTH / 2;
   for (const x of lanes) {
-    for (let y = first; y <= BOUNDS.bottom + RAIL_LENGTH; y += RAIL_LENGTH) painter.sheet(vanilla.rail, 0, { x, y });
+    for (let y = first; y <= BOUNDS.bottom + RAIL_LENGTH; y += RAIL_LENGTH) painter.sheet(sprites.rail, 0, { x, y });
   }
 }
 
@@ -192,7 +194,7 @@ function drawScene(painter) {
   const look = complete && !frozen ? gateLook(state) : { alpha: 0 };
   const t = veilTime(state);
   if (ui.night.value) painter.night = NIGHT;
-  if (ui.grass.value) painter.image(grass, BOUNDS);
+  if (ui.grass.value) painter.image(grass.texture, grass.rect);
   else painter.fill([0.17, 0.17, 0.18]);
   if (rails) {
     const lanes = trainLanes(state);
@@ -262,8 +264,8 @@ void startEmulator({
       })
     ]);
     state = createModel(burst);
-    grass = await floorTexture("grass", BOUNDS);
-    vanilla = await loadVanilla(VANILLA);
+    grass = await loadFloor("grass");
+    sprites = await loadSprites(SPRITES);
   },
 
   controls(panel) {
