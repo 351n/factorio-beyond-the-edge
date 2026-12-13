@@ -27,7 +27,8 @@ const BOLT_BLUE = [170 / 255, 200 / 255, 1];
 
 const sounds = new SoundBank("warp-drive/resources/audio", [P.sounds.activation, P.sounds.deactivation, P.hum.file,
   ...P.sounds.background, ...P.sounds.buzz, ...P.sounds.failed]);
-let state = createModel(seeded(Date.now()), BOUNDS);
+// Detector power starts full, so Tachyon detection shows the glow at its brightest.
+let state = Object.assign(createModel(seeded(Date.now()), BOUNDS), { detector: 1 });
 /** @type {Model} */
 let drive;
 /** @type {Model} */
@@ -162,9 +163,7 @@ void startEmulator({
   },
 
   controls(panel) {
-    const section = panel.section("Drive");
-    const driveChoice = section.choice({
-      label: "State",
+    const driveChoice = panel.quick().choice({
       options: [{ value: "idle", label: "Idle" }, { value: "detecting", label: "Tachyon detection" }, { value: "warp", label: "Warp" }],
       value: /** @type {Drive} */ ("idle"),
       onChange: changeDrive

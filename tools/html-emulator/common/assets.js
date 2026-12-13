@@ -13,6 +13,10 @@ let active = 0;
 /** @type {(() => void)[]} */
 const waiting = [];
 
+/** Files requested and finished so far, for the loading message. */
+/** @type {{ requested: number, finished: number, onChange: (() => void) | null }} */
+export const downloads = { requested: 0, finished: 0, onChange: null };
+
 /**
  * Fetches a file without the browser cache, a few requests at a time, and reads its body.
  * @template {"text" | "blob" | "arrayBuffer" | "json"} K
@@ -21,6 +25,8 @@ const waiting = [];
  * @returns {Promise<K extends "text" ? string : K extends "blob" ? Blob : K extends "arrayBuffer" ? ArrayBuffer : unknown>}
  */
 export async function request(src, kind) {
+  downloads.requested++;
+  downloads.onChange?.();
   if (active >= MAX_REQUESTS) await new Promise((resolve) => waiting.push(() => resolve(undefined)));
   active++;
   try {
@@ -38,6 +44,8 @@ export async function request(src, kind) {
     return await response[kind]();
   } finally {
     active--;
+    downloads.finished++;
+    downloads.onChange?.();
     waiting.shift()?.();
   }
 }

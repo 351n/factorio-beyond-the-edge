@@ -126,6 +126,28 @@ export class Section {
   }
 
   /**
+   * A row of small square buttons drawn with an icon, such as Pause and the zoom steps.
+   * @template {string} K
+   * @param {Record<K, { icon: Icon, label: string, onClick: () => void }>} spec
+   * @returns {Record<K, IconButton>}
+   */
+  icons(spec) {
+    const group = element("div", "icons");
+    /** @type {Partial<Record<K, IconButton>>} */
+    const handles = {};
+    for (const key of /** @type {K[]} */ (Object.keys(spec))) {
+      const { icon, label, onClick } = spec[key];
+      const button = /** @type {HTMLButtonElement} */ (element("button", "action icon"));
+      button.type = "button";
+      button.onclick = onClick;
+      group.append(button);
+      handles[key] = new IconButton(button, icon, label);
+    }
+    this.#node.append(group);
+    return /** @type {Record<K, IconButton>} */ (handles);
+  }
+
+  /**
    * An on/off switch.
    * @param {{ label: string, value: boolean, title?: string, onChange?: (value: boolean) => void }} spec
    */
@@ -223,6 +245,41 @@ export class Action {
   /** @param {string} label */
   setLabel(label) {
     this.#button.textContent = label;
+  }
+}
+
+/** SVG paths on a 24 by 24 grid, filled with the text colour. */
+const ICONS = {
+  pause: "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z",
+  play: "M8 5v14l11-7z",
+  zoomOut: "M5 11h14v2H5z",
+  zoomIn: "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"
+};
+/** @typedef {keyof typeof ICONS} Icon */
+
+export class IconButton {
+  #button;
+  /**
+   * @param {HTMLButtonElement} button
+   * @param {Icon} icon
+   * @param {string} label
+   */
+  constructor(button, icon, label) {
+    this.#button = button;
+    this.set(icon, label);
+  }
+  /**
+   * @param {Icon} icon
+   * @param {string} label read by screen readers and shown as the tooltip
+   */
+  set(icon, label) {
+    this.#button.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="${ICONS[icon]}"/></svg>`;
+    this.#button.setAttribute("aria-label", label);
+    this.#button.title = label;
+  }
+  /** @param {boolean} active */
+  setActive(active) {
+    this.#button.classList.toggle("active", active);
   }
 }
 
