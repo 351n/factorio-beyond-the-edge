@@ -178,7 +178,7 @@ export interface PageSpec {
   sounds?: SoundBank;
   /** Load sheets and sounds. Runs before the panel is built. */
   load(): Promise<void>;
-  /** Build the page's own controls into the right panel. */
+  /** Build the page's own controls into the right panel; `panel.quick()` holds the ones phones show below the view. */
   controls(panel: Panel): void;
   /** Advance the page's model to `clock.time` and play the sounds it asks for. Draws nothing. */
   update(clock: Clock): void;

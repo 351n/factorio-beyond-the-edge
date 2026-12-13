@@ -267,8 +267,7 @@ void startEmulator({
     const { build } = construction.actions({
       build: { label: "Build (timeline)", onClick: () => { startBuild(state); refresh(); } }
     });
-    const gate = panel.section("Gate").choice({
-      label: "State",
+    const gate = panel.quick().choice({
       options: [{ value: "closed", label: "Closed" }, { value: "frozen", label: "Frozen" }, { value: "activating", label: "Activate", title: "Plays the opening; press again to replay" },
         { value: "active", label: "Active" }, { value: "closing", label: "Shut down" }],
       value: state.gate,
@@ -281,7 +280,7 @@ void startEmulator({
       value: state.traveller,
       onChange: (value) => { state.traveller = value; }
     });
-    const travel = travelSection.actions({
+    const travel = panel.quick().actions({
       transfer: { label: "Walk through", onClick: () => startTransfer(state) },
       trainIn: { label: "Train leaves", onClick: () => startTrain(state, "in") },
       trainOut: { label: "Train arrives", onClick: () => startTrain(state, "out") }

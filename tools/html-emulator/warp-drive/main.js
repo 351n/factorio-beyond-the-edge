@@ -169,7 +169,7 @@ void startEmulator({
       value: /** @type {Drive} */ ("idle"),
       onChange: changeDrive
     });
-    const actions = section.actions({
+    const actions = panel.quick().actions({
       charge: { label: "Charge and engage", onClick: () => changeDrive("charging") },
       abort: { label: "Interrupt charge", onClick: () => { interrupt(state); refresh(); } },
       disengage: { label: "Disengage", onClick: () => changeDrive("idle") }

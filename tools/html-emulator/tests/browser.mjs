@@ -5,6 +5,7 @@
 //
 // Smoke: every page and development option loads with no page error or failed request.
 // Click-through: every button and switch on each page is pressed once, with no page error.
+// Layout: at 1440 x 860 the panel fits without scrolling; at 390 x 844 (a phone) the quick actions show and the menu opens.
 // Visual: recorded frames (the gif.mjs capture hooks) match tests/reference/ within a tolerance,
 // at half size, as JPEG (the new frame is encoded the same way before comparing). On a mismatch the frame and the reference are written to tests/output/.
 import { createServer } from "node:http";
@@ -56,9 +57,10 @@ const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? "
 /**
  * Opens a page and collects its problems.
  * @param {string} path
+ * @param {{ width: number, height: number }} [viewport]
  */
-async function open(path) {
-  const tab = await browser.newPage({ viewport: { width: 1600, height: 1200 } });
+async function open(path, viewport = { width: 1600, height: 1200 }) {
+  const tab = await browser.newPage({ viewport });
   /** @type {string[]} */
   const problems = [];
   tab.on("pageerror", (error) => problems.push(error.message));
@@ -104,6 +106,29 @@ try {
     await tab.waitForTimeout(500);
     report(`click-through ${path} (${count} controls)`, problems);
     await tab.close();
+  }
+
+  // Layout: on a laptop screen the panel fits without scrolling; on a phone the quick actions show
+  // below the view, the rest stays in the menu, and nothing scrolls sideways.
+  for (const path of CLICK_THROUGH) {
+    for (const [name, viewport] of /** @type {const} */ ([["laptop", { width: 1440, height: 860 }], ["phone", { width: 390, height: 844 }]])) {
+      const { tab, problems } = await open(path, viewport);
+      const layout = await tab.evaluate(() => {
+        const panel = /** @type {HTMLElement} */ (document.querySelector(".panel"));
+        const menu = /** @type {HTMLElement} */ (document.querySelector(".menu"));
+        const shown = () => menu.getBoundingClientRect().height > 0;
+        const closed = shown();
+        /** @type {HTMLElement} */ (document.querySelector(".menu-button")).click();
+        return { panelScroll: panel.scrollHeight - panel.clientHeight, sideways: document.documentElement.scrollWidth - innerWidth,
+          quick: (document.querySelector(".quick")?.getBoundingClientRect().height ?? 0) > 0, closed, opened: shown() };
+      });
+      if (!layout.quick) problems.push("quick actions hidden");
+      if (layout.sideways > 0) problems.push(`scrolls sideways by ${layout.sideways} px`);
+      if (name === "laptop" && layout.panelScroll > 0) problems.push(`panel scrolls by ${layout.panelScroll} px`);
+      if (name === "phone" && (layout.closed || !layout.opened)) problems.push("menu does not start closed and open on demand");
+      report(`layout ${path} ${name}`, problems);
+      await tab.close();
+    }
   }
 
   mkdirSync(REFERENCES, { recursive: true });

@@ -20,11 +20,17 @@ Then open `http://127.0.0.1:8791/tools/html-emulator/`. The pages need no build 
 
 ## Using a page
 
-The building is shown in the middle of the page at a fixed size. The panel on the right holds the controls:
+The building is shown in the middle of the page at a fixed size. The panel on the right holds the controls. It is 450 pixels wide and fits a laptop screen without scrolling.
 
-- The page's own sections, such as the Stargate's **Construction**, **Gate**, **Travel**, **Train station**, and **Scene**.
+- **Quick actions** at the top of the panel: the actions used most, such as the Warp Drive's **Charge and engage** and **Disengage**, the Stargate's gate states and travel, the Growth Facility's state, and **Pause**.
+- The page's own sections, such as the Stargate's **Construction**, **Travel**, **Train station**, and **Scene**.
 - **View and playback**, shared by all pages:
-  - **Zoom:** 100% is the closest zoom in the game, 96 pixels per tile, at the same size as the game window on the same screen. The view scrolls when it is larger than the window. Each page remembers its zoom.
+  - **Zoom:** 100% is the closest zoom in the game, 96 pixels per tile, at the same size as the game window on the same screen. The view scrolls when it is larger than the window. Each page remembers its zoom. Until a zoom is saved, a narrow window starts zoomed out so the whole view fits its width.
+  - **Speed:** scales game time, from 0.1 to 2 times. Sounds follow it, so their pitch changes too.
+  - **Pause:** stops game time and sound. The space bar does the same.
+  - **Volume:** sound is on by default. Browsers start it after the first click or key press on the page. Move the slider to 0 to mute. The level is shared by all pages.
+
+On a phone (a window up to 760 pixels wide), the view fills the screen and the quick actions sit below it. The menu button at the top right opens every other control. Escape closes it.
   - **Speed:** scales game time, from 0.1 to 2 times. Sounds follow it, so their pitch changes too.
   - **Pause:** stops game time and sound. The space bar does the same.
   - **Volume:** sound is on by default. Browsers start it after the first click or key press on the page. Move the slider to 0 to mute. The level is shared by all pages.

@@ -47,15 +47,28 @@ export async function startEmulator(spec) {
   const status = h("div", { class: "status", "aria-live": "polite" });
   const controls = h("div", { class: "controls" });
   const footer = h("div", { class: "controls footer" });
+  const quick = h("div", { class: "quick" });
+  const menu = h("div", { class: "menu", id: "bte_menu" }, [controls, footer]);
+  const menuButton = h("button", { type: "button", class: "menu-button", "aria-label": "Settings", "aria-controls": "bte_menu", "aria-expanded": "false" });
+  const app = h("div", { class: "app" });
+  /** @param {boolean} open */
+  const setMenu = (open) => {
+    app.classList.toggle("menu-open", open);
+    menuButton.setAttribute("aria-expanded", String(open));
+  };
+  menuButton.onclick = () => setMenu(!app.classList.contains("menu-open"));
+  addEventListener("keydown", (event) => { if (event.key === "Escape") setMenu(false); });
   const error = h("pre", { id: "error", hidden: "" });
-  document.body.append(h("div", { class: "app" }, [
-    h("main", { class: "stage" }, [h("div", { class: "frame" }, [canvas, status]), error]),
+  const view = h("main", { class: "stage" }, [h("div", { class: "frame" }, [canvas, status]), error]);
+  app.append(
+    view,
     h("aside", { class: "panel" }, [
-      h("header", {}, [h("a", { href: "../", class: "back" }, ["All emulators"]), h("h1", {}, [spec.title])]),
-      controls,
-      footer
+      h("header", {}, [h("div", {}, [h("a", { href: "../", class: "back" }, ["All emulators"]), h("h1", {}, [spec.title])]), menuButton]),
+      quick,
+      menu
     ])
-  ]));
+  );
+  document.body.append(app);
 
   try {
     const renderer = await autoDetectRenderer({
@@ -69,20 +82,22 @@ export async function startEmulator(spec) {
     await spec.load();
     painter.warm(textures);
 
-    const panel = new Panel(controls);
+    const panel = new Panel(controls, quick);
     spec.controls(panel);
 
     const zoomKey = `bte-emulator-zoom-2:${spec.title}`;
+    // Without a saved zoom, a narrow window starts zoomed out until the whole view fits its width.
+    const fitZoom = Math.floor((view.clientWidth - 16) / (widthOf(spec.bounds) * PIXELS_PER_TILE_AT_100) * 20) / 20;
     /** @type {Clock & { paused: boolean }} */
     const clock = { time: 0, dt: 0, paused: false };
     const playback = new Panel(footer).section("View and playback");
     const zoom = playback.slider({
-      label: "Zoom", min: 0.1, max: 2, step: 0.05, value: Number(localStorage.getItem(zoomKey) ?? ZOOM_DEFAULT),
+      label: "Zoom", min: 0.1, max: 2, step: 0.05, title: "100% is the game's closest zoom.",
+      value: Number(localStorage.getItem(zoomKey) ?? Math.max(0.1, Math.min(ZOOM_DEFAULT, fitZoom))),
       format: (v) => `${Math.round(v * 100)}%`, onChange: (v) => localStorage.setItem(zoomKey, String(v))
     });
-    playback.note("100% is the game's closest zoom.");
     const speed = playback.slider({ label: "Speed", min: 0.1, max: 2, step: 0.05, value: 1, format: (v) => `${v.toFixed(2)}×` });
-    const pause = playback.actions({ pause: { label: "Pause", title: "Space", onClick: () => togglePause() } }).pause;
+    const pause = panel.quick().actions({ pause: { label: "Pause", title: "Space", onClick: () => togglePause() } }).pause;
     const togglePause = () => {
       clock.paused = !clock.paused;
       pause.setLabel(clock.paused ? "Resume" : "Pause");

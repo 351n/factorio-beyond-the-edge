@@ -50,8 +50,7 @@ void startEmulator({
       value: state.recipe ?? "none",
       onChange: (value) => { state.recipe = value === "none" ? null : value; state.progress = 0; refresh(); }
     });
-    const mode = building.choice({
-      label: "State",
+    const mode = panel.quick().choice({
       options: [{ value: "working", label: "Working" }, { value: "idle", label: "No ingredients" }, { value: "nopower", label: "No power" }],
       value: state.mode,
       onChange: (value) => { state.mode = value; }

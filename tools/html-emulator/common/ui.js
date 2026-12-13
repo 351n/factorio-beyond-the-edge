@@ -1,5 +1,5 @@
 // The control panel on the right of every page: titled sections of choices, buttons, switches, and
-// sliders. Each control returns a small typed handle; pages read `.value` when they draw.
+// sliders, plus one untitled quick-actions section that phones show below the view. Each control returns a small typed handle; pages read `.value` when they draw.
 
 /**
  * @template {string} T
@@ -20,9 +20,16 @@ function element(tag, className, text) {
 
 export class Panel {
   #root;
-  /** @param {HTMLElement} root */
-  constructor(root) {
+  #quickRoot;
+  /** @type {Section | undefined} */
+  #quick;
+  /**
+   * @param {HTMLElement} root
+   * @param {HTMLElement} [quickRoot] where `quick()` controls go; on phones the only controls shown outside the menu
+   */
+  constructor(root, quickRoot) {
     this.#root = root;
+    this.#quickRoot = quickRoot;
   }
 
   /**
@@ -34,6 +41,16 @@ export class Panel {
     node.append(element("h2", "", title));
     this.#root.append(node);
     return new Section(node);
+  }
+
+  /** The quick actions, such as Engage and Pause; every call returns the same untitled section. */
+  quick() {
+    if (!this.#quick) {
+      const node = element("section", "section");
+      (this.#quickRoot ?? this.#root).append(node);
+      this.#quick = new Section(node);
+    }
+    return this.#quick;
   }
 }
 
@@ -127,21 +144,20 @@ export class Section {
 
   /**
    * A slider with its value shown on the right.
-   * @param {{ label: string, min: number, max: number, step: number, value: number,
+   * @param {{ label: string, min: number, max: number, step: number, value: number, title?: string,
    *   format?: (value: number) => string, onChange?: (value: number) => void }} spec
    */
-  slider({ label, min, max, step, value, format = String, onChange }) {
-    const wrap = element("div", "slider");
-    const head = element("div", "slider-head");
+  slider({ label, min, max, step, value, title, format = String, onChange }) {
+    const wrap = element("label", "slider");
     const output = element("output");
-    head.append(element("span", "label", label), output);
+    if (title) wrap.title = title;
     const input = /** @type {HTMLInputElement} */ (element("input"));
     input.type = "range";
     Object.assign(input, { min: String(min), max: String(max), step: String(step), value: String(value) });
     const show = () => { output.textContent = format(+input.value); };
     input.oninput = () => { show(); onChange?.(+input.value); };
     show();
-    wrap.append(head, input);
+    wrap.append(element("span", "label", label), input, output);
     this.#node.append(wrap);
     return new Slider(input, show);
   }

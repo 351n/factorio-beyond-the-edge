@@ -136,7 +136,7 @@ From `tools/html-emulator/`, after `npm install`:
 | --- | --- |
 | `npm run check` | TypeScript in strict mode over all code, including tests and tools. |
 | `npm run test:unit` | The models (Node test runner), the Lua reader, and that each `game-data.json` matches the mod's scripts. |
-| `npm run test:browser` | In headless Chrome: every page and option loads without errors, every control can be pressed, and recorded frames match `tests/reference/`. |
+| `npm run test:browser` | In headless Chrome: every page and option loads without errors, every control can be pressed, the panel fits a 1440 by 860 window without scrolling, the phone layout shows the quick actions and opens the menu, and recorded frames match `tests/reference/`. |
 | `npm test` | All three. |
 | `npm run references` | Rewrites the visual references after an intended change. |
 
