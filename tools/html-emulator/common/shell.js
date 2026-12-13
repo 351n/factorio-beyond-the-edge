@@ -136,8 +136,9 @@ export async function startEmulator(spec) {
     spec.controls(panel);
 
     const zoomKey = `bte-emulator-zoom-2:${spec.title}`;
-    // Without a saved zoom, a narrow window starts zoomed out until the whole view fits its width.
-    const fitZoom = Math.floor((view.clientWidth - 16) / (widthOf(spec.bounds) * PIXELS_PER_TILE_AT_100) * 20) / 20;
+    // Without a saved zoom, a small window starts zoomed out until the whole view fits it.
+    const fitZoom = Math.floor(Math.min((view.clientWidth - 16) / widthOf(spec.bounds), (view.clientHeight - 48) / heightOf(spec.bounds))
+      / PIXELS_PER_TILE_AT_100 * 20) / 20;
     /** @type {Clock & { paused: boolean }} */
     const clock = { time: 0, dt: 0, paused: false };
     const playback = new Panel(footer).section("View and playback");

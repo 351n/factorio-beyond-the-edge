@@ -161,12 +161,13 @@ function carriage(painter, c) {
 }
 
 /**
- * Straight north-south rails along each lane, across the whole view.
+ * Straight north-south rails along each lane, from under the building (the hidden rails' end) to
+ * the south edge of the view. Trains only use the south side, so no track shows behind the gate.
  * @param {Painter} painter
  * @param {number[]} lanes
  */
 function railTracks(painter, lanes) {
-  const first = Math.floor(BOUNDS.top / RAIL_LENGTH) * RAIL_LENGTH - RAIL_LENGTH / 2;
+  const first = SCRIPTS.railway.ARRIVAL_END + RAIL_LENGTH / 2;
   for (const x of lanes) {
     for (let y = first; y <= BOUNDS.bottom + RAIL_LENGTH; y += RAIL_LENGTH) painter.sheet(sprites.rail, 0, { x, y });
   }
