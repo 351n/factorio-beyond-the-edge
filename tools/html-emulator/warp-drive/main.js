@@ -15,7 +15,8 @@ import { PROTOTYPES, SHEET_DATA, anomalyLook, arcLight, createModel, interrupt, 
   streakLook, strikeLook, update } from "./model.js";
 
 // The view in tiles from the drive's centre; the platform floor (sprites/platform.webp) covers 20 by 16 tiles of it, space the rest.
-const BOUNDS = { left: -12, top: -10, right: 12, bottom: 10 };
+// Wide margins of space around the platform show the warp field's nebulas and streaks.
+const BOUNDS = { left: -16, top: -18, right: 16, bottom: 18 };
 const P = PROTOTYPES;
 const LAMP_SPEED = SHEET_DATA["warp-drive-lamps"]?.animation_speeds[0] ?? 0.0625;
 // Stand-in colours for the engine's arc beam and lightning bolt.

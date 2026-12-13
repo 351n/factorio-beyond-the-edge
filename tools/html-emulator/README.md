@@ -29,7 +29,7 @@ The building is shown in the middle of the page at a fixed size. The panel on th
   - On every page, icon buttons to zoom out, zoom in, and pause. Pause stops game time and sound. The space bar does the same.
 - The page's own sections, such as the Stargate's **Construction**, **Train station**, and **Scene**.
 - **View and playback**, shared by all pages:
-  - **Zoom:** 100% is the closest zoom in the game, 96 pixels per tile, at the same size as the game window on the same screen. The view scrolls when it is larger than the window. A two-finger pinch on a touch screen or a trackpad also zooms. Each page remembers its zoom. Until a zoom is saved, a narrow window starts zoomed out so the whole view fits its width.
+  - **Zoom:** 100% is the closest zoom in the game, 96 pixels per tile, at the same size as the game window on the same screen. The view scrolls when it is larger than the window. A two-finger pinch on a touch screen or a trackpad also zooms. Each page remembers its zoom. Until a zoom is saved, a small window starts zoomed out so the whole view fits it.
   - **Speed:** scales game time, from 0.1 to 2 times. Sounds follow it, so their pitch changes too.
   - **Volume:** sound is on by default. Browsers start it after the first click or key press on the page. Move the slider to 0 to mute. The level is shared by all pages.
 
