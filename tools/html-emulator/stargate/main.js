@@ -130,6 +130,7 @@ function veilPart(painter, part, look, t) {
 
 /** Straight rails are 2 tiles long. */
 const RAIL_LENGTH = 2;
+const CHARACTER_SCALE = 1.3;
 
 /**
  * The traveller with the ground point at (x, y): the game's character, or a tank for a vehicle.
@@ -143,7 +144,8 @@ const RAIL_LENGTH = 2;
 function traveller(painter, x, y, alpha, south) {
   const tank = state.traveller === "vehicle";
   const picture = south ? sprites[tank ? "tank-south" : "character-south"] : sprites[tank ? "tank-north" : "character-north"];
-  painter.sheet(picture, 0, { x, y, alpha });
+  // The character is drawn 30% larger than the game's sprite, which reads too small next to the gate.
+  painter.sheet(picture, 0, { x, y, alpha, scale: tank ? 1 : CHARACTER_SCALE });
 }
 
 /**
