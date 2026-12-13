@@ -245,7 +245,7 @@ export function transferPose(state) {
       label: "Arriving at the paired gate…" };
   }
   const run = (arrived - ARRIVAL_SECONDS) * RUN_SPEED;
-  return { y: RING_Z + ARRIVE_AT + Math.min(run, T.EXIT_DISTANCE), alpha: 1, walk: run < T.EXIT_DISTANCE ? t * 5 : 0,
+  return { y: RING_Z + ARRIVE_AT + Math.min(run, T.EXIT_DISTANCE), alpha: 1, walk: run < T.EXIT_DISTANCE ? t * 5 : 0, south: true,
     label: "Arrived: runs out of the paired gate" };
 }
 

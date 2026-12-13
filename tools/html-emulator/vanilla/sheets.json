@@ -1,0 +1,322 @@
+{
+ "locomotive-north": {
+  "width": 474,
+  "height": 458,
+  "shift": [
+   0,
+   -0.5
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "locomotive-mask-north": {
+  "width": 472,
+  "height": 454,
+  "shift": [
+   0,
+   -0.46875
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "locomotive-shadow-north": {
+  "width": 490,
+  "height": 420,
+  "shift": [
+   0.1875,
+   0
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "locomotive-south": {
+  "width": 474,
+  "height": 458,
+  "shift": [
+   0,
+   -0.5
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "locomotive-mask-south": {
+  "width": 472,
+  "height": 454,
+  "shift": [
+   0,
+   -0.46875
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "locomotive-shadow-south": {
+  "width": 490,
+  "height": 420,
+  "shift": [
+   0.1875,
+   0
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "cargo-wagon": {
+  "width": 442,
+  "height": 408,
+  "shift": [
+   0,
+   -0.78125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "cargo-wagon-mask": {
+  "width": 400,
+  "height": 372,
+  "shift": [
+   0.03125,
+   -0.9375
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "cargo-wagon-shadow": {
+  "width": 462,
+  "height": 400,
+  "shift": [
+   0.328125,
+   0
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "character-north": {
+  "width": 88,
+  "height": 132,
+  "shift": [
+   0,
+   -0.5625
+  ],
+  "line_length": 22,
+  "frame_count": 22
+ },
+ "character-mask-north": {
+  "width": 78,
+  "height": 110,
+  "shift": [
+   0,
+   -0.6875
+  ],
+  "line_length": 22,
+  "frame_count": 22
+ },
+ "character-shadow-north": {
+  "width": 190,
+  "height": 68,
+  "shift": [
+   0.9375,
+   0.078125
+  ],
+  "line_length": 22,
+  "frame_count": 22
+ },
+ "character-south": {
+  "width": 88,
+  "height": 132,
+  "shift": [
+   0,
+   -0.5625
+  ],
+  "line_length": 22,
+  "frame_count": 22
+ },
+ "character-mask-south": {
+  "width": 78,
+  "height": 110,
+  "shift": [
+   0,
+   -0.6875
+  ],
+  "line_length": 22,
+  "frame_count": 22
+ },
+ "character-shadow-south": {
+  "width": 190,
+  "height": 68,
+  "shift": [
+   0.9375,
+   0.078125
+  ],
+  "line_length": 22,
+  "frame_count": 22
+ },
+ "tank-north": {
+  "width": 270,
+  "height": 212,
+  "shift": [
+   0,
+   -0.3125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-mask-north": {
+  "width": 208,
+  "height": 166,
+  "shift": [
+   0,
+   -0.3125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-shadow-north": {
+  "width": 302,
+  "height": 194,
+  "shift": [
+   0.703125,
+   0.21875
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-turret-north": {
+  "width": 179,
+  "height": 132,
+  "shift": [
+   0.0078125,
+   -1.078125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-turret-mask-north": {
+  "width": 72,
+  "height": 66,
+  "shift": [
+   0,
+   -1.109375
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-turret-shadow-north": {
+  "width": 193,
+  "height": 134,
+  "shift": [
+   1.7578125,
+   0.203125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-south": {
+  "width": 270,
+  "height": 212,
+  "shift": [
+   0,
+   -0.3125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-mask-south": {
+  "width": 208,
+  "height": 166,
+  "shift": [
+   0,
+   -0.3125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-shadow-south": {
+  "width": 302,
+  "height": 194,
+  "shift": [
+   0.703125,
+   0.21875
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-turret-south": {
+  "width": 179,
+  "height": 132,
+  "shift": [
+   0.0078125,
+   -1.078125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-turret-mask-south": {
+  "width": 72,
+  "height": 66,
+  "shift": [
+   0,
+   -1.109375
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "tank-turret-shadow-south": {
+  "width": 193,
+  "height": 134,
+  "shift": [
+   1.7578125,
+   0.203125
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "rail-stone-path": {
+  "width": 256,
+  "height": 256,
+  "shift": [
+   0,
+   0
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "rail-stone-path-inside": {
+  "width": 256,
+  "height": 256,
+  "shift": [
+   0,
+   0
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "rail-ties": {
+  "width": 256,
+  "height": 256,
+  "shift": [
+   0,
+   0
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "rail-backplates": {
+  "width": 256,
+  "height": 256,
+  "shift": [
+   0,
+   0
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ },
+ "rail-metals": {
+  "width": 256,
+  "height": 256,
+  "shift": [
+   0,
+   0
+  ],
+  "line_length": 1,
+  "frame_count": 1
+ }
+}

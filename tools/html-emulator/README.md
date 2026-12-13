@@ -25,7 +25,7 @@ The building is shown in the middle of the page at a fixed size. The panel on th
 - **Quick actions** at the top of the panel, the controls used most:
   - Stargate: the gate state, **Walk through**, the two train runs, the tracks, and **Build**, which plays the construction timeline.
   - Warp Drive: the drive state, **Charge and engage**, **Interrupt charge**, and **Disengage**. Detector power starts at 100%.
-  - Growth Facility: the recipe and the state.
+  - Growth Facility: the recipe, then the state, where **No recipe** clears the recipe.
   - On every page, icon buttons to zoom out, zoom in, and pause. Pause stops game time and sound. The space bar does the same.
 - The page's own sections, such as the Stargate's **Construction**, **Travel**, **Train station**, and **Scene**.
 - **View and playback**, shared by all pages:
@@ -36,6 +36,8 @@ The building is shown in the middle of the page at a fixed size. The panel on th
 The frame rate shows in the top right corner of the view, as `FPS: 60`. While a page loads, the view shows how many of its files have arrived.
 
 On a phone (a window up to 760 pixels wide), the view fills the screen and the quick actions sit below it. The menu button at the top right opens every other control. Escape closes it.
+
+Trains, rails, the walking character, and the tank (the Vehicle traveller) on the Stargate page use the base game's sprites, copied by `vanilla/extract.mjs`. The tank does not animate.
 
 Only the Stargate has a **Night** switch. The Warp Drive and the Growth Facility stand on space platforms, where it is always day. As in the game, game lights such as the Warp Drive's charge flashes therefore do not show there.
 

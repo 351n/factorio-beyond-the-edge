@@ -24,10 +24,11 @@ This document describes how the mod emulators in `tools/html-emulator/` are buil
 | `common/types.ts` | Types shared by all pages. |
 | `common/shell.js` | Page layout, renderer, game clock, zoom, playback, volume, frame loop, and capture hooks. |
 | `common/painter.js` | Drawing interface over Pixi, in tiles, with the night lightmap. |
-| `common/assets.js` | Loads sheets from the mod or from `render.mjs` output. Limits concurrent requests. |
+| `common/assets.js` | Loads sheets from the mod, from `render.mjs` output, or from `vanilla/`. Limits concurrent requests and counts them for the loading message. |
 | `common/audio.js` | Sound through the Web Audio API, following the game clock. |
 | `common/game-data.js` | Checks and types the values read from `game-data.json`. |
 | `common/math.js` | Seeded randomness, frame timing, and recording variants. |
+| `vanilla/` | Base game sprites copied by `vanilla/extract.mjs`, with their layout in `sheets.json`. |
 | `common/ground.js` | Pre-renders the grass, platform floor, and starfield into textures. |
 | `common/ui.js` | Control panel parts: sections, choices, action buttons, switches, and sliders. |
 | `game-data/` | The generator for `game-data.json`: `spec.js` (what each page reads), `lua.js` (the Lua constant reader), `generate.mjs`. |
@@ -49,7 +50,7 @@ Two checks keep the files current:
 - `tests/game-data.test.js` re-reads the Lua constants on every `npm test`. It needs no Factorio.
 - `tests/run-prototype-tests.sh` runs `generate.mjs --check` against its own dump of all mods together, so a prototype change that affects a page fails that suite.
 
-Values the mod does not define stay in the page code as named stand-ins, each with a comment. Examples are the shortened construction timeline, the charge time of the Warp Drive, the engineer and carriage figures, and the night ambient colour.
+Values the mod does not define stay in the page code as named stand-ins, each with a comment. Examples are the shortened construction timeline, the charge time of the Warp Drive, and the night ambient colour.
 
 ## Modules and types
 
@@ -62,6 +63,10 @@ Pages are ES modules. Each `index.html` maps the bare `pixi.js` import to the ve
 TypeScript resolves the same import to the types in `node_modules`. Models import their data with `import data from "./game-data.json" with { type: "json" }`, which browsers and Node both support, and TypeScript types it from the file.
 
 Types live in `.ts` files that hold only type declarations. JavaScript files import them with the JSDoc `@import` tag, which TypeScript removes, so browsers never request the `.ts` files. JSON strings and arrays are narrowed to their real types by the runtime checks in `common/game-data.js`, not by casts.
+
+## Vanilla sprites
+
+The Stargate page draws the game's own locomotive, cargo wagon, character, tank, and straight rail. `vanilla/extract.mjs` copies them from the local Factorio install into `vanilla/`. It crops only the directions the page needs (north and south), writes each as a WebP strip, and records each strip's size, shift, and frame count in `vanilla/sheets.json`. Sizes and shifts come from the base game's prototypes. `loadVanilla` in `common/assets.js` loads them as ordinary sheets. Masks take the runtime tints the game applies: the default player colour for the character and tank, and the prototypes' default colours for the locomotive and wagon. Run `node vanilla/extract.mjs` again after a game update. `FACTORIO_DATA` points it at another install.
 
 ## Model and view
 
@@ -87,7 +92,7 @@ Factorio draws 32 pixels per tile at zoom 1, and a player can zoom in to zoom 3.
 - `fill(color)` covers the view.
 - `light(options)` adds a game light. It only shows at night.
 - `glow(options)` adds a soft additive glow, for stand-ins of engine effects.
-- `shape(blend)` returns a cleared Pixi `Graphics` in tile units, for stand-ins such as the engineer, carriages, and bolts.
+- `shape(blend)` returns a cleared Pixi `Graphics` in tile units, for stand-ins such as bolts.
 - `withHole(id, hole, draw)` draws with an elliptical hole cut out, through a Pixi inverse mask.
 
 The painter reuses pooled sprites and shapes, so a frame allocates nothing once warm, and Pixi batches sprites that share a texture and blend mode. Textures have mipmaps, so a building zoomed out stays smooth.
