@@ -753,7 +753,14 @@ local steps = {
   {30, function()
     local a = storage.a
     expect("a false condition closes the gate", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
-    expect("the closing gate plays its collapse", drawn("bte-stargate-closing") >= 1, true)
+    -- The veil dissolves: its own layers, still rippling, fade out with its light over 60 ticks.
+    expect("the closing gate fades its veil's back", drawn("bte-stargate-veil-fade-back"), 1)
+    expect("the closing gate fades its veil's front", drawn("bte-stargate-veil-fade-front"), 1)
+    local tint = 1
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-veil-fade-front" then tint = object.color.a end
+    end
+    expect("the fading veil is partly faded (" .. tint .. ")", tint < 1 and tint > 0, true)
     expect("the closed gate's veil is gone", #surface().find_entities_filtered({name = "bte-stargate-veil", position = {a.position.x + 1, a.position.y + 3}, radius = 0.5}), 0)
     storage.closed_charge = remote.call("bte-stargate-test", "charge", a.unit_number)
   end},
@@ -772,6 +779,7 @@ local steps = {
     local a = storage.a
     local charge = remote.call("bte-stargate-test", "charge", a.unit_number)
     expect("a closed gate set to keep charged tops up (" .. charge .. ")", charge > 0.99, true)
+    expect("the faded veil is gone", drawn("bte-stargate-veil-fade-back") + drawn("bte-stargate-veil-fade-front"), 0)
     remote.call("bte-stargate-test", "set_keep_charged", a.unit_number, false)
     local section = storage.combinator.get_or_create_control_behavior().get_section(1)
     section.set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})

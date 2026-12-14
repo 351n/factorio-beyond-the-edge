@@ -18,16 +18,7 @@
    "VEIL_LIGHT_UP": 1.6,
    "VEIL_LIGHT_STEADY": 180,
    "VEIL_FORM_TICKS": 192,
-   "TRANSITIONS": {
-    "kawoosh": {
-     "frames": 49,
-     "ticks": 196
-    },
-    "closing": {
-     "frames": 15,
-     "ticks": 72
-    }
-   }
+   "FADE_TICKS": 60
   },
   "transfer": {
    "TRANSIT_TICKS": 128,
@@ -90,8 +81,7 @@
      196,
      32
     ]
-   },
-   "OPENING_FRAMES": 15
+   }
   }
  },
  "prototypes": {
@@ -654,15 +644,6 @@
    "scale": 1,
    "blend": "normal",
    "glow": false,
-   "shadow": false,
-   "tints": [],
-   "animation_speeds": []
-  },
-  "stargate-opening": {
-   "frame_count": 15,
-   "scale": 1,
-   "blend": "normal",
-   "glow": true,
    "shadow": false,
    "tints": [],
    "animation_speeds": []

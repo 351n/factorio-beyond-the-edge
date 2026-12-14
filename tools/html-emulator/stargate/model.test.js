@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seeded } from "../common/math.js";
 import kawoosh from "./kawoosh.json" with { type: "json" };
-import { ARRIVE_AT, CLOSING, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildView, closingFrame, createModel, gateLook, setGate,
-  setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight } from "./model.js";
+import { ARRIVE_AT, CLOSING_SECONDS, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildView, closingAlpha, createModel, gateLook, setGate,
+  setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 /** @returns {import("./model.js").Burst} */
 const burst = () => ({ frameCount: kawoosh.sheet.frame_count, fps: kawoosh.fps, veilAlpha: kawoosh.veilAlpha });
@@ -38,15 +38,23 @@ test("only the mist forms behind the crest, then the veil takes over during reco
   assert.equal(gateLook(state).veilAlpha, 1);
 });
 
-test("shutdown: the close sound, the opening reversed over 72 ticks, then closed", () => {
+test("shutdown: the close sound, the rippling veil and its light fading over 60 ticks, then closed", () => {
   const state = model();
   setGate(state, "active");
   drain(state);
+  run(state, 1);
+  const loop = veilTime(state);
   setGate(state, "closing");
-  assert.equal(closingFrame(0), CLOSING.frames - 1);
-  run(state, CLOSING.ticks / 60 - 0.02);
+  assert.equal(CLOSING_SECONDS, 1);
+  assert.equal(veilTime(state), loop, "the veil keeps its loop as it fades");
+  assert.equal(gateLook(state).veilAlpha, 1);
+  run(state, 1.5);
+  assert.ok(Math.abs((gateLook(state).veilAlpha ?? 0) - 0.5) < 0.05, "half faded halfway");
+  assert.ok((veilLight(state)?.intensity ?? 0) > 0, "the light fades with it");
+  assert.equal(closingAlpha(CLOSING_SECONDS), 0);
+  run(state, 1.98);
   assert.equal(state.gate, "closing");
-  run(state, CLOSING.ticks / 60 + 0.02);
+  run(state, 2.02);
   assert.equal(state.gate, "closed");
   assert.deepEqual(drain(state), ["stargate-open.ogg".replace("open", "close")]);
 });

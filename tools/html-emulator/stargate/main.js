@@ -14,7 +14,7 @@ import { SoundBank } from "../common/audio.js";
 import { frameAt, parseVariant, seeded } from "../common/math.js";
 import { rgbNumber } from "../common/painter.js";
 import { startEmulator } from "../common/shell.js";
-import { LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, buildView, closingFrame, createModel, gateLook, isComplete,
+import { LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, buildView, createModel, gateLook, isComplete,
   setGate, setPhase, startBuild, startTrain, startTransfer, status, trainLanes, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 const TILE = 64;
@@ -26,7 +26,7 @@ const TILE = 64;
  */
 const NIGHT = [0.19, 0.12, 0.21];
 // Layers that belong to the portal artwork, moved by VEIL_DY with it.
-const VEIL_LAYERS = /^(opening|(?:cover|glow)-veil-(?:back|front)|glow-splash)$/;
+const VEIL_LAYERS = /^((?:cover|glow)-veil-(?:back|front)|glow-splash)$/;
 /** @typedef {"stargate-site" | `stargate-stage${1 | 2 | 3 | 4 | 5}` | "stargate" | "stargate-ruin"} ModelName */
 /** @type {Record<Phase, ModelName>} */
 const PHASE_MODEL = { site: "stargate-site", stage1: "stargate-stage1", stage2: "stargate-stage2", stage3: "stargate-stage3",
@@ -45,7 +45,7 @@ const GAME_SHEETS = {
   stargate: ["stargate/stargate", ["main", "glow-lights", "main-single", "main-double", "top", "glow-lights-single",
     "glow-lights-double", "glow-lights-high", "glow-locks", "glow-locks-single", "glow-locks-double", "glow-locks-high",
     "chevrons-left", "chevrons-right", "frozen-ramp-single", "frozen-ramp-double", "frost", "top-frozen", "shadow",
-    "cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "opening", "glow-splash"]]
+    "cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "glow-splash"]]
 };
 
 // The view: the gate's own area, plus room below it for the opening burst (set once it loads).
@@ -105,17 +105,13 @@ function sheet(painter, model, layer, frame = 0, options = {}) {
 
 /**
  * The veil, as the game draws it: a back part under every entity and a front part over them all,
- * each its cover and its light. The forming sheet only plays in reverse for the 72-tick shutdown.
+ * each its cover and its light. Shutting down fades both, still rippling (closingAlpha).
  * @param {Painter} painter
  * @param {"back" | "front"} part
  * @param {GateLook} look
  * @param {number} t veil loop time in seconds
  */
 function veilPart(painter, part, look, t) {
-  if (look.closing !== undefined) {
-    if (part === "front") sheet(painter, "stargate", "opening", closingFrame(look.closing));
-    return;
-  }
   if (look.alpha <= 0 || look.veilAlpha === 0) return;
   const frame = look.burst ?? frameAt(t, VEIL_FPS);
   const alpha = look.veilAlpha ?? 1;

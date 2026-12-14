@@ -23,7 +23,6 @@ export interface GateLook {
   /** Opacity of the active veil layers during the handover from the burst. */
   veilAlpha?: number;
   /** Seconds since the shutdown started. */
-  closing?: number;
 }
 
 /** A walk through the gate, started at `at` (game seconds). */

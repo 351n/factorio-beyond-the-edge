@@ -95,7 +95,7 @@ The event horizon pushes out of the ring as a misty column of water. It holds fo
 
 ### Timeline in the preview model
 
-Veil formation takes 48 frames at 15 fps (3.2 s). Frame numbers start at 0. Frame `f` is at `f / 15` seconds from the first ripple, or `1 + f / 15` seconds from the start of the discharge. The motion itself takes 3.1 s (`kawooshDuration`). The remaining time lets the active veil finish the same loop. The emulator uses the original `opening` sheet only in reverse for shutdown.
+Veil formation takes 48 frames at 15 fps (3.2 s). Frame numbers start at 0. Frame `f` is at `f / 15` seconds from the first ripple, or `1 + f / 15` seconds from the start of the discharge. The motion itself takes 3.1 s (`kawooshDuration`). The remaining time lets the active veil finish the same loop. Shutdown does not use the burst: the open veil fades out (see [architecture.md](architecture.md#the-veil)).
 
 | Phase | Time (s) | Frames | What happens |
 | --- | --- | --- | --- |
@@ -321,7 +321,7 @@ This was checked in game with a graphics probe that screenshotted the same openi
 - Halving the burst changed pixels by 1.8 levels on average, but that average hides the spray. Judge a lower resolution from zoomed screenshots, not from the average error.
 - `opening_sequence` in `prototypes/entities.lua` converts the zero-based timeline to one-based Factorio indices. The short sheets use index 1 through frame 37, then indices 2 to 11. Each sequence repeats its last index for a 49th slot.
 - `play_transition` in `scripts/gate.lua` offsets both animations by the current game tick so they start together at frame 0. They can run for 196 ticks. At `VEIL_FORM_TICKS` (192 ticks), `show_veil` selects the companion variation showing loop frame 0 and stops both animations. The extra slot covers the gate's 3-tick update, so no tick goes blank.
-- Shutdown does not use this sheet. `bte-stargate-closing` plays the older 15-frame forming sheet (`stargate-opening.png`) in reverse.
+- Shutdown does not use these sheets. The open veil fades out over 60 ticks instead (see [architecture.md](architecture.md#the-veil)).
 
 ### Rebaking and checking
 
@@ -547,7 +547,7 @@ For a rim measurement, call `showBurst(20)` in the capture view's console. It dr
 ## Factorio integration
 
 - **Timing.** The veil forms for 192 ticks after the 60-tick discharge (`VEIL_FORM_TICKS` in [`scripts/gate.lua`](../scripts/gate.lua)): the kawoosh's 48 frames at 4 ticks each. Lamps stay yellow and travellers wait until it ends. `stargate-open.ogg` plays at its start, as in the emulator.
-- **Layers.** `bte-stargate-kawoosh-back` draws the back veil below the arch. `bte-stargate-kawoosh` draws the mist and the front veil above it. Shutdown plays the earlier 15-frame forming sheet in reverse.
+- **Layers.** `bte-stargate-kawoosh-back` draws the back veil below the arch. `bte-stargate-kawoosh` draws the mist and the front veil above it. Shutdown fades the open veil out over 60 ticks.
 - **Compositing.** [`tools/sprites/kawoosh-bake.mjs`](../../tools/sprites/kawoosh-bake.mjs) keeps the covers and lights separate. The last frame is held one slot, and `show_veil` places the companions on loop frame 0, so the wave carries on across the switch.
 - **Gameplay.** The burst is visual only. It harms and blocks nothing.
 - **Validation.** The prototype suite checks the sheet and frame sequence. The runtime suite checks that the kawoosh and the veil never draw together, the lamp colours, and the veil light over the 192 ticks.

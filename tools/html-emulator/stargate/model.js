@@ -24,7 +24,8 @@ export const STAGES = /** @type {const} */ (["site", "stage1", "stage2", "stage3
 export const LAMP = { cyan: rgb(SCRIPTS.entities.LAMP_TINTS.cyan.map((v) => v / 255), "cyan"), red: rgb(SCRIPTS.entities.LAMP_TINTS.red.map((v) => v / 255), "red") };
 /** The opening's veil loop and shutdown: frames per second. */
 export const VEIL_FPS = SCRIPTS.entities.VEIL_FRAMES / SCRIPTS.entities.VEIL_TICKS * 60;
-export const CLOSING = G.TRANSITIONS.closing;
+/** The closing veil's fade (gate.lua FADE_TICKS), in seconds. */
+export const CLOSING_SECONDS = G.FADE_TICKS / 60;
 /** `utility/light_medium` is 300 px at 32 px a tile: 9.375 tiles across at scale 1. */
 const LIGHT_MEDIUM_TILES = 9.375;
 
@@ -101,6 +102,8 @@ export function createModel(burst) {
     /** @type {Phase} */ phase: "finished",
     /** @type {GateState} */ gate: "closed",
     gateSince: 0,
+    /** When the open veil's loop started: it keeps rippling while it fades out. */
+    veilSince: 0,
     /** @type {number | null} */ building: null,
     /** @type {Transfer | null} */ transfer: null,
     /** @type {Train | null} */ train: null,
@@ -138,6 +141,7 @@ const isOpen = (gate) => gate === "activating" || gate === "active";
 export function setGate(state, gate, at = state.time) {
   if (gate === "activating" || (gate === "active" && !isOpen(state.gate))) sound(state, "open");
   if (!isOpen(gate) && isOpen(state.gate)) sound(state, "close");
+  if (gate === "active" && state.gate !== "active") state.veilSince = at;
   state.gate = gate;
   state.gateSince = at;
 }
@@ -188,7 +192,7 @@ export function update(state, time) {
   if (state.gate === "activating" && frameAt(since, state.burst.fps) >= state.burst.frameCount) {
     setGate(state, "active", state.gateSince + state.burst.frameCount / state.burst.fps);
   }
-  if (state.gate === "closing" && since >= CLOSING.ticks / 60) setGate(state, "closed", state.gateSince + CLOSING.ticks / 60);
+  if (state.gate === "closing" && since >= CLOSING_SECONDS) setGate(state, "closed", state.gateSince + CLOSING_SECONDS);
   if (state.transfer) updateTransfer(state);
   if (state.train) updateTrain(state, dt);
 }
@@ -208,19 +212,23 @@ export function gateLook(state) {
       return { alpha: Math.min(1, since / 0.35), burst, veilAlpha: veilAlpha[burst] ?? 0 };
     }
     case "active": return { alpha: 1 };
-    case "closing": return { alpha: 1 - since / (CLOSING.ticks / 60), closing: since };
+    case "closing": return { alpha: 1, veilAlpha: closingAlpha(since) };
     default: return { alpha: 0 };
   }
 }
 
-/** The veil loop's time: the active loop restarts when the gate opens. @param {State} state */
+/** The veil loop's time: the loop restarts when the gate opens and runs on while it fades. @param {State} state */
 export function veilTime(state) {
-  return state.gate === "active" ? state.time - state.gateSince : state.time;
+  return state.gate === "active" || state.gate === "closing" ? state.time - state.veilSince : state.time;
 }
 
-/** The shutdown frame of the reversed opening sheet. @param {number} closing seconds */
-export function closingFrame(closing) {
-  return CLOSING.frames - 1 - Math.min(CLOSING.frames - 1, frameAt(closing, CLOSING.frames / (CLOSING.ticks / 60)));
+/**
+ * How much of the veil and its light is left while it dissolves (gate.lua Gate.fade_veils): the
+ * open veil, still rippling, fades out eased over FADE_TICKS.
+ * @param {number} closing seconds
+ */
+export function closingAlpha(closing) {
+  return 1 - smoothstep(Math.min(1, closing / CLOSING_SECONDS));
 }
 
 /**
@@ -230,10 +238,12 @@ export function closingFrame(closing) {
  * @returns {LightOptions | null}
  */
 export function veilLight(state) {
-  if (!isComplete(state) || !isOpen(state.gate)) return null;
+  if (!isComplete(state) || !(isOpen(state.gate) || state.gate === "closing")) return null;
   const { scale, intensity: steady, color } = G.VEIL_LIGHT;
   let intensity = steady;
-  if (state.gate === "activating") {
+  if (state.gate === "closing") {
+    intensity = steady * closingAlpha(state.time - state.gateSince);
+  } else if (state.gate === "activating") {
     const t = (state.time - state.gateSince) * 60;
     const crest = 0.8 * G.VEIL_FORM_TICKS, peak = 0.7;
     intensity = t <= crest ? peak * smoothstep(t / crest) : peak + (steady - peak) * smoothstep((t - crest) / (G.VEIL_LIGHT_STEADY - crest));

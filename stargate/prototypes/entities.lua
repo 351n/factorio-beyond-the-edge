@@ -407,21 +407,19 @@ data:extend({{
   show_recipe_icon_on_map = false
 }})
 
--- The portal collapsing (models/stargate.js, half-res baked cover+glow), played once by
--- scripts/gate.lua: the veil's 15 forming frames in reverse.
-local OPENING_FRAMES = 15
-local closing_sequence = {}
-for frame = OPENING_FRAMES, 1, -1 do
-  closing_sequence[#closing_sequence + 1] = frame
+-- The open veil as two plain animations, its light additive over its cover as in the companions
+-- above, for scripts/gate.lua to fade out as the gate closes. They use the same sheets, so the closing
+-- adds no pictures. The script syncs their frame with the companion they replace.
+local function veil_fade(side)
+  local still = {}
+  for frame = 1, VEIL_FRAMES do still[frame] = 1 end
+  local options = {scale = 0.5, priority = "high", shift = {0, -BODY + VEIL_DY}, draw_as_glow = true}
+  return {type = "animation", name = "bte-stargate-veil-fade-" .. side, layers = {
+    util.sprite_load(gate_sprites .. "cover-veil-" .. side, util.merge({options, {frame_count = 1, frame_sequence = still}})),
+    util.sprite_load(gate_sprites .. "glow-veil-" .. side,
+      util.merge({options, {scale = 1, frame_count = VEIL_FRAMES, blend_mode = "additive"}}))
+  }}
 end
-local closing_anim = sprite(gate_sprites .. "opening", {
-  scale = 1,
-  frame_count = OPENING_FRAMES,
-  frame_sequence = closing_sequence,
-  draw_as_glow = true
-}, VEIL_DY)
-closing_anim.type = "animation"
-closing_anim.name = "bte-stargate-closing"
 
 -- The burst lasts one veil loop at 4 ticks per frame. Hold the last frame one extra slot
 -- to cover the gate's 3-tick update. The shorter veil sheets start with a blank frame
@@ -461,7 +459,7 @@ for _, side in ipairs({"back", "front"}) do
     layers[#layers + 1] = layer
   end
 end
-data:extend({closing_anim,
+data:extend({veil_fade("back"), veil_fade("front"),
   {type = "animation", name = "bte-stargate-kawoosh-back", layers = back},
   {type = "animation", name = "bte-stargate-kawoosh", layers = front}
 })

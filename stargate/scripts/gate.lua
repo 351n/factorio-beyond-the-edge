@@ -295,6 +295,21 @@ function Gate.remove_railway(record)
   Routes.invalidate()
 end
 
+-- The closing veil (prototypes/entities.lua, veil_fade): the veil's own layers, still rippling, and
+-- its light fade out together over FADE_TICKS, eased, as the film's event horizon dissolves. Kept in
+-- storage.veil_fades by gate unit number and faded every tick by Gate.fade_veils, since a closed,
+-- switched-off gate is no longer polled.
+local FADE_TICKS = 60
+
+local function end_fade(id)
+  local fade = storage.veil_fades and storage.veil_fades[id]
+  if not fade then return end
+  for _, object in pairs(fade.objects) do
+    if object.valid then object.destroy() end
+  end
+  storage.veil_fades[id] = nil
+end
+
 local function stop_transition(record)
   for _, fx in pairs(record.veil_fx or {}) do
     if fx.valid then
@@ -311,6 +326,7 @@ local function remove_companions(record)
     record.capacitor.destroy()
   end
   stop_transition(record)
+  end_fade(record.unit_number or (record.entity.valid and record.entity.unit_number))
   -- Render objects of earlier versions (lights_high) go too.
   for _, key in pairs({"body", "top", "veil", "veil_top", "veil_light", "lights", "lights_high", "map"}) do
     if record[key] and record[key].valid then
@@ -622,30 +638,57 @@ local function show_body(record, red, dark, starting)
   end
 end
 
--- Plays the portal opening or collapsing once (prototypes/entities.lua: the kawoosh's 48 frames,
--- the last held one slot, at 4 ticks each; closing as the forming veil's 15 frames in reverse over
--- 72 ticks).
-local TRANSITIONS = {kawoosh = {frames = 49, ticks = 196}, closing = {frames = 15, ticks = 72}}
-local function play_transition(record, name)
+-- Plays the portal opening once (prototypes/entities.lua: the kawoosh's 48 frames, the last held
+-- one slot, at 4 ticks each).
+local KAWOOSH = {frames = 49, ticks = 196}
+local function play_kawoosh(record)
   stop_transition(record)
-  local spec = TRANSITIONS[name]
-  local speed = spec.frames / spec.ticks
+  end_fade(record.entity.unit_number)
+  local speed = KAWOOSH.frames / KAWOOSH.ticks
   local function draw(part, layer)
     return rendering.draw_animation({
       animation = "bte-stargate-" .. part, target = record.entity, surface = record.entity.surface,
       render_layer = layer, animation_speed = speed,
       -- Starts on the first frame whatever the tick.
-      animation_offset = (spec.frames - (game.tick * speed) % spec.frames) % spec.frames,
-      time_to_live = spec.ticks
+      animation_offset = (KAWOOSH.frames - (game.tick * speed) % KAWOOSH.frames) % KAWOOSH.frames,
+      time_to_live = KAWOOSH.ticks
     })
   end
   -- Match the veil companions on both sides of the upper arch. Even a narrow overlap of
   -- the back light on the arch leaves a visible seam when the companions take over.
-  if name == "kawoosh" then
-    record.veil_fx = {draw(name .. "-back", "lower-object-above-shadow"), draw(name, "elevated-higher-object")}
-  else
-    record.veil_fx = {draw(name, "elevated-higher-object")}
+  record.veil_fx = {draw("kawoosh-back", "lower-object-above-shadow"), draw("kawoosh", "elevated-higher-object")}
+end
+
+-- Hands the veil to a fade as the gate closes: a copy of each companion on its layer, showing the
+-- same loop frame, and the veil's light. A gate that closes while still forming fades its kawoosh.
+local function start_fade(record)
+  local id = record.entity.unit_number
+  end_fade(id)
+  local objects = {}
+  for _, fx in pairs(record.veil_fx or {}) do
+    if fx.valid then
+      objects[#objects + 1] = fx
+    end
   end
+  record.veil_fx = nil
+  local speed = VEIL_FRAMES / VEIL_TICKS
+  for key, layer in pairs({veil = "lower-object-above-shadow", veil_top = "elevated-higher-object"}) do
+    local companion = record[key]
+    if companion and companion.valid then
+      -- The companion's variation v shows loop frame (tick * speed - (v - 1)) mod VEIL_FRAMES.
+      objects[#objects + 1] = rendering.draw_animation({
+        animation = "bte-stargate-veil-fade-" .. (key == "veil" and "back" or "front"),
+        target = companion.position, surface = companion.surface, render_layer = layer, animation_speed = speed,
+        animation_offset = (VEIL_FRAMES - (companion.graphics_variation - 1)) % VEIL_FRAMES
+      })
+    end
+  end
+  local light = record.veil_light
+  record.veil_light = nil
+  if light and light.valid then objects[#objects + 1] = light end
+  if #objects == 0 then return end
+  storage.veil_fades = storage.veil_fades or {}
+  storage.veil_fades[id] = {objects = objects, from = game.tick, intensity = light and light.valid and light.intensity or 0}
 end
 
 -- The open portal's veil (prototypes/entities.lua): two companions on the ring's line, its back
@@ -654,9 +697,9 @@ end
 local function show_veil(record, was_visible)
   local visible = record.open or record.veil_from ~= nil
   if visible and not was_visible then
-    play_transition(record, "kawoosh")
+    play_kawoosh(record)
   elseif was_visible and not visible then
-    play_transition(record, "closing")
+    start_fade(record)
   end
   for key, name in pairs(VEIL) do
     local entity = record[key]
@@ -683,6 +726,28 @@ local function show_veil(record, was_visible)
 end
 
 local function smoothstep(t) return t * t * (3 - 2 * t) end
+
+-- Every tick while a veil is fading (control.lua).
+function Gate.fade_veils()
+  local now = game.tick
+  for id, fade in pairs(storage.veil_fades) do
+    local t = (now - fade.from) / FADE_TICKS
+    if t >= 1 then
+      end_fade(id)
+    else
+      local a = 1 - smoothstep(t)
+      for _, object in pairs(fade.objects) do
+        if object.valid then
+          if object.type == "light" then
+            object.intensity = fade.intensity * a
+          else
+            object.color = {a, a, a, a}
+          end
+        end
+      end
+    end
+  end
+end
 
 -- Crest as the aperture fills, then ease into the steady cyan pool.
 local function veil_intensity(settles_at, now)

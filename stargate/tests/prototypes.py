@@ -383,8 +383,7 @@ def check_graphics(t):
     t.check("the old forming animation is gone", t.raw.get("animation", {}).get("bte-stargate-opening"), None)
     for name, sheet, seq_len, modes in (
             ("kawoosh", "stargate-kawoosh.png", 49, ["normal", "additive"] * 2),
-            ("kawoosh-back", "stargate-kawoosh-cover-veil-back.png", 49, ["normal", "additive"]),
-            ("closing", "stargate-opening.png", 15, ["normal"])):
+            ("kawoosh-back", "stargate-kawoosh-cover-veil-back.png", 49, ["normal", "additive"])):
         transition = t.raw.get("animation", {}).get(f"bte-stargate-{name}")
         t.check(f"{name} animation exists", transition is not None, True)
         if not transition:
@@ -401,6 +400,19 @@ def check_graphics(t):
                 t.check(f"{label} leads into loop frame zero", sequence[-4:],
                         [layer["frame_count"] - n for n in (2, 1, 0, 0)])
             t.sprite_sheet(label, layer)
+    # Closing fades the open veil itself: the same sheets, placement, and blending as its companions.
+    t.check("the reversed forming sheet is gone", t.raw.get("animation", {}).get("bte-stargate-closing"), None)
+    for part, companion in (("back", "bte-stargate-veil"), ("front", "bte-stargate-veil-top")):
+        fade = t.raw.get("animation", {}).get(f"bte-stargate-veil-fade-{part}")
+        t.check(f"veil fade {part} exists", fade is not None, True)
+        source = t.raw.get("simple-entity-with-owner", {}).get(companion)
+        if not (fade and source):
+            continue
+        keys = ("filename", "width", "height", "shift", "scale", "blend_mode", "draw_as_glow", "frame_count")
+        t.check(f"veil fade {part} draws the companion's layers",
+                [{k: layer.get(k) for k in keys} for layer in fade["layers"]],
+                [{k: layer.get(k) for k in keys} for layer in source["animations"][0]["layers"]])
+        t.check(f"veil fade {part} plays the loop in order", fade["layers"][1].get("frame_sequence"), None)
     for name, icon in (("bte-stargate-construction-kit", "construction-kit"), ("bte-stargate", "stargate")):
         prototype = t.raw["item" if "kit" in name else "assembling-machine"].get(name)
         if prototype:

@@ -203,7 +203,7 @@ script.on_nth_tick(Gate.TRANSFER_TICKS, function()
   Railway.check()
 end)
 -- Gates charge every tick. Ripples, arrivals, and the run out of the ring are timed per tick,
--- only while someone travels.
+-- only while someone travels, and so is a closing veil's fade, only while one fades.
 script.on_event(defines.events.on_tick, function()
   Gate.collect()
   if (storage.transfers and next(storage.transfers)) or (storage.exits and next(storage.exits)) then
@@ -211,6 +211,9 @@ script.on_event(defines.events.on_tick, function()
   end
   if Railway.active() then
     Railway.update()
+  end
+  if storage.veil_fades and next(storage.veil_fades) then
+    Gate.fade_veils()
   end
 end)
 
