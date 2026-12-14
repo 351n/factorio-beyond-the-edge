@@ -292,16 +292,33 @@ scripts/gate.lua: play_transition(record, "kawoosh") when the veil starts formin
 
 ### What the bake does for frame `f`
 
-1. Decode the WebP as a PNG with the same frame size and offset. The shaders already cut the hole at ignition.
+1. Decode the WebP and scale each frame to half size: 199 × 337 px, 16 px a tile, drawn at scale 2. The shaders already cut the hole at ignition.
 2. For each veil layer, keep one blank frame for frames 0 to 37. Store frames 38 to 47 in the next ten slots. Use the single picture for a cover and wave frame `f` for a light. Multiply each by `veilAlpha[f]`.
-3. Keep each layer's original size, shift, and blend mode. Flattening the lights onto a transparent canvas with `lighter` also adds alpha. It makes the track disappear just before the loop starts.
+3. Scale the covers to half size as well (32 px a tile, drawn at scale 1). Keep the lights at their size (32 px a tile), so they match the live veil exactly. Keep every layer's shift and blend mode, and keep each frame centred. Flattening the lights onto a transparent canvas with `lighter` also adds alpha. It makes the track disappear just before the loop starts.
 
 The light frame used is `f` itself. The veil loop and the burst both have 48 frames at 4 ticks each (15 fps), so frame 47 of the bake leads straight into loop frame 0.
 
 ### Output and how the game plays it
 
-- `stargate-kawoosh.png` has 48 frames. `stargate-kawoosh.lua` stores the burst's `width`, `height`, `shift`, and `line_length`, plus `veil_frames` and `veil_columns` for the four short sheets.
-- `stargate-kawoosh-cover-veil-back.png` and `stargate-kawoosh-glow-veil-back.png` form the back pair. The two files ending in `-front.png` form the front pair. Each has 11 frames in four columns and reuses its active sheet's dimensions and shift.
+- `stargate-kawoosh.png` has 48 frames. `stargate-kawoosh.lua` stores the burst's `width`, `height`, `scale`, `shift`, and `line_length`. It also stores `veil_frames` and `veil_columns` for the four short sheets, and the covers' frame sizes (`cover_veil_back`, `cover_veil_front`) and `cover_scale`.
+- `stargate-kawoosh-cover-veil-back.png` and `stargate-kawoosh-glow-veil-back.png` form the back pair. The two files ending in `-front.png` form the front pair. Each has 11 frames in four columns and reuses its active sheet's shift. The lights also reuse their active sheet's frame size.
+
+### Resolution
+
+The burst and the covers are stored at half the resolution of their sources, which cut the opening's video memory from about 84 MB to about 25 MB (uncompressed RGBA) and the burst sheet from 11 MB to 3.2 MB.
+
+| Sheet | Pixels a tile | Frame | Video memory |
+| --- | --- | --- | --- |
+| `stargate-kawoosh.png` | 16 | 199 × 337 | 13 MB |
+| `stargate-kawoosh-cover-veil-*.png` | 32 | 294 × 250 and 294 × 215 | 7 MB |
+| `stargate-kawoosh-glow-veil-*.png` | 32 | 296 × 219 and 296 × 218 | 6 MB |
+
+This was checked in game with a graphics probe that screenshotted the same opening with both versions every 8 ticks.
+- From tick 184 to the open veil, the screenshots are identical.
+- At normal zoom, the two versions are hard to tell apart.
+- At zoom 1, the full splash (around tick 120) shows softer spray, with fewer sharp droplets. This was accepted.
+- The covers showed no visible change. They are smooth gradients: halving them changed pixels by 0.1 to 0.4 levels out of 255 on average.
+- Halving the burst changed pixels by 1.8 levels on average, but that average hides the spray. Judge a lower resolution from zoomed screenshots, not from the average error.
 - `opening_sequence` in `prototypes/entities.lua` converts the zero-based timeline to one-based Factorio indices. The short sheets use index 1 through frame 37, then indices 2 to 11. Each sequence repeats its last index for a 49th slot.
 - `play_transition` in `scripts/gate.lua` offsets both animations by the current game tick so they start together at frame 0. They can run for 196 ticks. At `VEIL_FORM_TICKS` (192 ticks), `show_veil` selects the companion variation showing loop frame 0 and stops both animations. The extra slot covers the gate's 3-tick update, so no tick goes blank.
 - Shutdown does not use this sheet. `bte-stargate-closing` plays the older 15-frame forming sheet (`stargate-opening.png`) in reverse.
@@ -321,7 +338,7 @@ git diff --check
 ```
 
 - **Inspect the mist alone.** Crop frames from the sheet with ffmpeg, frame `f` at column `f % 8` and row `f // 8`. The raw mist stores half its light. For example, frames 3 (iris), 12 (column), and 42 (handover) side by side:
-  `ffmpeg -i stargate-kawoosh.png -filter_complex "[0]crop=398:673:1194:0[a];[0]crop=398:673:1592:673[b];[0]crop=398:673:796:3365[c];[a][b][c]hstack=3" -frames:v 1 check.png`
+  `ffmpeg -i stargate-kawoosh.png -filter_complex "[0]crop=199:337:597:0[a];[0]crop=199:337:796:337[b];[0]crop=199:337:398:1685[c];[a][b][c]hstack=3" -frames:v 1 check.png`
 - **Prototype suite.** Checks both opening animations, the blend modes, the 49 sequence entries, the final wave frames, and the sheet sizes.
 - **Runtime suite.** Checks that the kawoosh and the veil companions never draw together, that lamps stay yellow for the 192 ticks, and that the light rises and settles. It samples ticks 48, 154, 183, and 197.
 - **In game.** Compare the final frames against the same gate 192 ticks later. Use the same light and lamp colour in both shots. At night even two identical gates can light each other differently.
@@ -422,7 +439,7 @@ Changing the track layout while keeping the wave frame fixed isolates the backgr
 | **Approved (48)** | **0.6** | **2.6** | **3.0** |
 | Settled veil | 0.57 | 9.44 | 18.43 |
 
-The game sheet gives a second check independent of the track artwork. In each 398 × 673 px mist frame, sample a 150 × 25 px rectangle starting at `(124, 170)`. Transmission is `1 − mean(alpha) / 255`. At frame 20 it fell from 8.388% in candidate 47 to 6.711% in candidate 48. Across frames 9 to 31 the mean reduction was 19.94%. The alpha in frames 0 to 6 and 38 to 47 was identical between the two versions.
+The game sheet gives a second check independent of the track artwork. In each 398 × 673 px mist frame of the full-size sheet (`kawoosh.webp`), sample a 150 × 25 px rectangle starting at `(124, 170)`. Transmission is `1 − mean(alpha) / 255`. At frame 20 it fell from 8.388% in candidate 47 to 6.711% in candidate 48. Across frames 9 to 31 the mean reduction was 19.94%. The alpha in frames 0 to 6 and 38 to 47 was identical between the two versions.
 
 [Browser regression checks](../../tools/html-emulator/tests/browser.mjs) compare the upper strip with the settled veil to within one level. At frames 11, 20, and 32 the middle strip must show at most 42% of the settled contrast and the lower strip at most 65%. At frames 38, 41, and 43 all three strips must match the active veil within one level.
 

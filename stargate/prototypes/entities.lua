@@ -439,7 +439,7 @@ local back, front = {}, {}
 -- its light. Reuse the texture to add the rest without hiding the track.
 for _, blend in ipairs({"normal", "additive"}) do
   front[#front + 1] = sprite(gate_sprites .. "kawoosh", {
-    scale = 1, frame_count = VEIL_FRAMES, frame_sequence = opening_sequence(VEIL_FRAMES),
+    scale = burst.scale, frame_count = VEIL_FRAMES, frame_sequence = opening_sequence(VEIL_FRAMES),
     blend_mode = blend, draw_as_glow = true
   }, VEIL_DY)
 end
@@ -450,11 +450,14 @@ for _, side in ipairs({"back", "front"}) do
   for _, kind in ipairs({"cover", "glow"}) do
     local sheet = kind .. "-veil-" .. side
     local layer = sprite(gate_sprites .. sheet, {
-      scale = kind == "glow" and 1 or 0.5, blend_mode = kind == "glow" and "additive" or "normal",
+      scale = kind == "glow" and 1 or burst.cover_scale, blend_mode = kind == "glow" and "additive" or "normal",
       frame_count = burst.veil_frames, frame_sequence = opening_sequence(burst.veil_frames), draw_as_glow = true
     }, VEIL_DY)
     layer.filename = gate_sprites .. "kawoosh-" .. sheet .. ".png"
     layer.line_length = burst.veil_columns
+    -- The covers are baked smaller than the live ones (kawoosh-bake.mjs), so they need their own size.
+    local size = burst["cover_veil_" .. side]
+    if kind == "cover" then layer.width, layer.height = size[1], size[2] end
     layers[#layers + 1] = layer
   end
 end

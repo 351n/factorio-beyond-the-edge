@@ -570,7 +570,7 @@
   },
   "stargate-kawoosh": {
    "frame_count": 48,
-   "scale": 1,
+   "scale": 2,
    "blend": "add",
    "glow": true,
    "shadow": false,
@@ -579,7 +579,7 @@
   },
   "stargate-kawoosh-cover-veil-back": {
    "frame_count": 11,
-   "scale": 0.5,
+   "scale": 1,
    "blend": "normal",
    "glow": true,
    "shadow": false,
@@ -588,7 +588,7 @@
   },
   "stargate-kawoosh-cover-veil-front": {
    "frame_count": 11,
-   "scale": 0.5,
+   "scale": 1,
    "blend": "normal",
    "glow": true,
    "shadow": false,
