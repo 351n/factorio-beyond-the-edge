@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seeded } from "../common/math.js";
 import kawoosh from "./kawoosh.json" with { type: "json" };
-import { ARRIVE_AT, CLOSING_SECONDS, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildView, closingAlpha, createModel, gateLook, setGate,
+import { ARRIVE_AT, CHARGE_SECONDS, CLOSING_SECONDS, DISCHARGE_SECONDS, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildView, closingAlpha, createModel, gateLook, setGate,
   setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 /** @returns {import("./model.js").Burst} */
@@ -24,6 +24,24 @@ test("opening: the open sound once, the burst's 48 frames, then the active veil"
   assert.equal(state.gate, "active");
   assert.equal(state.gateSince, 48 / 15, "active from the burst's end, so the veil loop continues");
   assert.deepEqual(drain(state), ["stargate-open.ogg"]);
+});
+
+test("activation: strikes while charging, faster through the discharge, none once the veil forms", () => {
+  const state = model();
+  setGate(state, "charging");
+  let early = 0, late = 0, forming = 0;
+  for (let t = 1 / 60; t <= CHARGE_SECONDS + DISCHARGE_SECONDS + 1; t += 1 / 60) {
+    update(state, t);
+    const struck = state.sounds.splice(0).filter((e) => e.file === "electric-large-close.ogg").length;
+    if (t < 1) early += struck;
+    else if (state.gate === "discharging" && t < CHARGE_SECONDS + 1) late += struck;
+    else if (state.gate === "activating") forming += struck + state.arcs.length;
+  }
+  assert.equal(DISCHARGE_SECONDS, PROTOTYPES.discharge_ticks / 60);
+  assert.equal(state.gate, "activating");
+  assert.ok(late > early, `${late} strikes in the discharge's first second, ${early} in the charge's`);
+  assert.ok(late >= 5, "about eight strikes a second at full charge");
+  assert.equal(forming, 0, "no arcs while the veil forms");
 });
 
 test("only the mist forms behind the crest, then the veil takes over during recoil", () => {

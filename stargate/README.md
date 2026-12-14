@@ -79,7 +79,7 @@ When all slots are full, the site consumes the materials and becomes an **Assemb
 
 ## Operation and portal travel
 
-Opening a fully charged gate takes **4.2 s**. The gate spends **8 GJ over 1 s** on activation. The veil then forms over **3.2 s**. A white ring of light closes inwards, drawing mist behind it. The mist surges out in a column of water called the **kawoosh**. The column pulls back into the ring and settles into a rippling blue veil. When the gate closes, the veil dissolves over **1 s**.
+Opening a fully charged gate takes **4.2 s**. The gate spends **8 GJ over 1 s** on activation, with arcs striking across the ring at their fastest. The arcs then stop. The veil then forms over **3.2 s**. A white ring of light closes inwards, drawing mist behind it. The mist surges out in a column of water called the **kawoosh**. The column pulls back into the ring and settles into a rippling blue veil. When the gate closes, the veil dissolves over **1 s**.
 
 The burst does no damage. Only a fully formed veil can send travellers or start a train transfer. Crossing the open veil starts a jump. Crossing the concrete floor of a closed gate does not. Disengaging during activation cancels it and keeps the unspent energy in the bank.
 

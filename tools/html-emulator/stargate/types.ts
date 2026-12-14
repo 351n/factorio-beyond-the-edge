@@ -5,8 +5,8 @@ import type { LightOptions } from "../common/types.ts";
 /** The construction phase shown, or the finished gate and its remnants. */
 export type Phase = "site" | "stage1" | "stage2" | "stage3" | "stage4" | "stage5" | "finished" | "ruin";
 
-/** The finished gate's state. `activating` and `closing` advance to `active` and `closed` on their own. */
-export type GateState = "closed" | "frozen" | "activating" | "active" | "closing";
+/** The finished gate's state. `charging`, `discharging`, `activating`, and `closing` advance on their own. */
+export type GateState = "closed" | "frozen" | "charging" | "discharging" | "activating" | "active" | "closing";
 
 /** Track layout through the gate: none, one shared lane, or separate departure and arrival lanes. */
 export type Rails = "off" | "single" | "double";

@@ -204,7 +204,8 @@ try {
             if (mismatch) errors.push(`frame ${f}, ${["upper", "middle", "lower"][i]} rail contrast ${value.toFixed(2)} vs ${settled.toFixed(2)} settled`);
           });
         }
-        for (const layout of ["double", "double,night"]) for (const f of [45, 46, 47, 48]) {
+        // Unlit: the lamps turn from yellow to cyan as the veil settles, as in the game.
+        for (const layout of ["double,unlit", "double,night,unlit"]) for (const f of [45, 46, 47, 48]) {
           const a = pixels(`activating@${layout}`, f), b = pixels(`active@${layout}`, f % 48);
           if (!a.every((v, i) => v === b[i])) errors.push(`frame ${f} (${layout}) differs from the open veil`);
         }

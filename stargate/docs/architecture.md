@@ -10,9 +10,9 @@ What players see, kept out of the manual because the game shows it. The sections
 - **Assembly:** Six visible stages over 60 s. The ring, support towers, machinery housings, and side capacitor banks rise inside hazard tape.
 - **Finished ring:** Nine amber chevrons. Four steel cables run from the side pylons to sockets between the chevrons. The capacitor banks and console show cyan or red power lights.
 - **Charging:** Harmless electric arcs jump between chevrons. Each bolt makes a short crack at its source chevron.
-- **Activation (8 GJ over 1 s):** At once, the top chevron and two lower chevrons light up as a triangle. Two more triangles join at one-third-second intervals. On a double-track gate, a later triangle uses the nearest visible chevron in place of a hidden corner.
-- **Veil forming:** The triangles turn into a full star with one zap. A standard gate shows nine bolts. A double-track gate shows ten: seven form the star, one joins the two bottom chevrons across the tracks, and two run from the far-left and far-right chevrons to the opposite bottom chevrons. The star holds for the first 1 s, the bolts keep changing shape, then all cut out at once.
-- **Night:** Each bolt casts a soft blue glow around its midpoint, and the triangles and star light the whole ring. The forming veil casts cyan light. It brightens as the ring fills, then dims slightly to the steady glow of an open gate.
+- **Activation (8 GJ over 1 s):** Single strikes continue at their full-charge rate, about eight a second.
+- **Veil forming:** All arcs stop and the kawoosh starts.
+- **Night:** Each bolt casts a soft blue glow around its midpoint. The forming veil casts cyan light. It brightens as the ring fills, then dims slightly to the steady glow of an open gate.
 - **Open gate:** A blue veil grows inward from the rim. Once it fills the ring, aqua ripples cross it for as long as the gate stays open.
 - **Jump on foot:** The trains' splash, shrunk to the traveller, and a glow of its shape fade at the origin gate. The traveller is away for about 2 s. The camera then moves to the destination, where the glow shines for 1 s on the exit spot. The traveller then appears there, inside the portal, with the same splash (see [portal-transit.md](portal-transit.md)).
 - **Frozen gate:** Ice covers the platform and the status lights go dark.
@@ -165,13 +165,7 @@ The [kawoosh](kawoosh.md) opens the gate over 192 ticks (48 frames, plus one hel
 3. The veil forms for 192 ticks, while the kawoosh plays.
 4. Only the handoff to the stable veil sets `record.open`, releases the departure signal when the exit is clear, and starts scanning for travellers.
 
-`scripts/charge_arcs.lua` draws the pattern from the time remaining:
-
-- The triangles fill the whole 60-tick discharge: one lights every 20 ticks, the first at its first tick. Earlier triangles stay lit. Single strikes grow more frequent while the bank charges.
-- Each triangle connects every third tip, starting with the top tip. Double-track layouts use tip 3 for hidden tip 4 and tip 6 for hidden tip 5.
-- For the first 60 ticks of veil formation, every exposed chevron connects to its two opposite neighbors. The double-track star adds the rail gap and both diagonals from the outer tips to the opposite feet.
-- Each chord is drawn once and picks new bends every nine ticks.
-- Each pattern shares one soft light and plays its zap only on entry. Bolts and their lights disappear together.
+`scripts/charge_arcs.lua` draws only single strikes. They grow more frequent while the bank charges and run at the full-charge rate through the discharge. `update_arcs` stops them, bolts and lights together, when the veil starts forming.
 
 The veil owns a separate cyan light. Its intensity rises smoothly to 0.70 at 80% of formation and returns to the steady 0.55 at tick 180. The last three opening frames therefore match the settled light at night.
 

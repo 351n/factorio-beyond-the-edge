@@ -822,16 +822,16 @@ local function advance_activation(record, store, spec, ready, now)
     record.open = ready and (store.charge or 0) > 1
   elseif ready and (store.charge or 0) >= cap * FULL then
     record.discharge_tick, record.discharge_until = now, now + spec.discharge_ticks
-    if record.next_arc_tick then record.next_arc_tick = math.min(record.next_arc_tick, now + 9) end
   end
 end
 
 local function update_arcs(record, store, spec, now)
   local charge = store.charge or 0
   if record.discharge_until then
-    ChargeArcs.discharge(record, now, record.discharge_until - now, spec.discharge_ticks)
+    -- The discharge strikes at the full-charge rate; the veil forms without arcs.
+    ChargeArcs.update(record, now, 1)
   elseif record.veil_from then
-    ChargeArcs.forming(record, now, VEIL_FORM_TICKS - (record.veil_from - now))
+    if record.last_arc_tick then ChargeArcs.stop(record) end
   elseif record.ready and not record.open and charge > 0 and (store.received or 0) > PowerBank.leak(charge) / 60 then
     ChargeArcs.update(record, now, charge / spec.capacity)
   elseif record.last_arc_tick then

@@ -50,77 +50,6 @@ local function check_arc_cooldown()
     last = serpent.line(spec.target_position)
     return {valid = false}
   end}}
-  -- Treat each peak bolt as undirected when counting partners and duplicates.
-  local original = record.surface.create_entity
-  for _, layout in ipairs({"off", "single", "left", "right"}) do
-    local source, neighbors, edges = nil, {}, {}
-    local positions, rail_links = {}, 0
-    record.railway = layout ~= "off" and layout or nil
-    record.surface.create_entity = function(spec)
-      if segments % 4 == 0 then
-        source = serpent.line(spec.source_position)
-        positions[source] = spec.source_position
-      end
-      if segments % 4 == 3 then
-        local target = serpent.line(spec.target_position)
-        local a, b = positions[source], spec.target_position
-        if a[2] > 2 and b[2] > 2 and a[1] * b[1] < 0 then rail_links = rail_links + 1 end
-        local key = source < target and source .. target or target .. source
-        expect("peak bolt has distinct tips", source ~= target, true)
-        expect("no duplicate peak bolt in either direction", edges[key], nil)
-        edges[key] = true
-        neighbors[source] = (neighbors[source] or 0) + 1
-        neighbors[target] = (neighbors[target] or 0) + 1
-      end
-      return original(spec)
-    end
-    segments, sounds = 0, 0
-    arcs.stop(record)
-    local n = (layout == "left" or layout == "right") and 7 or 9
-    local previous, degrees = {}, {}
-    for stage = 1, 3 do
-      arcs.discharge(record, stage * 15, 60 - stage * 15, 120)
-      for edge in pairs(previous) do expect("earlier triangles stay lit", edges[edge], true) end
-      expect("each stage adds three edges", table_size(edges), 3 * stage)
-      expect("triangle vertices use the available tips", table_size(neighbors), n == 7 and 2 * stage + 1 or 3 * stage)
-      for tip, degree in pairs(neighbors) do
-        local delta = degree - (degrees[tip] or 0)
-        expect("new edges form a closed triangle", delta == 0 or delta == 2, true)
-      end
-      previous, degrees = edges, neighbors
-      edges, neighbors, rail_links = {}, {}, 0
-    end
-    sounds = 0
-    arcs.forming(record, 60, 0)
-    for tip in pairs(degrees) do expect("triangle corners are exposed star tips", neighbors[tip] ~= nil, true) end
-    expect("distinct peak chevrons in " .. layout, table_size(neighbors), n)
-    expect("distinct peak chords", table_size(edges), n == 7 and 10 or 9)
-    if n == 7 then
-      expect("one chord spans the rail opening", rail_links, 1)
-      for _, side in ipairs({-1, 1}) do
-        local outer, foot
-        for tip in pairs(neighbors) do
-          local x, y = positions[tip][1] * side, positions[tip][2]
-          if not outer or x > positions[outer][1] * side then outer = tip end
-          if x < 0 and y > 2 then foot = tip end
-        end
-        expect("outer tip connects to opposite foot", edges[outer < foot and outer .. foot or foot .. outer], true)
-      end
-    else
-      for _, count in pairs(neighbors) do expect("two partners per chevron", count, 2) end
-    end
-    expect("one peak zap", sounds, 1)
-    local glow = record.charge_segments[#record.charge_segments]
-    expect("star has a live pooled light", glow.valid and glow.type, "light")
-    edges = {}
-    arcs.forming(record, 69, 9)
-    expect("redraw releases the previous star light", glow.valid, false)
-    expect("redraw does not replay the peak zap", sounds, 1)
-    glow = record.charge_segments[#record.charge_segments]
-    arcs.stop(record)
-    expect("cancelling releases the current star light", glow.valid, false)
-  end
-  record.surface.create_entity = original
   local used = {}
   for strike = 1, 150 do
     first, last, segments, sounds = nil, nil, 0, 0
@@ -634,7 +563,7 @@ local steps = {
   end},
 
   {9, function()
-    storage.opening_arc_probe = {early = 0, late = 0}
+    storage.opening_arc_probe = {early = 0, late = 0, discharge = 0}
     check_arc_cooldown()
     expect("the powered gate arcs across its closed ring while charging",
       surface().count_entities_filtered({type = "beam", area = {{-6,-6},{8,10}}}) > 0, true)
@@ -655,8 +584,8 @@ local steps = {
 
   {220, function()
     local probe = storage.opening_arc_probe
-    expect("nine four-segment chords persist for the first second", probe.early, 60 * 36)
-    expect("no discharges after the first second of formation", probe.late, 0)
+    expect("the discharge strikes across the ring (" .. probe.discharge .. " arc segment ticks)", probe.discharge > 0, true)
+    expect("no arcs while the veil forms", probe.early + probe.late, 0)
     expect("the settled veil has no arcs", surface().count_entities_filtered({name = "bte-stargate-charge-arc"}), 0)
     storage.opening_arc_probe = nil
     expect("an enemy jump does not open controlled jumps to research",
@@ -2646,6 +2575,10 @@ script.on_event(defines.events.on_tick, function()
         (elapsed == 48 and intensity > 0 and intensity < 0.3 or elapsed == 154 and intensity > 0.65
           or elapsed >= 183 and math.abs(intensity - 0.55) < 0.001), true)
     end
+  end
+  -- Before the kawoosh, while the lamps are yellow: the discharge.
+  if probe and not probe.start and yellow_bodies() == 1 then
+    probe.discharge = probe.discharge + surface().count_entities_filtered({name = "bte-stargate-charge-arc", area = {{-6,-6},{8,10}}})
   end
   if probe and drawn("bte-stargate-kawoosh") > 0 then
     probe.start = probe.start or game.tick

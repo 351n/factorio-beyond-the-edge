@@ -20,8 +20,9 @@ export const VEIL_DY = SCRIPTS.entities.VEIL_DY;
 /** The construction timeline compresses the game's build_ticks (a minute) into 9 seconds. */
 export const BUILD_SECONDS = 9;
 export const STAGES = /** @type {const} */ (["site", "stage1", "stage2", "stage3", "stage4", "stage5"]);
-/** @type {Record<"cyan" | "red", Rgb>} */
-export const LAMP = { cyan: rgb(SCRIPTS.entities.LAMP_TINTS.cyan.map((v) => v / 255), "cyan"), red: rgb(SCRIPTS.entities.LAMP_TINTS.red.map((v) => v / 255), "red") };
+/** @type {Record<"cyan" | "red" | "yellow", Rgb>} */
+export const LAMP = { cyan: rgb(SCRIPTS.entities.LAMP_TINTS.cyan.map((v) => v / 255), "cyan"), red: rgb(SCRIPTS.entities.LAMP_TINTS.red.map((v) => v / 255), "red"),
+  yellow: rgb(SCRIPTS.entities.LAMP_TINTS.yellow.map((v) => v / 255), "yellow") };
 /** The opening's veil loop and shutdown: frames per second. */
 export const VEIL_FPS = SCRIPTS.entities.VEIL_FRAMES / SCRIPTS.entities.VEIL_TICKS * 60;
 /** The closing veil's fade (gate.lua FADE_TICKS), in seconds. */
@@ -113,10 +114,99 @@ export function createModel(burst) {
     trainSpeed: RW.SPEED * 60,
     trainCars: 4,
     /** @type {SoundEvent[]} */ sounds: [],
+    /** @type {Arc[]} */ arcs: [],
+    /** Game ticks to the next charging strike. @type {number | null} */ nextArc: null,
+    /** The tips of the last two strikes, which the next one avoids. @type {number[][]} */ recentTips: [],
     random: Math.random
   };
 }
 /** @typedef {ReturnType<typeof createModel>} State */
+
+// --- charging arcs (scripts/charge_arcs.lua): single strikes between far-apart chevron tips, more
+// often as the bank fills, at the full-charge rate through the discharge, none once the veil forms.
+const A = SCRIPTS.charge_arcs;
+/** Emulator shortcut: the bank fills from CHARGE_FROM to full over this many seconds (about 10 s in game). */
+export const CHARGE_SECONDS = 4;
+const CHARGE_FROM = 0.4;
+export const DISCHARGE_SECONDS = PROTOTYPES.discharge_ticks / 60;
+/** The nine V tips, as charge_arcs.lua projects them, from the deck centre (the emulator's origin). */
+export const TIPS = Array.from({ length: 9 }, (_, i) => {
+  const angle = (90 + i * 40) * Math.PI / 180, height = 2.8 + A.radius * Math.sin(angle);
+  return /** @type {Point} */ ([A.radius * Math.cos(angle) * (1 - 0.0055 * Math.max(0, height)), 2 + 0.665 - height / A.slope]);
+});
+/** Each strike joins tips 3 or 4 apart: across the ring. */
+const PAIRS = TIPS.flatMap((_, i) => [3, 4].map((offset) => [i, (i + offset) % 9]));
+/** @typedef {[number, number]} Point */
+/**
+ * One strike: the four beams of charge_arcs.lua bolt(), each cut by the engine into 1-tile segments
+ * (the Tesla chain beam's desired_segment_length) with a random body and start frame.
+ * @typedef {{ from: Point, to: Point, segments: { body: number, start: number }[] }} Beam
+ * @typedef {{ born: number, from: Point, to: Point, beams: Beam[] }} Arc
+ */
+/** The Tesla chain beam's bodies, and its frames at one per two ticks (sprites/tesla-chain.webp). */
+export const CHAIN = { bodies: 6, frames: 20, ticksPerFrame: 2 };
+
+/**
+ * A jagged bolt from a to b as charge_arcs.lua bolt(): three bends at about each quarter, pushed
+ * sideways by 3.5 to 10 % of the length, alternately left and right, the last beam ending on b.
+ * @param {State} state @param {Point} a @param {Point} b @returns {Beam[]}
+ */
+function boltBeams(state, a, b) {
+  const random = state.random;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  /** @type {Point[]} */
+  const points = [a];
+  let sign = random() < 0.5 ? -1 : 1;
+  for (let k = 1; k < 4; k++) {
+    const t = (k + random() * 0.32 - 0.16) / 4, bend = sign * (0.035 + random() * 0.065);
+    points.push([a[0] + t * dx - bend * dy, a[1] + t * dy + bend * dx]);
+    sign = -sign;
+  }
+  points.push(b);
+  return points.slice(1).map((to, i) => {
+    const from = points[i] ?? a;
+    const count = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[1] - from[1])));
+    return { from, to, segments: Array.from({ length: count }, () => ({
+      body: Math.floor(random() * CHAIN.bodies), start: Math.floor(random() * CHAIN.frames) })) };
+  });
+}
+
+/** How full the bank is: rising while charging, full from the discharge on. @param {State} state */
+export function chargeFill(state) {
+  if (state.gate !== "charging") return 1;
+  return CHARGE_FROM + (1 - CHARGE_FROM) * Math.min(1, (state.time - state.gateSince) / CHARGE_SECONDS);
+}
+
+/** Starts the strikes due by now, on the gate's three-tick updates (Arcs.update). @param {State} state */
+function chargeArcs(state) {
+  const tick = Math.floor(state.time * 60 / 3) * 3;
+  state.nextArc ??= tick;
+  while (state.nextArc <= tick) {
+    const fill = chargeFill(state);
+    const mean = 7.5 + 52.5 * (1 - fill) ** 2;
+    const gap = mean + (2 * state.random() - 1) * Math.min(mean * 0.45, mean - 6);
+    const born = state.nextArc / 60;
+    state.nextArc += Math.max(3, 3 * Math.floor(gap / 3 + state.random()));
+    // Two tracks hide tips 4 and 5; a strike avoids the tips of the last two.
+    const hidden = state.rails === "double" ? [4, 5] : [];
+    const recent = state.recentTips.flat();
+    const free = PAIRS.filter((p) => !p.some((t) => hidden.includes(t) || recent.includes(t)));
+    const pair = free[Math.floor(state.random() * free.length)];
+    if (!pair) continue;
+    const [a, b] = state.random() < 0.5 ? pair : [pair[1], pair[0]];
+    state.recentTips = [pair, ...state.recentTips].slice(0, 2);
+    if ((state.time - born) * 60 < A.FLASH_TICKS) {
+      const from = TIPS[a ?? 0] ?? [0, 0], to = TIPS[b ?? 0] ?? [0, 0];
+      state.arcs.push({ born, from, to, beams: boltBeams(state, from, to) });
+      sound(state, "charge-zap");
+    }
+  }
+}
+
+/** A strike's soft blue light at its midpoint (charge_arcs.lua glow: light_medium at scale 3.5). @param {Arc} arc @returns {LightOptions} */
+export function arcLight(arc) {
+  return { x: (arc.from[0] + arc.to[0]) / 2, y: (arc.from[1] + arc.to[1]) / 2, size: LIGHT_MEDIUM_TILES * 3.5, intensity: 0.24, color: [0.32, 0.75, 1] };
+}
 
 /**
  * Plays a sound prototype: one of its variations at random, at its volume.
@@ -139,6 +229,7 @@ const isOpen = (gate) => gate === "activating" || gate === "active";
  * @param {number} [at]
  */
 export function setGate(state, gate, at = state.time) {
+  if (gate !== "charging" && gate !== "discharging") { state.arcs = []; state.nextArc = null; }
   if (gate === "activating" || (gate === "active" && !isOpen(state.gate))) sound(state, "open");
   if (!isOpen(gate) && isOpen(state.gate)) sound(state, "close");
   if (gate === "active" && state.gate !== "active") state.veilSince = at;
@@ -193,6 +284,10 @@ export function update(state, time) {
     setGate(state, "active", state.gateSince + state.burst.frameCount / state.burst.fps);
   }
   if (state.gate === "closing" && since >= CLOSING_SECONDS) setGate(state, "closed", state.gateSince + CLOSING_SECONDS);
+  if (state.gate === "charging" && since >= CHARGE_SECONDS) setGate(state, "discharging", state.gateSince + CHARGE_SECONDS);
+  if (state.gate === "discharging" && time - state.gateSince >= DISCHARGE_SECONDS) setGate(state, "activating", state.gateSince + DISCHARGE_SECONDS);
+  if (state.gate === "charging" || state.gate === "discharging") chargeArcs(state);
+  state.arcs = state.arcs.filter((arc) => (time - arc.born) * 60 < A.FLASH_TICKS);
   if (state.transfer) updateTransfer(state);
   if (state.train) updateTrain(state, dt);
 }
@@ -425,6 +520,8 @@ export function status(state) {
   const pose = transferPose(state);
   if (pose) return pose.label;
   if (state.train) return trainView(state).label;
-  return { frozen: "Frozen: unheated on Aquilo", closed: "Closed: unpaired, off, or unpowered", activating: "Opening…",
+  const fill = Math.round(chargeFill(state) * 100);
+  return { frozen: "Frozen: unheated on Aquilo", closed: "Closed: unpaired, off, or unpowered", charging: `Charging: ${fill}%`,
+    discharging: "Activating: discharging capacitors", activating: "Activating: forming the veil",
     active: "Open: 1 GW, walk through to travel", closing: "Shutting down…" }[state.gate];
 }

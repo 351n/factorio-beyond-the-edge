@@ -9,10 +9,10 @@
 The game artwork is already in `stargate/graphics/entity/stargate/`. From the repository root, `./make.sh stargate` packages the mod and installs it in `~/Library/Application Support/factorio/mods` on macOS. `FACTORIO_MODS_DIR` overrides the destination. Packaging needs no render or bake. When replacing artwork under the same version, move `crop-cache.dat` out of Factorio's write directory with the game closed. Factorio rebuilds it on the next launch. See [sprite caching](../../docs/dev/testing-and-probes.md#screenshots-and-steam-build-behaviour).
 
 1. In Factorio, enable **Beyond the Edge: Stargate**. A powered station with two tracks gives the clearest view of the transparency gradient.
-2. Clear **Engage gate**, select **Keep charged when disengaged**, and wait for a full bank. Select **Engage gate** with the circuit condition satisfied. The lamps turn yellow. The 1 s discharge precedes the 3.2 s animation.
+2. Clear **Engage gate**, select **Keep charged when disengaged**, and wait for a full bank. Select **Engage gate** with the circuit condition satisfied. The lamps turn yellow. The 1 s discharge, with arcs, precedes the 3.2 s animation.
 3. Watch the mist behind the crest. During the hold, the top of each track should disappear and the middle should be faint through the billows. The tracks become clearer as the column draws back. The waves should continue across the change to cyan lamps. Repeat at night to check the light around the gate.
 
-For a quicker replay, run `npm --prefix tools/html-emulator run serve` from the repository root. Open [the activation demo](http://127.0.0.1:8791/tools/html-emulator/stargate/?activate). Choose **Two tracks** and press **Activate**. The emulator starts at the first ripple, after the discharge. Use **Night** and the **Speed** slider to inspect the return.
+For a quicker replay, run `npm --prefix tools/html-emulator run serve` from the repository root. Open [the activation demo](http://127.0.0.1:8791/tools/html-emulator/stargate/?activate). Choose **Two tracks** and press **Activate**. The emulator first charges the bank with arcs (shortened to 4 s) and discharges for 1 s with arcs at their fastest. The arcs then stop and the opening starts. Use `?kawoosh` instead of `?activate` to start at the first ripple. Use **Night** and the **Speed** slider to inspect the return.
 
 | Ignition, frame 3 | Full extension, frame 20 | Settled veil at night, loop frame 12 |
 | --- | --- | --- |

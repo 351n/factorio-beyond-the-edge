@@ -8,16 +8,35 @@
 /** @import { Action, Choice, Slider, Toggle } from "../common/ui.js" */
 /** @import { BurstJson, Carriage, GateLook, GateState, Phase, Rails, Traveller } from "./types.ts" */
 /** @import { Texture } from "pixi.js" */
-/** @import { Burst } from "./model.js" */
+/** @import { Arc, Burst } from "./model.js" */
 import { REPO, loadFloor, loadModel, loadSprites, loadTexture, makeSheet, params, request } from "../common/assets.js";
 import { SoundBank } from "../common/audio.js";
 import { frameAt, parseVariant, seeded } from "../common/math.js";
 import { rgbNumber } from "../common/painter.js";
 import { startEmulator } from "../common/shell.js";
-import { LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, buildView, createModel, gateLook, isComplete,
+import { CHAIN, LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, arcLight, buildView, createModel, gateLook, isComplete,
   setGate, setPhase, startBuild, startTrain, startTransfer, status, trainLanes, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 const TILE = 64;
+/**
+ * A charging strike as the engine draws its beams: each 1-tile segment one frame of the Tesla chain
+ * beam (sprites/tesla-chain.webp), stretched to the segment and turned along it, additive and glowing.
+ * @param {Painter} painter
+ * @param {Arc} arc
+ * @param {number} time game seconds
+ */
+function arcBeams(painter, arc, time) {
+  const step = Math.floor((time - arc.born) * 60 / CHAIN.ticksPerFrame);
+  for (const beam of arc.beams) {
+    const dx = beam.to[0] - beam.from[0], dy = beam.to[1] - beam.from[1];
+    const n = beam.segments.length, turn = Math.atan2(dy, dx) / (2 * Math.PI);
+    beam.segments.forEach(({ body, start }, i) => {
+      const t = (i + 0.5) / n;
+      painter.sheet(sprites["tesla-chain"], body * CHAIN.frames + (start + step) % CHAIN.frames, {
+        x: beam.from[0] + dx * t, y: beam.from[1] + dy * t, scaleX: Math.hypot(dx, dy) / n, turn, blend: "add", glow: true });
+    });
+  }
+}
 /**
  * The ambient light at midnight (daytime 0.5) on Nauvis, as the lightmap's base. Fitted to a Factorio
  * screenshot of an open gate at night: with the veil light added, the grass, deck, and hull matched
@@ -34,28 +53,40 @@ const LANE_PIECES = { off: ["centre", "sides", "both"], single: ["sides"], doubl
 const UPPER_LOCKS = 30;
 
 /**
- * Adds the gate's lamp pieces (tools/sprites/stargate-lamps-bake.mjs) and its upper locks as sheets
- * cut out of their files, as the game reads them: `lamps-centre`, `lamps-sides`, `lamps-both`, and
- * `locks-upper`.
- * @param {Model} model
+ * Loads the gate's lamp pieces (tools/sprites/stargate-lamps-bake.mjs), cut out of their file as the
+ * game reads them.
  * @param {string} prefix
+ * @returns {Promise<Record<string, Sheet>>}
  */
-async function loadLamps(model, prefix) {
+async function loadLanes(prefix) {
   const path = `${REPO}${prefix}-glow-lights-lanes`;
   const [text, texture] = await Promise.all([request(`${path}.lua`, "text"), loadTexture(`${path}.png`)]);
-  const look = { blend: /** @type {const} */ ("add"), glow: true };
+  /** @type {Record<string, Sheet>} */
+  const pieces = {};
   for (const m of text.matchAll(/(\w+) = \{x = (\d+), y = (\d+), width = (\d+), height = (\d+), shift = \{([-\d.e]+), ([-\d.e]+)\}\}/g)) {
     const [x = 0, y = 0, width = 0, height = 0, dx = 0, dy = 0] = m.slice(2).map(Number);
     /** @type {SheetMeta} */
     const meta = { x, y, width, height, shift: [dx, dy], line_length: 1, frame_count: 1 };
-    model.sheets[`lamps-${m[1]}`] = makeSheet(texture, meta, look);
+    pieces[`lamps-${m[1]}`] = makeSheet(texture, meta, LAMP_LOOK);
   }
+  return pieces;
+}
+
+/**
+ * Adds the lamp pieces to the gate, and its upper locks cut out of glow-locks: `lamps-centre`,
+ * `lamps-sides`, `lamps-both`, and `locks-upper`.
+ * @param {Model} model
+ * @param {Record<string, Sheet>} lanes
+ */
+function addLamps(model, lanes) {
+  Object.assign(model.sheets, lanes);
   const locks = model.sheets["glow-locks"];
-  if (!locks) throw new Error(`${prefix}-glow-locks: not loaded`);
+  if (!locks) throw new Error("stargate-glow-locks: not loaded");
   const upper = { ...locks.meta, height: UPPER_LOCKS };
   upper.shift = [locks.meta.shift[0], locks.meta.shift[1] + (UPPER_LOCKS - locks.meta.height) / 2 / 64];
-  model.sheets["locks-upper"] = makeSheet(locks.frame(0), upper, look);
+  model.sheets["locks-upper"] = makeSheet(locks.frame(0), upper, LAMP_LOOK);
 }
+const LAMP_LOOK = { blend: /** @type {const} */ ("add"), glow: true };
 /** @typedef {"stargate-site" | `stargate-stage${1 | 2 | 3 | 4 | 5}` | "stargate" | "stargate-ruin"} ModelName */
 /** @type {Record<Phase, ModelName>} */
 const PHASE_MODEL = { site: "stargate-site", stage1: "stargate-stage1", stage2: "stargate-stage2", stage3: "stargate-stage3",
@@ -84,7 +115,7 @@ const BURST_ROOM = !params.has("capture") || params.has("activate");
 
 const S = PROTOTYPES.sounds;
 const sounds = new SoundBank("stargate/resources/audio", [...S.open.files, ...S.close.files, ...S.person.files, ...S.wagon.files,
-  ...S.vehicle.files, ...S["train-body"].files, ...S["train-body-loop"].files]);
+  ...S.vehicle.files, ...S["train-body"].files, ...S["train-body-loop"].files, ...S["charge-zap"].files], S["charge-zap"].files);
 /** @type {Record<ModelName, Model>} */
 const models = /** @type {Record<ModelName, Model>} */ ({});
 /** @type {Sheet} */
@@ -94,7 +125,7 @@ let state;
 /** @type {Awaited<ReturnType<typeof loadFloor>>} */
 let grass;
 const SPRITES = /** @type {const} */ (["locomotive-north", "locomotive-south", "cargo-wagon", "character-north", "character-south",
-  "tank-north", "tank-south", "rail"]);
+  "tank-north", "tank-south", "rail", "tesla-chain"]);
 /** @type {Record<typeof SPRITES[number], Sheet>} */
 let sprites;
 /** @type {{ phase: Choice<Phase>, build: Action, gate: Choice<GateState>,
@@ -108,11 +139,12 @@ let ui;
 async function loadBurst() {
   const local = params.get("kawoosh") === "local";
   const path = local ? "../../sprites/out/stargate-kawoosh" : "kawoosh";
-  const json = /** @type {BurstJson} */ (await request(`${path}.json`, "json"));
+  // The picture is requested with its metadata, so the loading count is complete from the start.
+  const [json, texture] = await Promise.all([/** @type {Promise<BurstJson>} */ (request(`${path}.json`, "json")),
+    loadTexture(local ? `${path}-kawoosh.png` : `${path}.webp`)]);
   const meta = local ? json.sheets?.kawoosh : json.sheet;
   const veilAlpha = local ? json.sheets?.["cover-veil-front"]?.preview?.opacity : json.veilAlpha;
   if (!meta || !veilAlpha || veilAlpha.length !== meta.frame_count) throw new Error(`${path}.json has no burst sheet or veil handover`);
-  const texture = await loadTexture(local ? `${path}-kawoosh.png` : `${path}.webp`);
   // The first pass sets coverage. The second adds light in drawScene.
   burstSheet = makeSheet(texture, meta, { blend: "normal", glow: true });
   if (BURST_ROOM) BOUNDS.bottom = Math.ceil(meta.shift[1] * TILE + meta.height * (meta.halfRes ? 1 : 0.5) + 40) / TILE;
@@ -229,10 +261,13 @@ function drawScene(painter) {
   // Every layout is the plain gate with the one track strip on each lane, frozen or not.
   if (rails) for (const x of rails === "double" ? [-2, 2] : [0]) sheet(painter, model, "track", 0, { x });
   if (rails === "double") sheet(painter, model, "chevrons-right");
+  // As the game: red while short of power or charging, yellow from the discharge until the veil settles.
+  const lampTint = state.gate === "discharging" || state.gate === "activating" ? LAMP.yellow
+    : ui.red.value || state.gate === "charging" ? LAMP.red : LAMP.cyan;
   /** @param {string[]} lights @param {string} locks */
   const lamps = (lights, locks) => {
     if (!complete || frozen || !ui.lights.value) return;
-    for (const layer of lights) sheet(painter, model, layer, 0, { tint: ui.red.value ? LAMP.red : LAMP.cyan });
+    for (const layer of lights) sheet(painter, model, layer, 0, { tint: lampTint });
     sheet(painter, model, locks);
   };
   // As the game: the lamps every layout shows, the pieces its tracks leave in view, and the locks,
@@ -245,6 +280,10 @@ function drawScene(painter) {
   if (train) for (const car of train.cars) carriage(painter, car);
   if (complete) sheet(painter, model, frozen ? "top-frozen" : "top");
   lamps(["glow-lights-high"], "glow-locks-high");
+  if (complete) for (const arc of state.arcs) {
+    painter.light(arcLight(arc));
+    arcBeams(painter, arc, state.time);
+  }
   if (look.burst !== undefined) {
     // The mist stores half its emitted colour. Add the light without covering the rails twice.
     painter.sheet(burstSheet, look.burst, { y: VEIL_DY });
@@ -291,16 +330,18 @@ void startEmulator({
   renderCommand: "node render.mjs stargate-site stargate-stage1 stargate-stage2 stargate-stage3 stargate-stage4 stargate-stage5 stargate stargate-ruin",
 
   async load() {
-    const [burst] = await Promise.all([
+    // Every file is requested at once, so the loading count does not grow part way.
+    const [burst, lanes] = await Promise.all([
       loadBurst(),
+      loadLanes("stargate/graphics/entity/stargate/stargate"),
+      loadFloor("grass").then((floor) => { grass = floor; }),
+      loadSprites(SPRITES).then((loaded) => { sprites = loaded; }),
       ...(/** @type {[ModelName, [string, string[]]][]} */ (Object.entries(GAME_SHEETS))).map(async ([name, [prefix, layers]]) => {
         models[name] = await loadModel({ model: name, prefix: `stargate/graphics/entity/${prefix}`, layers, data: SHEET_DATA });
       })
     ]);
-    await loadLamps(models.stargate, "stargate/graphics/entity/stargate/stargate");
+    addLamps(models.stargate, lanes);
     state = createModel(burst);
-    grass = await loadFloor("grass");
-    sprites = await loadSprites(SPRITES);
   },
 
   controls(panel) {
@@ -317,7 +358,8 @@ void startEmulator({
       options: [{ value: "closed", label: "Closed" }, { value: "frozen", label: "Frozen" }, { value: "activating", label: "Activate", title: "Plays the opening; press again to replay" },
         { value: "active", label: "Active" }, { value: "closing", label: "Shut down" }],
       value: state.gate,
-      onChange: (value) => { setGate(state, value); refresh(); }
+      // Activate charges the bank with arcs, discharges, then plays the opening, as the game.
+      onChange: (value) => { setGate(state, value === "activating" ? "charging" : value); refresh(); }
     });
     /** @param {Traveller} who */
     const walkThrough = (who) => { state.traveller = who; startTransfer(state); };
@@ -351,7 +393,8 @@ void startEmulator({
   },
 
   start() {
-    if (params.has("activate") || params.has("kawoosh")) setGate(state, "activating");
+    if (params.has("activate")) setGate(state, "charging");
+    if (params.has("kawoosh")) setGate(state, "activating");
   },
 
   update(clock) {
@@ -377,6 +420,8 @@ void startEmulator({
         const rails = flags.has("double") ? "double" : flags.has("single") ? "single" : state.rails;
         state = Object.assign(createModel(state.burst), { random: seeded(1), rails });
         if (flags.has("night")) ui.night.value = true;
+        // `unlit` turns the lamps off, to compare the veil across a change of lamp colour.
+        ui.lights.value = !flags.has("unlit");
         setGate(state, /** @type {GateState} */ (name), 0);
         state.sounds.length = 0;
         return index / meta.fps;

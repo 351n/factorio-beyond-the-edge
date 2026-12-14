@@ -140,18 +140,20 @@ export const PAGES = [
       railway: { file: "stargate/scripts/railway.lua", names: ["LAYOUTS", "ARRIVAL_END", "EDGE", "RING_PLANE", "SPEED", "MAX_SPEED", "EASE_LENGTH",
         "SPLASH_FRAMES", "SPLASH_TICKS", "SPLASH_PEAK_TICKS", "DEPART_LEAD_TICKS", "BODY_TICKS"] },
       construction: { file: "stargate/scripts/construction.lua", names: ["BAR_WIDTH", "BAR_OFFSET"] },
-      charge_arcs: { file: "stargate/scripts/charge_arcs.lua", names: ["slope"] },
+      charge_arcs: { file: "stargate/scripts/charge_arcs.lua", names: ["slope", "radius", "FLASH_TICKS"] },
       entities: { file: "stargate/prototypes/entities.lua", names: ["VEIL_DY", "VEIL_FRAMES", "VEIL_TICKS", "LAMP_TINTS"] }
     },
     prototypes(dump) {
       const plan = proto(dump, "mod-data", "bte-stargate-construction").data;
       const character = proto(dump, "character", "character").collision_box;
+      const power = proto(dump, "mod-data", "bte-stargate-power").data;
       return {
+        discharge_ticks: power.discharge_ticks,
         build_ticks: plan.build_ticks,
         stages: plan.stages,
         // Half the character's length front to back: how far past the arrival line it appears.
         character_extent: character[1][1],
-        sounds: Object.fromEntries(["open", "close", "person", "wagon", "vehicle", "train-body", "train-body-loop"]
+        sounds: Object.fromEntries(["open", "close", "person", "wagon", "vehicle", "train-body", "train-body-loop", "charge-zap"]
           .map((name) => [name, sound(dump, `bte-stargate-${name}`)]))
       };
     }
