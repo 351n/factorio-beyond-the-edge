@@ -9,7 +9,8 @@
     "test:browser": "node tests/browser.mjs",
     "references": "node tests/browser.mjs --update",
     "game-data": "node game-data/generate.mjs",
-    "vendor": "node vendor.mjs"
+    "vendor": "node vendor.mjs",
+    "serve": "node serve.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

@@ -107,13 +107,11 @@ export default {
     { name: "opening", tag: "veil", variant: "opening", frames: OPENING_FRAMES, webgl: true, halfRes: true, preview: { variant: "opening", order: 1000 } },
     // One train carriage passing the veil, drawn by scripts/railway.lua at its lane, 16 frames at 4 ticks (half-res).
     { name: "glow-splash", tag: "veil", glow: true, variant: "splash", frames: SPLASH_FRAMES, span: 0.5, halfRes: true },
-    // Drawn over the veil by script while someone passes through (half-res, drawn at scale 1).
-    { name: "glow-passage", tag: "veil", glow: true, variant: "passage", frames: PASSAGE_FRAMES, span: 2, halfRes: true, preview: { variant: "passage" } },
   ],
   export: "stargate/graphics/entity/stargate/stargate",
   // The portal surface is a separate asset. Hull-only renders retain its shipped
   // crop and alignment, including the shared forward/reverse transition.
-  reuseEffects: ["cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "opening", "glow-splash", "glow-passage"],
+  reuseEffects: ["cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "opening", "glow-splash"],
   // The gate's sounds in the preview: opening and closing as the veil comes and goes, and a trip
   // during the passage, leaving at its start and arriving (at the partner, in game) halfway.
   sounds: {

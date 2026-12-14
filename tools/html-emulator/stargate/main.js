@@ -1,12 +1,12 @@
 // Stargate emulator: the view over model.js. Every look of the gate on one page, with the game's
-// own sprites and sounds. Activate plays the complete draft opening (kawoosh.webp, see
+// own sprites and sounds. Activate plays the complete opening (kawoosh.webp, see
 // stargate/docs/kawoosh.md). The finished gate is drawn in the game's layers: the floor under
 // everything, the building (with the lights below the ring's top), the back veil, travellers and
 // trains, the upper arc with its own lights, then the front veil and the effects over it.
 /** @import { Bounds, Model, Rgb, Sheet, SheetOptions } from "../common/types.ts" */
 /** @import { Painter } from "../common/painter.js" */
 /** @import { Action, Choice, Slider, Toggle } from "../common/ui.js" */
-/** @import { BurstJson, BurstPreview, Carriage, GateLook, GateState, Phase, Rails, Traveller } from "./types.ts" */
+/** @import { BurstJson, Carriage, GateLook, GateState, Phase, Rails, Traveller } from "./types.ts" */
 /** @import { Texture } from "pixi.js" */
 /** @import { Burst } from "./model.js" */
 import { loadFloor, loadModel, loadSprites, loadTexture, makeSheet, params, request } from "../common/assets.js";
@@ -26,7 +26,7 @@ const TILE = 64;
  */
 const NIGHT = [0.19, 0.12, 0.21];
 // Layers that belong to the portal artwork, moved by VEIL_DY with it.
-const VEIL_LAYERS = /^(opening|(?:cover|glow)-veil-(?:back|front)|glow-(?:passage|splash))$/;
+const VEIL_LAYERS = /^(opening|(?:cover|glow)-veil-(?:back|front)|glow-splash)$/;
 /** @typedef {"stargate-site" | `stargate-stage${1 | 2 | 3 | 4 | 5}` | "stargate" | "stargate-ruin"} ModelName */
 /** @type {Record<Phase, ModelName>} */
 const PHASE_MODEL = { site: "stargate-site", stage1: "stargate-stage1", stage2: "stargate-stage2", stage3: "stargate-stage3",
@@ -45,7 +45,7 @@ const GAME_SHEETS = {
   stargate: ["stargate/stargate", ["main", "glow-lights", "main-single", "main-double", "top", "glow-lights-single",
     "glow-lights-double", "glow-lights-high", "glow-locks", "glow-locks-single", "glow-locks-double", "glow-locks-high",
     "chevrons-left", "chevrons-right", "frozen-ramp-single", "frozen-ramp-double", "frost", "top-frozen", "shadow",
-    "cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "opening", "glow-splash", "glow-passage"]]
+    "cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "opening", "glow-splash"]]
 };
 
 // The view: the gate's own area, plus room below it for the opening burst (set once it loads).
@@ -56,7 +56,7 @@ const BURST_ROOM = !params.has("capture") || params.has("activate");
 
 const S = PROTOTYPES.sounds;
 const sounds = new SoundBank("stargate/resources/audio", [...S.open.files, ...S.close.files, ...S.person.files, ...S.wagon.files,
-  ...S.vehicle.files, ...S["train-body"].files]);
+  ...S.vehicle.files, ...S["train-body"].files, ...S["train-body-loop"].files]);
 /** @type {Record<ModelName, Model>} */
 const models = /** @type {Record<ModelName, Model>} */ ({});
 /** @type {Sheet} */
@@ -74,7 +74,7 @@ let sprites;
  *   night: Toggle, grass: Toggle, shadow: Toggle, lights: Toggle, red: Toggle }} */
 let ui;
 
-// Only load the draft overlay. The gate, tracks, lamps, and veil come from the mod (or ?out=).
+// Load the burst from the source used by the game bake. The gate and veil come from the mod.
 // ?kawoosh=local reads the renderer's latest sheet directly while tuning a new candidate.
 /** @returns {Promise<Burst>} */
 async function loadBurst() {
@@ -82,14 +82,13 @@ async function loadBurst() {
   const path = local ? "../../sprites/out/stargate-kawoosh" : "kawoosh";
   const json = /** @type {BurstJson} */ (await request(`${path}.json`, "json"));
   const meta = local ? json.sheets?.kawoosh : json.sheet;
-  /** @type {BurstPreview | undefined} */
-  const preview = local ? json.sheets?.["cover-veil-front"]?.preview : json.fadeIn && json.iris ? { fadeIn: json.fadeIn, iris: json.iris } : undefined;
-  if (!meta || !preview) throw new Error(`${path}.json has no burst sheet or veil handover`);
+  const veilAlpha = local ? json.sheets?.["cover-veil-front"]?.preview?.opacity : json.veilAlpha;
+  if (!meta || !veilAlpha || veilAlpha.length !== meta.frame_count) throw new Error(`${path}.json has no burst sheet or veil handover`);
   const texture = await loadTexture(local ? `${path}-kawoosh.png` : `${path}.webp`);
-  // The draft burst belongs with the veil: drawn as glow, with normal blending.
+  // The first pass sets coverage. The second adds light in drawScene.
   burstSheet = makeSheet(texture, meta, { blend: "normal", glow: true });
   if (BURST_ROOM) BOUNDS.bottom = Math.ceil(meta.shift[1] * TILE + meta.height * (meta.halfRes ? 1 : 0.5) + 40) / TILE;
-  return { frameCount: meta.frame_count, fps: json.fps, fadeIn: preview.fadeIn, iris: preview.iris };
+  return { frameCount: meta.frame_count, fps: json.fps, veilAlpha };
 }
 
 /**
@@ -120,17 +119,15 @@ function veilPart(painter, part, look, t) {
   if (look.alpha <= 0 || look.veilAlpha === 0) return;
   const frame = look.burst ?? frameAt(t, VEIL_FPS);
   const alpha = look.veilAlpha ?? 1;
-  // At ignition the cover and its light show outside the moving white crest, both cut in the same place.
-  const hole = look.iris ? /** @type {const} */ ([look.iris[0], look.iris[1] + VEIL_DY, look.iris[2], look.iris[3]]) : null;
-  painter.withHole(`veil-${part}`, hole, () => {
-    sheet(painter, "stargate", `cover-veil-${part}`, 0, { alpha });
-    sheet(painter, "stargate", `glow-veil-${part}`, frame, { alpha });
-  });
+  sheet(painter, "stargate", `cover-veil-${part}`, 0, { alpha });
+  sheet(painter, "stargate", `glow-veil-${part}`, frame, { alpha });
 }
 
 /** Straight rails are 2 tiles long. */
 const RAIL_LENGTH = 2;
 const CHARACTER_SCALE = 1.3;
+/** 0.39 of the 248-pixel splash sheet's half height, at 32 pixels a tile. */
+const SPLASH_COLUMN = 0.39 * 248 / 2 / 32;
 
 /**
  * The traveller with the ground point at (x, y): the game's character, or a tank for a vehicle.
@@ -221,13 +218,20 @@ function drawScene(painter) {
   if (train) for (const car of train.cars) carriage(painter, car);
   if (complete) sheet(painter, model, frozen ? "top-frozen" : "top");
   lamps("glow-lights-high");
-  // The front veil, over every entity, then the burst, passage, and splashes over it.
-  if (complete) veilPart(painter, "front", look, t);
-  if (look.burst !== undefined) painter.sheet(burstSheet, look.burst, { y: VEIL_DY });
-  const passage = models.stargate.sheets["glow-passage"];
-  if (pose?.passage !== undefined && passage) {
-    sheet(painter, "stargate", "glow-passage", Math.max(0, Math.min(passage.meta.frame_count - 1, pose.passage)));
+  if (look.burst !== undefined) {
+    // The mist stores half its emitted colour. Add the light without covering the rails twice.
+    painter.sheet(burstSheet, look.burst, { y: VEIL_DY });
+    painter.sheet(burstSheet, look.burst, { y: VEIL_DY, blend: "add" });
   }
+  // The upper arch stays between the two veil parts, even during the handover.
+  if (complete) veilPart(painter, "front", look, t);
+  if (pose?.splash) {
+    // Its glowing column sits SPLASH_COLUMN tiles below the sheet's centre (prototypes/entities.lua,
+    // bte-stargate-traveller-splash), so the sheet is raised by that much, scaled, to put it on him.
+    const { y, scaleX, scaleY, frame } = pose.splash;
+    painter.sheet(models.stargate.sheets["glow-splash"], frame, { y: y - SPLASH_COLUMN * scaleY, scaleX, scaleY });
+  }
+  if (pose?.glow) painter.light(pose.glow);
   if (train) {
     for (const splash of train.splashes) sheet(painter, "stargate", "glow-splash", splash.frame, { x: splash.x });
     for (const light of train.lights) painter.light(light);

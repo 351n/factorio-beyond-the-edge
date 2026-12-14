@@ -135,6 +135,8 @@ export interface LightOptions {
   y: number;
   /** Diameter in tiles. */
   size: number;
+  /** Height in tiles, for an oval light; the diameter if left out. */
+  height?: number;
   intensity: number;
   color: Rgb;
 }

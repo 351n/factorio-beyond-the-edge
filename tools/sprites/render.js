@@ -26,7 +26,8 @@
 //   `userData.mute` overrides it for that part. Parts with different amounts are rendered in
 //   separate passes (the others hiding them by depth only), muted, and composited. `blur` (pixels
 //   of the sheet), `alpha` (opacity factor), and `shade` (brightness factor) then soften the
-//   result, for contents seen through a glowing liquid.
+//   result, for contents seen through a glowing liquid. `finish(image, frame, tile)` may adjust
+//   the combined image in projected coordinates before cropping and downsampling.
 //   Meshes whose material has `userData.cutsLayers` hide these layers wherever they are drawn,
 //   regardless of depth, for parts such as lids that tagged contents must never overlap.
 //   Transparent meshes normally hide nothing in these layers; `userData.occludesLayers` makes one
@@ -347,6 +348,7 @@ window.renderSprite = async function (name, options = {}) {
         image = image ? over(pass, image) : pass;
       }
       if (image && (layer.blur || layer.alpha !== undefined || layer.shade !== undefined)) image = soften(image, layer);
+      if (image && layer.finish) layer.finish(image, f, TILE);
       layers[layer.name].push(image ? crop(image, W, H) : null);
     }
   }

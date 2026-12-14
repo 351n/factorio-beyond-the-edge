@@ -715,16 +715,17 @@ local steps = {
     expect("an unpowered gate does not charge", remote.call("bte-stargate-test", "charge", b.unit_number), 0)
     expect("the unpowered partner is not", b.status ~= defines.entity_status.working, true)
     expect("the open gate reports open", remote.call("bte-stargate-test", "is_open", a.unit_number), true)
-    -- The veil forms over 120 ticks before its companions take over.
+    -- The veil forms over 192 ticks before its companions take over.
     local veils = #surface().find_entities_filtered({name = {"bte-stargate-veil", "bte-stargate-veil-top"}})
-    expect("the open gate shows its veil or its opening", veils >= 2 or drawn("bte-stargate-opening") == 1, true)
+    expect("the open gate shows its veil or its kawoosh", veils >= 2 or drawn("bte-stargate-kawoosh") == 1, true)
     -- The opening stops as the veil companions take over, so the two never draw together.
-    expect("the veil and the opening never overlap", veils >= 2 and drawn("bte-stargate-opening") > 0, false)
+    expect("the veil and the kawoosh never overlap", veils >= 2 and drawn("bte-stargate-kawoosh") > 0, false)
+    expect("both halves finish together", drawn("bte-stargate-kawoosh-back"), drawn("bte-stargate-kawoosh"))
     -- Headless runs have no player, so check where the portal sends a character rather than moving one.
     -- A's centre is (1, 1) and its ring two tiles south; B's centre is (21, 1).
     local to = remote.call("bte-stargate-test", "destination", a.unit_number, 1, 3)
     expect("the portal sends to the partner's surface", to and to.surface, "nauvis")
-    expect("the portal sends in front of the partner (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and to.y > 3.5 and to.y < 7, true)
+    expect("the portal sends into the partner's portal, where travellers vanish (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and to.y > 3.2 and to.y < 4.5, true)
     expect("beside the portal sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 5), nil)
     expect("well behind the ring sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 1.9), nil)
     expect("just behind the ring sends too", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 2.1) ~= nil, true)
@@ -781,33 +782,39 @@ local steps = {
     expect("re-enabling a precharged gate still delays transit", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
     local charge = remote.call("bte-stargate-test", "charge", a.unit_number)
     expect("precharged gate spends about half its ignition cost in half a second (" .. charge .. ")", charge > 0.55 and charge < 0.75, true)
-    -- A character stepping into the portal leaves the world, then arrives in front of B (y 4.9, just
-    -- clear of its portal zone) and runs south five tiles.
+    -- A character stepping into the portal leaves the world, then arrives in B's portal (y 3.5, where
+    -- travellers vanish; B does not send it back) and runs south five tiles.
     storage.traveller = surface().create_entity({name = "character", position = {1, 3}, force = "player"})
     expect("a character stands in the portal", storage.traveller ~= nil, true)
   end},
 
   {100, function()
     expect("waiting traveller stays on the apron during formation", storage.traveller.surface.name, "nauvis")
-    expect("forming veil plays before passage", drawn("bte-stargate-opening"), 1)
+    expect("forming veil plays before passage", drawn("bte-stargate-kawoosh"), 1)
+    expect("the back of the forming veil plays with the burst", drawn("bte-stargate-kawoosh-back"), 1)
   end},
-  {60, function()
+  -- The kawoosh forms the veil over 192 ticks.
+  {132, function()
     local traveller = storage.traveller
     expect("the traveller is in transit, out of the world", traveller.surface.name, "bte-stargate-limbo")
-    expect("the veil plays its passage animation", drawn("bte-stargate-passage"), 1)
+    expect("no ripple animation plays over the veil", drawn("bte-stargate-passage"), 0)
   end},
 
   {125, function()
     local traveller = storage.traveller
     expect("arriving, the traveller is still out of the world", traveller.surface.name, "bte-stargate-limbo")
-    expect("the partner plays the reversed ripples", drawn("bte-stargate-arrival"), 1)
+    local tall = 0
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "light" and object.sprite == "bte-stargate-traveller-tall" then tall = tall + 1 end
+    end
+    expect("a tall glow the shape of a person shines where the traveller steps out", tall, 1)
   end},
 
   {69, function()
     local traveller = storage.traveller
     expect("the traveller arrives on the partner's surface", traveller.surface.name, "nauvis")
     local p = traveller.position
-    expect("the traveller arrives in front of the partner (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 3.5 and p.y < 9, true)
+    expect("the traveller arrives in front of the partner (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 3.2 and p.y < 9, true)
   end},
 
   {80, function()
@@ -849,7 +856,7 @@ local steps = {
     local car = storage.car
     local p = car.position
     -- B's ring is at y 3; the car's box (1 tile from its centre) arrives clear of the zone's front, 4.5.
-    expect("the car arrives in front of the partner (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 5.4 and p.y < 12, true)
+    expect("the car arrives in the partner's portal (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 2 and p.y < 12, true)
     expect("the car faces south", car.orientation, 0.5)
     expect("the car is active again", car.active, true)
     expect("the car keeps its fuel", car.get_item_count("coal"), 7)
@@ -922,13 +929,13 @@ local steps = {
     expect("its passenger stays seated", tank.get_passenger(), storage.passenger)
     expect("the crew is on the new surface", storage.driver.surface.name .. storage.passenger.surface.name, "bte-test-farbte-test-far")
     expect("the tank keeps its fuel", tank.get_item_count("coal"), 9)
-    expect("the tank arrives in front of C (" .. serpent.line(tank.position) .. ")", math.abs(tank.position.x - 1) < 2.5 and tank.position.y > 5.7, true)
+    expect("the tank arrives in C's portal (" .. serpent.line(tank.position) .. ")", math.abs(tank.position.x - 1) < 2.5 and tank.position.y > 2, true)
     expect("the spidertron crosses too", spider.surface.name, "bte-test-far")
     expect("its driver stays seated", spider.get_driver(), storage.pilot)
     local goal = spider.autopilot_destinations[1]
-    expect("the spidertron walks five tiles south (" .. serpent.line(goal) .. ")",
-      goal ~= nil and math.abs(goal.y - spider.position.y) <= 5.01 and goal.y > spider.position.y + 3, true)
-    -- The hold after arriving covers only that spidertron at that gate, for one second.
+    expect("the spidertron walks 6.5 tiles south (" .. serpent.line(goal) .. ")",
+      goal ~= nil and math.abs(goal.y - spider.position.y) <= 6.51 and goal.y > spider.position.y + 3, true)
+    -- The hold after arriving covers only that traveller at that gate, until a second after it leaves the portal.
     local c_id = storage.c.unit_number
     local held = storage.c.surface.create_entity({name = "spidertron", position = {20, 20}, force = "player"})
     remote.call("bte-stargate-test", "mark_arrived", held, c_id)
@@ -938,7 +945,7 @@ local steps = {
     local other = storage.c.surface.create_entity({name = "spidertron", position = {30, 20}, force = "player"})
     expect("another spidertron may enter that gate", remote.call("bte-stargate-test", "can_enter", other, c_id), true)
     other.destroy()
-    expect("other vehicles are never held", remote.call("bte-stargate-test", "can_enter", tank, c_id), true)
+    expect("an arriving tank is held at that gate too", remote.call("bte-stargate-test", "can_enter", tank, c_id), false)
     storage.held_spider, storage.held_gate = held, c_id
     -- Any surface with a gate counts as visited, planet or not; the transit limbo never does.
     local listed = table.concat(remote.call("bte-stargate-test", "destinations", "player"), " ")
@@ -1006,7 +1013,14 @@ local steps = {
   end},
 
   {31, function()
-    expect("gone gates leave no lights", #rendering.get_all_objects("bte-stargate"), 0)
+    -- A traveller's glow and splash fade on their own, whatever happens to the gate.
+    local left = {}
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      local glow = (object.type == "light" and object.sprite:find("^bte%-stargate%-traveller"))
+        or (object.type == "animation" and object.animation == "bte-stargate-traveller-splash")
+      if not glow then left[#left + 1] = object.type end
+    end
+    expect("gone gates leave no lights (" .. table.concat(left, " ") .. ")", #left, 0)
     expect("gone gates leave no barriers", #surface().find_entities_filtered({name = {"bte-stargate-capacitor", "bte-stargate-body", "bte-stargate-top", "bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block"}}), 0)
   end},
 
@@ -2505,8 +2519,10 @@ local steps = {
     pp2.power_production, pp2.electric_buffer_size, pp2.energy = 10e9, 10e9, 10e9
     remote.call("bte-stargate-test", "pair", pa.unit_number, pb.unit_number)
     remote.call("bte-stargate-test", "pair", pc.unit_number, pd.unit_number)
+    -- The walls reach y 9.3, so the arrival (y 2.5) is pushed south to about 9.5 and the 6.5-tile run
+    -- out ends in pc's portal (y 15 to 17.5).
     for x = -60, -10, 3 do
-      for y = -6, 6, 6 do
+      for y = -8, 4, 6 do
         local blk = s2.create_entity({name = "bte-stargate-side-block", position = {x, y}, force = "player"})
         if blk then blk.destructible = false end
       end
@@ -2515,7 +2531,7 @@ local steps = {
     reg.s1, reg.s2, reg.ga, reg.gb, reg.pa, reg.pb, reg.pc, reg.pd = s1, s2, ga, gb, pa, pb, pc, pd
   end},
 
-  {420, function()
+  {492, function()
     local reg = storage.reg
     local arrived = reg.s2.find_entities_filtered({type = "locomotive", area = {{-5, 0}, {10, 95}}})[1]
     expect("grouped interrupt train arrived coupled", arrived ~= nil and #arrived.train.carriages, 4)
@@ -2573,7 +2589,7 @@ local steps = {
   {210, function()
     local reg = storage.reg
     local w = reg.chain_walker
-    expect("chained walker entered second limbo transit from run_out", w.valid and w.surface.name, "bte-stargate-limbo")
+    expect("chained walker entered second limbo transit from run_out (" .. serpent.line(w.valid and w.position) .. ")", w.valid and w.surface.name, "bte-stargate-limbo")
     expect("active run_out exit was cleared when entering second gate", remote.call("bte-stargate-test", "exits"), 0)
     expect("chained walker stays stationary at limbo origin (" .. serpent.line(w.position) .. ")",
       math.abs(w.position.x) < 0.01 and math.abs(w.position.y) < 0.01, true)
@@ -2601,28 +2617,29 @@ local steps = {
 
 script.on_event(defines.events.on_tick, function()
   local probe = storage.opening_arc_probe
-  if probe and probe.start and game.tick - probe.start < 190 then
+  if probe and probe.start and game.tick - probe.start < 201 then
     expect("the open gate shows no red from formation through settled upkeep, its partner off the grid stands unlit",
       dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 0 red")
     local elapsed = game.tick - probe.start
     -- Yellow while the veil forms; aqua once it settles (the gate is polled every 3 ticks).
-    if elapsed < 115 then
+    -- The kawoosh forms the veil over 192 ticks.
+    if elapsed < 187 then
       expect("a starting gate shows yellow lamps at tick " .. elapsed, yellow_bodies(), 1)
-    elseif elapsed > 126 then
+    elseif elapsed > 198 then
       expect("a settled gate shows aqua lamps at tick " .. elapsed, yellow_bodies(), 0)
     end
-    if elapsed == 30 or elapsed == 96 or elapsed == 123 then
+    if elapsed == 48 or elapsed == 154 or elapsed == 183 or elapsed == 197 then
       local intensity
       for _, light in pairs(rendering.get_all_objects("bte-stargate")) do
         -- The veil's own light, not a traveller's passage light (also scale 5).
         if light.type == "light" and light.scale == 5 and math.abs(light.color.r - 0.2) < 0.01 then intensity = light.intensity end
       end
       expect("veil glow builds, crests and settles at tick " .. elapsed .. " (" .. tostring(intensity) .. ")", intensity ~= nil and
-        (elapsed == 30 and intensity > 0 and intensity < 0.3 or elapsed == 96 and intensity > 0.65
-          or elapsed == 123 and math.abs(intensity - 0.55) < 0.01), true)
+        (elapsed == 48 and intensity > 0 and intensity < 0.3 or elapsed == 154 and intensity > 0.65
+          or elapsed >= 183 and math.abs(intensity - 0.55) < 0.001), true)
     end
   end
-  if probe and drawn("bte-stargate-opening") > 0 then
+  if probe and drawn("bte-stargate-kawoosh") > 0 then
     probe.start = probe.start or game.tick
     local elapsed = game.tick - probe.start
     local window = elapsed < 60 and "early" or elapsed < 120 and "late"

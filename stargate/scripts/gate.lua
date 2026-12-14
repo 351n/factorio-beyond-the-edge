@@ -30,16 +30,18 @@ local CENTER = 1
 -- portal, from either side, when its centre lies within PORTAL_HALF_WIDTH of the centre line (the
 -- whole gap between the side blocks, so neither people nor vehicles hugging the side slip past) and
 -- from PORTAL_BACK to PORTAL_FRONT about the ring's plane. The zone is 2.5 tiles deep, more than a
--- fast car on refined concrete covers between two checks (TRANSFER_TICKS). Travellers arrive in front
--- of the partner's ring, just clear of its zone, and beside the rails on a station gate (Gate.arrival).
+-- fast car on refined concrete covers between two checks (TRANSFER_TICKS). Travellers arrive inside
+-- the partner's portal, where they would have vanished, and beside the rails on a station gate
+-- (Gate.arrival).
 local RING_Z = 2
 local PORTAL_HALF_WIDTH = 3
 local PORTAL_BACK = -1
 local PORTAL_FRONT = 1.5
--- A character (box 0.2 from its centre) arrives 1.9 tiles south of the ring; on a single-track
--- station gate, where the rail runs down the middle, arrivals step out beside it (-2.5); two-track
--- gates keep the centre strip between the two lanes.
-local ARRIVAL_MARGIN = 0.2
+-- Travellers come out where they go in: their centre ARRIVAL_DY tiles south of the ring's plane,
+-- inside the portal zone (Transfer.can_enter keeps the gate from sending them straight back). On a
+-- single-track station gate, where the rail runs down the middle, arrivals step out beside it
+-- (-2.5); two-track gates keep the centre strip between the two lanes.
+local ARRIVAL_DY = 0.5
 local SINGLE_ARRIVAL_DX = -2.5
 -- Each block's prototype and centre, in tiles from the building's centre.
 local BARRIERS = {
@@ -60,6 +62,8 @@ local VEIL_FRAMES, VEIL_TICKS = 48, 192
 -- ring's centre stands 2.8 tiles high on the ring's line, about 1.6 tiles up on screen.
 local VEIL_LIGHT = {sprite = "utility/light_medium", scale = 5, intensity = 0.55, color = {0.2, 0.8, 1}}
 local VEIL_LIGHT_UP = 1.6
+-- The final three frames already show the open veil. Its surroundings must match too.
+local VEIL_LIGHT_STEADY = 180
 -- The gate's power (prototypes/entities.lua): the store's capacity, the open portal's upkeep
 -- (1 GW), and the most a closed gate charges at (charge_rate) or an open one refills at beyond its
 -- upkeep (refill), both on top of the leak: 1.05 GW while charging, 1.25 GW while open and refilling.
@@ -325,7 +329,8 @@ end
 -- once and its exponential leak is evaluated analytically on demand (decay_from), so inactive gates
 -- leave storage.active_gates on the next tick instead of ticking for an hour until empty.
 local DECAY_PER_TICK = 1 - PowerBank.LEAK_PER_SECOND / 60
-local VEIL_FORM_TICKS = 120
+-- The kawoosh's length (prototypes/entities.lua): 48 frames at 4 ticks each.
+local VEIL_FORM_TICKS = 192
 
 -- open means passage is available. These deadlines survive saving mid-startup.
 function Gate.starting(record)
@@ -617,22 +622,30 @@ local function show_body(record, red, dark, starting)
   end
 end
 
--- Plays the portal forming or collapsing once (prototypes/entities.lua: opening forward over 128
--- ticks, closing as the same 15 frames in reverse over 72 ticks).
-local TRANSITIONS = {opening = {frames = 16, ticks = 128}, closing = {frames = 15, ticks = 72}}
+-- Plays the portal opening or collapsing once (prototypes/entities.lua: the kawoosh's 48 frames,
+-- the last held one slot, at 4 ticks each; closing as the forming veil's 15 frames in reverse over
+-- 72 ticks).
+local TRANSITIONS = {kawoosh = {frames = 49, ticks = 196}, closing = {frames = 15, ticks = 72}}
 local function play_transition(record, name)
   stop_transition(record)
   local spec = TRANSITIONS[name]
   local speed = spec.frames / spec.ticks
-  record.veil_fx = {
-    rendering.draw_animation({
-      animation = "bte-stargate-" .. name, target = record.entity, surface = record.entity.surface,
-      render_layer = "elevated-higher-object", animation_speed = speed,
+  local function draw(part, layer)
+    return rendering.draw_animation({
+      animation = "bte-stargate-" .. part, target = record.entity, surface = record.entity.surface,
+      render_layer = layer, animation_speed = speed,
       -- Starts on the first frame whatever the tick.
       animation_offset = (spec.frames - (game.tick * speed) % spec.frames) % spec.frames,
       time_to_live = spec.ticks
     })
-  }
+  end
+  -- Match the veil companions on both sides of the upper arch. Even a narrow overlap of
+  -- the back light on the arch leaves a visible seam when the companions take over.
+  if name == "kawoosh" then
+    record.veil_fx = {draw(name .. "-back", "lower-object-above-shadow"), draw(name, "elevated-higher-object")}
+  else
+    record.veil_fx = {draw(name, "elevated-higher-object")}
+  end
 end
 
 -- The open portal's veil (prototypes/entities.lua): two companions on the ring's line, its back
@@ -641,7 +654,7 @@ end
 local function show_veil(record, was_visible)
   local visible = record.open or record.veil_from ~= nil
   if visible and not was_visible then
-    play_transition(record, "opening")
+    play_transition(record, "kawoosh")
   elseif was_visible and not visible then
     play_transition(record, "closing")
   end
@@ -674,10 +687,10 @@ local function smoothstep(t) return t * t * (3 - 2 * t) end
 -- Crest as the aperture fills, then ease into the steady cyan pool.
 local function veil_intensity(settles_at, now)
   if not settles_at then return VEIL_LIGHT.intensity end
-  local t = math.max(0, math.min(1, 1 - (settles_at - now) / VEIL_FORM_TICKS))
-  local crest, peak = 0.8, 0.70
+  local t = math.max(0, math.min(VEIL_LIGHT_STEADY, VEIL_FORM_TICKS - (settles_at - now)))
+  local crest, peak = 0.8 * VEIL_FORM_TICKS, 0.70
   if t <= crest then return peak * smoothstep(t / crest) end
-  return peak + (VEIL_LIGHT.intensity - peak) * smoothstep((t - crest) / (1 - crest))
+  return peak + (VEIL_LIGHT.intensity - peak) * smoothstep((t - crest) / (VEIL_LIGHT_STEADY - crest))
 end
 
 local function veil_glow(record, now)
@@ -1036,10 +1049,26 @@ function Gate.is_open(record)
   return partner_of(record) ~= nil or Destinations.any(record.entity.force)
 end
 
-local function in_portal(record, position)
+local function in_portal(record, position, front)
   geometry(record)
   local dy = position.y - (record.cy + RING_Z)
-  return math.abs(position.x - record.cx) < PORTAL_HALF_WIDTH and dy > PORTAL_BACK and dy < PORTAL_FRONT
+  return math.abs(position.x - record.cx) < PORTAL_HALF_WIDTH and dy > PORTAL_BACK and dy < (front or PORTAL_FRONT)
+end
+
+-- How far in front of the ring `entity` is taken. People and vehicles vanish ARRIVAL_DY in front of
+-- it, where arrivals appear, rather than walking onto the veil's face first; biters, spitters, and
+-- pentapods, which wander in rather than aim for the ring, are taken across the whole zone. A vehicle
+-- fast enough to cross the shallower zone between two checks (TRANSFER_TICKS) is taken earlier, so it
+-- never slips through.
+local function entry_front(entity)
+  if entity.type == "unit" or entity.type == "spider-unit" then
+    return PORTAL_FRONT
+  end
+  local front = ARRIVAL_DY
+  if entity.type == "car" then
+    front = math.max(front, math.abs(entity.speed) * Gate.TRANSFER_TICKS + PORTAL_BACK + 0.1)
+  end
+  return math.min(front, PORTAL_FRONT)
 end
 
 -- How far a traveller's collision box reaches from its centre in any direction.
@@ -1054,15 +1083,15 @@ local function extent(name)
   return cached
 end
 
--- Where a gate receives a traveller (a prototype name, "character" by default): in front of its
--- portal (and west of the centre rail on a single-track station gate), its box just clear of the
--- zone, at the nearest free spot for its kind. Third result is true when a non-colliding spot fit.
+-- Where a gate receives a traveller (a prototype name, "character" by default): in its portal where
+-- travellers vanish (and west of the centre rail on a single-track station gate), at the nearest
+-- free spot for its kind. Third result is true when a non-colliding spot fit.
 function Gate.arrival(target, name)
   name = name or "character"
   geometry(target)
   local surface = target.surface
   local dx = target.railway == "single" and SINGLE_ARRIVAL_DX or 0
-  local front = {x = target.cx + dx, y = target.cy + RING_Z + PORTAL_FRONT + extent(name) + ARRIVAL_MARGIN}
+  local front = {x = target.cx + dx, y = target.cy + RING_Z + ARRIVAL_DY}
   local position = surface.find_non_colliding_position(name, front, 8, 0.1)
     or surface.find_non_colliding_position(name, front, 24, 0.5)
   return surface, position or front, position ~= nil
@@ -1103,7 +1132,7 @@ function Gate.update(enter)
         local surface = record.surface
         if surface.count_entities_filtered(record.count_filter) > 0 then
           for _, entity in pairs(surface.find_entities_filtered(record.search_filter)) do
-            if entity.valid and not (entity.type == "character" and entity.vehicle) and in_portal(record, entity.position) then
+            if entity.valid and not (entity.type == "character" and entity.vehicle) and in_portal(record, entity.position, entry_front(entity)) then
               enter(entity, record)
             end
           end

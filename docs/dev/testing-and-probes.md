@@ -17,6 +17,7 @@ Workflows for running Factorio headlessly, taking automated screenshots, replayi
 ## Screenshots and Steam Build Behaviour
 
 - `game.take_screenshot` from `on_tick` captures that tick's rendered frame. Headless runs cannot take screenshots.
+- **Night comparisons:** compare a sprite to the same phase on the same building one loop later. In a graphics probe with two Stargates 16 tiles apart, the day images matched exactly. At night each gate lit the near side of its neighbour. The resulting difference persisted when both gates showed the same active animation.
 - When started outside Steam with a window, the Steam build asks Steam to restart it and exits, leaving a second copy running on its own, unless the working directory contains a `steam_appid.txt`. `tests/factorio.sh graphics` writes `steam_appid.txt` automatically.
 - Closing the game window manually ends the run with `"Closed during loading"`.
 - **Ticks in probes:** `event.tick` and `game.tick` count from the base save's own tick, not from 0. A probe that waited for `event.tick == 900` never fired. Count ticks in `storage` instead. The run also ended after about 700 counted ticks of a requested 960 (Steam build, December 2026), so schedule shots well before the end and check a progress file.

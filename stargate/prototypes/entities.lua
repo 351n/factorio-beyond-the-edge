@@ -407,49 +407,74 @@ data:extend({{
   show_recipe_icon_on_map = false
 }})
 
--- The portal forming and collapsing (models/stargate.js, half-res baked cover+glow), played once
--- by scripts/gate.lua. Opening plays the 15 frames forward (holding the last frame one extra slot
--- to cover the 3-tick wait for the veil companions); closing plays the same 15 frames in reverse.
+-- The portal collapsing (models/stargate.js, half-res baked cover+glow), played once by
+-- scripts/gate.lua: the veil's 15 forming frames in reverse.
 local OPENING_FRAMES = 15
-local opening_sequence, closing_sequence = {}, {}
-for frame = 1, OPENING_FRAMES + 1 do
-  opening_sequence[frame] = math.min(frame, OPENING_FRAMES)
-end
+local closing_sequence = {}
 for frame = OPENING_FRAMES, 1, -1 do
   closing_sequence[#closing_sequence + 1] = frame
 end
-local opening_anim = sprite(gate_sprites .. "opening", {
+local closing_anim = sprite(gate_sprites .. "opening", {
   scale = 1,
   frame_count = OPENING_FRAMES,
-  frame_sequence = opening_sequence,
+  frame_sequence = closing_sequence,
   draw_as_glow = true
 }, VEIL_DY)
-opening_anim.type = "animation"
-opening_anim.name = "bte-stargate-opening"
-local closing_anim = table.deepcopy(opening_anim)
+closing_anim.type = "animation"
 closing_anim.name = "bte-stargate-closing"
-closing_anim.frame_sequence = closing_sequence
-data:extend({opening_anim, closing_anim})
 
--- The veil's reaction to a traveller: PASSAGE_FRAMES frames over TRANSIT_TICKS (half-res, drawn at
--- scale 1), drawn once over the open gate by scripts/transfer.lua (models/stargate.js, glow-passage).
-local PASSAGE_FRAMES = 32
-local passage = sprite(gate_sprites .. "glow-passage", {
-  scale = 1,
-  frame_count = PASSAGE_FRAMES,
-  blend_mode = "additive",
-  draw_as_glow = true
-}, VEIL_DY)
-passage.type = "animation"
-passage.name = "bte-stargate-passage"
--- The same ripples converging, for a traveller stepping out of the partner gate.
-local arrival = table.deepcopy(passage)
-arrival.name = "bte-stargate-arrival"
-arrival.frame_sequence = {}
-for frame = PASSAGE_FRAMES, 1, -1 do
-  arrival.frame_sequence[#arrival.frame_sequence + 1] = frame
+-- The burst lasts one veil loop at 4 ticks per frame. Hold the last frame one extra slot
+-- to cover the gate's 3-tick update. The shorter veil sheets start with a blank frame
+-- that repeats until the mist begins to clear (tools/sprites/kawoosh-bake.mjs).
+local function opening_sequence(count)
+  local sequence = {}
+  for frame = 1, VEIL_FRAMES + 1 do
+    sequence[frame] = math.max(1, math.min(frame, VEIL_FRAMES) - (VEIL_FRAMES - count))
+  end
+  return sequence
 end
-data:extend({passage, arrival})
+local burst = require(gate_sprites .. "kawoosh")
+local back, front = {}, {}
+-- Keep the mist in front of the arch so its steam can drift over the rim. It stores half
+-- its light. Reuse the texture to add the rest without hiding the track.
+for _, blend in ipairs({"normal", "additive"}) do
+  front[#front + 1] = sprite(gate_sprites .. "kawoosh", {
+    scale = 1, frame_count = VEIL_FRAMES, frame_sequence = opening_sequence(VEIL_FRAMES),
+    blend_mode = blend, draw_as_glow = true
+  }, VEIL_DY)
+end
+-- Preserve the live veil's order, resolution and registration. Baking the lights into
+-- a normal sprite would make the track disappear, then pop back when the gate opens.
+for _, side in ipairs({"back", "front"}) do
+  local layers = side == "back" and back or front
+  for _, kind in ipairs({"cover", "glow"}) do
+    local sheet = kind .. "-veil-" .. side
+    local layer = sprite(gate_sprites .. sheet, {
+      scale = kind == "glow" and 1 or 0.5, blend_mode = kind == "glow" and "additive" or "normal",
+      frame_count = burst.veil_frames, frame_sequence = opening_sequence(burst.veil_frames), draw_as_glow = true
+    }, VEIL_DY)
+    layer.filename = gate_sprites .. "kawoosh-" .. sheet .. ".png"
+    layer.line_length = burst.veil_columns
+    layers[#layers + 1] = layer
+  end
+end
+data:extend({closing_anim,
+  {type = "animation", name = "bte-stargate-kawoosh-back", layers = back},
+  {type = "animation", name = "bte-stargate-kawoosh", layers = front}
+})
+
+-- The light a traveller casts as it crosses the veil, drawn by scripts/transfer.lua at the size of the
+-- traveller (graphics/glow/generate.py, 32 pixels a tile): tall for a person, round for the rest.
+for _, shape in pairs({{"tall", 64, 128}, {"round", 128, 128}}) do
+  data:extend({{
+    type = "sprite",
+    name = "bte-stargate-traveller-" .. shape[1],
+    filename = "__bte-stargate__/graphics/glow/traveller-" .. shape[1] .. ".png",
+    width = shape[2],
+    height = shape[3],
+    flags = {"light"}
+  }})
+end
 
 -- One train carriage passing the veil (models/stargate.js, glow-splash): SPLASH_FRAMES frames at four
 -- ticks each (half-res, drawn at scale 1), drawn once at the carriage's lane by scripts/railway.lua.
@@ -462,7 +487,14 @@ local splash = sprite(gate_sprites .. "glow-splash", {
 }, VEIL_DY)
 splash.type = "animation"
 splash.name = "bte-stargate-splash"
-data:extend({splash})
+-- The same splash for a character, vehicle, or creature (scripts/transfer.lua), drawn at its size
+-- with x_scale and y_scale. Its glowing column sits 0.39 of the sheet's half height below the sheet's
+-- centre (models/stargate.js, drawSplash); this shift puts that column on the target, so scaling
+-- keeps it there.
+local traveller_splash = table.deepcopy(splash)
+traveller_splash.name = "bte-stargate-traveller-splash"
+traveller_splash.shift = {0, -0.39 * traveller_splash.height / 2 / 32}
+data:extend({splash, traveller_splash})
 
 -- The gate's power: a hidden electric energy interface over the whole footprint, so any pole whose
 -- supply area reaches the gate powers it. The gate's store (the `bte-stargate-power` mod-data
@@ -550,5 +582,9 @@ data:extend({
   {type = "sound", name = "bte-stargate-vehicle", filename = "__bte-stargate__/resources/audio/stargate-vehicle.ogg",
     volume = 0.8, audible_distance_modifier = 1.5},
   {type = "sound", name = "bte-stargate-train-body", filename = "__bte-stargate__/resources/audio/stargate-train-body.ogg",
+    volume = 0.8, audible_distance_modifier = 1.5},
+  -- The same body's middle, faded in and out, replayed every second while the train is still passing
+  -- (scripts/railway.lua), so a long train bubbles all the way and the last one fades as it ends.
+  {type = "sound", name = "bte-stargate-train-body-loop", filename = "__bte-stargate__/resources/audio/stargate-train-body-loop.ogg",
     volume = 0.8, audible_distance_modifier = 1.5},
 })

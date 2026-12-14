@@ -142,12 +142,12 @@ rig.add(kawoosh.group);
 // split cover and light; the sprite preview composites the actual four layers on the track.
 const horizonMat = new THREE.ShaderMaterial({
   transparent: true, side: THREE.DoubleSide, depthWrite: false,
-  uniforms: { veilMap: { value: kawoosh.veilMap }, show: { value: 1 }, iris: { value: 0 } },
+  uniforms: { veilMap: { value: kawoosh.veilMap }, show: { value: 1 } },
   vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
-  fragmentShader: `varying vec2 vUv; uniform sampler2D veilMap; uniform float show, iris;
+  fragmentShader: `varying vec2 vUv; uniform sampler2D veilMap; uniform float show;
     void main(){
       vec2 p = (vUv - .5) * 2.; float r = length(p);
-      if (r < iris || r > 1.) discard;
+      if (r > 1.) discard;
       float wave = texture2D(veilMap, vUv).r;
       vec3 col = vec3(.01, .06, .16) + vec3(.15, .8, 1.4) * wave * wave;
       float cover = .5 + .5 * smoothstep(-.8, .8, p.y);
@@ -235,8 +235,7 @@ renderer.setAnimationLoop((now) => {
   $("time").value = t; $("timeV").textContent = t.toFixed(2);
   const s = state(t);
   $("phase").textContent = `${s.phase}  t=${t.toFixed(2)}s  frame@${FPS}=${s.frame}`;
-  horizonMat.uniforms.iris.value = s.iris ?? 0;
-  horizonMat.uniforms.show.value = s.iris !== null ? 1 : smooth(.5, .9, s.settle);
+  horizonMat.uniforms.show.value = smooth(.5, .9, s.settle);
   buildBurst(s);
   $("ref").style.opacity = $("refSel").value ? P.refOpacity : 0;
   $("ref").style.transform = `translate(${P.refX}%, ${P.refY}%) scale(${P.refScale})`;

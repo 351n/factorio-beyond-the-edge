@@ -1,4 +1,16 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.2.0
+Date: 2026-12-14
+  Graphics:
+    - New gate opening: a white crest draws mist in from the rim. A column of water (the kawoosh) surges out, pulls back, and settles into the rippling veil. Veil formation now takes 3.2 s instead of 2 s.
+    - Travellers on foot and in vehicles no longer set off ripples across the whole veil. They leave a small splash and a glow sized to them, like a train carriage's, which lasts half as long again.
+  Sounds:
+    - Every crossing now plays a watery splash with the train carriage's whoosh, picked at random, for people, vehicles, and trains alike.
+    - The arrival sound plays as the traveller appears, not when the camera reaches the gate.
+    - A train's bubbling now lasts while carriages are still passing and fades out a second after the last one, instead of a fixed 6 s.
+  Changes:
+    - Travellers vanish half a tile in front of the ring and appear at the same spot at the other gate, then walk or drive 6.5 tiles clear. The gate they came out of does not send them back until they have left its portal.
+---------------------------------------------------------------------------------------------------
 Version: 0.1.2
 Date: 2026-12-12
   Bugfixes:

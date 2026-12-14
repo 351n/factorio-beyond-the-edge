@@ -13,11 +13,11 @@ Factorio handles players, vehicles, and AI units differently when they move betw
 
 - **Characters (`character`):**
   - The character waits on the hidden `bte-stargate-limbo` surface during a two-stage camera cutscene (`128` departure ticks, then `64` arrival ticks).
-  - It then walks `5` tiles south of the destination ring.
+  - It then walks `6.5` tiles south from where it appears, inside the destination portal.
 - **Vehicles (`car`, `spider-vehicle`):**
   - The whole vehicle is teleported across surfaces. `LuaControl.teleport` keeps seated drivers, passengers, fuel, inventories, and equipment grids.
   - The vehicle waits in limbo with `disabled_by_script` while seated players watch the same gate cutscenes.
-  - On arrival it drives or walks `5` tiles south. Spidertron autopilot queues are cleared.
+  - On arrival it drives or walks `6.5` tiles south. Spidertron autopilot queues are cleared.
 - **Units (`unit`, `spider-unit`):**
   - Factorio's `teleport` rejects cross-surface moves for AI unit types, so biters, spitters, and pentapods are cloned instead.
   - The clone goes into limbo (`disabled_by_script`) and the original is destroyed at the origin.
@@ -44,14 +44,14 @@ A character's trip has three steps:
 1. **Departure (`128` ticks, about `2.1 s`):**
    - The character moves to `bte-stargate-limbo`.
    - A `cutscene` controller holds the camera on the origin gate and blocks `WASD` camera drift.
-   - The `32`-frame additive `bte-stargate-passage` ripple and a cyan flash play over the veil.
+   - A fading cyan glow the shape of the traveller (`bte-stargate-traveller-tall` for a character, `bte-stargate-traveller-round` sized from the selection box for anything else) marks where it went in.
 2. **Arrival (`64` ticks, about `1.1 s`):**
    - A cutscene camera cannot move to another surface directly. The character is briefly teleported to the destination surface, and a second `cutscene` controller starts on the arrival gate (or the raw landing coordinates).
    - The character returns to limbo in the same tick.
-   - The reversed `bte-stargate-arrival` shimmer converges on the exit spot.
-   - Arrival audio (`bte-stargate-arrive`) plays a few ticks after the camera switch, once Factorio's audio listener has settled on the new surface.
-3. **Run-out (`5` tiles south):**
-   - The character appears in front of the arrival gate.
+   - The same glow shines on the exit spot, then fades on the traveller as it steps out.
+   - Arrival audio (a random splash with a carriage's whoosh, as on departure) plays when the traveller appears, `64` ticks after the camera switch.
+3. **Run-out (`6.5` tiles south):**
+   - The character appears inside the arrival gate's portal, where travellers vanish. That gate does not send it back until it has been out of the portal for `60` ticks.
    - It walks south through per-tick `walking_state` updates under a tracking cutscene, so held movement keys cannot cut the walk short.
 
 ### Cutscene safety invariants

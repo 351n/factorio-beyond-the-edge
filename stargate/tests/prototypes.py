@@ -363,20 +363,44 @@ def check_graphics(t):
             t.check(f"{label} {sprite['filename'].rsplit('/', 1)[-1]} shift follows the box",
                     [round(v, 4) for v in sprite["shift"]], expected)
     passage = t.raw.get("animation", {}).get("bte-stargate-passage")
-    t.check("passage animation exists", passage is not None, True)
-    if passage:
-        t.check("passage is an additive glow of 32 frames",
-                (passage.get("blend_mode"), passage.get("draw_as_glow"), passage.get("frame_count")), ("additive", True, 32))
-        t.sprite_sheet("passage glow-passage.png", passage)
-    # Opening and closing share one baked half-res sheet (closing plays opening in reverse).
-    for name, seq_len in (("opening", 16), ("closing", 15)):
+    t.check("no ripple animation over the veil for travellers", passage, None)
+    for shape in ("tall", "round"):
+        glow = t.raw.get("sprite", {}).get(f"bte-stargate-traveller-{shape}")
+        t.check(f"traveller {shape} glow is a light sprite", glow and glow.get("flags"), ["light"])
+        if glow:
+            file = re.fullmatch(r"__bte-stargate__/(.+)", glow.get("filename", ""))
+            t.check(f"traveller {shape} glow file exists", bool(file) and (t.mods["bte-stargate"] / file[1]).is_file(), True)
+    for name, count in (("bte-stargate-person", 6), ("bte-stargate-wagon", 6)):
+        sound = t.raw.get("sound", {}).get(name)
+        variations = sound.get("variations", []) if sound else []
+        t.check(f"{name} has {count} variations", len(variations), count)
+        for variation in variations:
+            file = re.fullmatch(r"__bte-stargate__/(.+)", variation.get("filename", ""))
+            t.check(f"{name} file {variation.get('filename')} exists",
+                    bool(file) and (t.mods["bte-stargate"] / file[1]).is_file(), True)
+    # The two lights must stay additive through the handover. Flattening them into normal
+    # pixels hides the tracks until the open veil takes over.
+    t.check("the old forming animation is gone", t.raw.get("animation", {}).get("bte-stargate-opening"), None)
+    for name, sheet, seq_len, modes in (
+            ("kawoosh", "stargate-kawoosh.png", 49, ["normal", "additive"] * 2),
+            ("kawoosh-back", "stargate-kawoosh-cover-veil-back.png", 49, ["normal", "additive"]),
+            ("closing", "stargate-opening.png", 15, ["normal"])):
         transition = t.raw.get("animation", {}).get(f"bte-stargate-{name}")
         t.check(f"{name} animation exists", transition is not None, True)
-        if transition:
-            t.check(f"{name} uses stargate-opening.png", transition.get("filename", "").endswith("stargate-opening.png"), True)
-            t.check(f"{name} blending and glow", (transition.get("blend_mode", "normal"), transition.get("draw_as_glow")), ("normal", True))
-            t.check(f"{name} sequence length", len(transition.get("frame_sequence", [])), seq_len)
-            t.sprite_sheet(f"{name} stargate-opening.png", transition)
+        if not transition:
+            continue
+        layers = transition.get("layers", [transition])
+        t.check(f"{name} uses {sheet}", layers[0].get("filename", "").endswith(sheet), True)
+        t.check(f"{name} blending", [layer.get("blend_mode", "normal") for layer in layers], modes)
+        for i, layer in enumerate(layers):
+            label = f"{name} layer {i}"
+            t.check(f"{label} glow", layer.get("draw_as_glow"), True)
+            sequence = layer.get("frame_sequence", [])
+            t.check(f"{label} sequence length", len(sequence), seq_len)
+            if name.startswith("kawoosh"):
+                t.check(f"{label} leads into loop frame zero", sequence[-4:],
+                        [layer["frame_count"] - n for n in (2, 1, 0, 0)])
+            t.sprite_sheet(label, layer)
     for name, icon in (("bte-stargate-construction-kit", "construction-kit"), ("bte-stargate", "stargate")):
         prototype = t.raw["item" if "kit" in name else "assembling-machine"].get(name)
         if prototype:

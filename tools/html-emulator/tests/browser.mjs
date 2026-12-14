@@ -8,24 +8,18 @@
 // Layout: at 1440 x 860 the panel fits without scrolling; at 390 x 844 (a phone) the quick actions show and the menu opens.
 // Visual: recorded frames (the gif.mjs capture hooks) match tests/reference/ within a tolerance,
 // at half size, as JPEG (the new frame is encoded the same way before comparing). On a mismatch the frame and the reference are written to tests/output/.
-import { createServer } from "node:http";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { extname, join, normalize, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { serve } from "../serve.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const ROOT = resolve(HERE, "../../..");
 const REFERENCES = join(HERE, "reference");
 const OUTPUT = join(HERE, "output");
 const UPDATE = process.argv.includes("--update");
 /** Mean difference per channel (0 to 255), and the share of pixels allowed to differ by more than 24. */
 const TOLERANCE = { mean: 1.5, over: 0.005 };
-
-/** @type {Record<string, string>} */
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
-  ".png": "image/png", ".webp": "image/webp", ".ogg": "audio/ogg", ".lua": "text/plain" };
 
 const SMOKE = ["", "spacelab/", "warp-drive/", "stargate/", "stargate/?activate"];
 const CLICK_THROUGH = ["spacelab/", "warp-drive/", "stargate/"];
@@ -38,20 +32,8 @@ const VISUAL = [
   ["warp-drive/?capture", [["idle", 10], ["charging", 20], ["warp", 90]]]
 ];
 
-const server = createServer(async (req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname));
-  const file = join(ROOT, path.endsWith("/") ? `${path}index.html` : path);
-  try {
-    if (!file.startsWith(ROOT)) throw new Error("outside");
-    const body = await readFile(file);
-    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(body);
-  } catch {
-    res.writeHead(404).end();
-  }
-});
-await new Promise((done) => server.listen(0, "127.0.0.1", () => done(undefined)));
-const address = server.address();
-const base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}/tools/html-emulator`;
+const { server, base: root } = await serve(0);
+const base = root.replace(/\/$/, "");
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? "chrome", headless: true });
 
 /**
@@ -184,6 +166,51 @@ try {
         problems.push(diff.size ? `size ${diff.size}` : `mean ${diff.mean.toFixed(2)}, ${(diff.over * 100).toFixed(2)}% of pixels differ; see tests/output/`);
       }
       report(`visual ${name} (mean ${diff.mean.toFixed(2)})`, problems.splice(0));
+    }
+    if (path === "stargate/?capture&activate") {
+      // Changing the track layout isolates how much background the water transmits, even
+      // through moving foam. The upper rails should stay hidden, and the extended column
+      // should obscure more of the middle and lower track than the flat veil does.
+      const errors = await tab.evaluate(() => {
+        const view = /** @type {HTMLCanvasElement} */ (document.getElementById("view"));
+        const copy = Object.assign(document.createElement("canvas"), { width: 600, height: 510 });
+        const ctx = /** @type {CanvasRenderingContext2D} */ (copy.getContext("2d", { willReadFrequently: true }));
+        /** @param {string} variant @param {number} f */
+        function pixels(variant, f) {
+          window.showFrame?.(variant, f);
+          ctx.drawImage(view, -250, -251);
+          return ctx.getImageData(0, 0, copy.width, copy.height).data;
+        }
+        /** @param {string} state @param {number} f */
+        function contrast(state, f) {
+          const a = pixels(`${state}@single`, f), b = pixels(`${state}@double`, f);
+          return [70, 230, 390].map(y => {
+            let sum = 0;
+            for (let j = y; j < y + 50; j++) for (let x = 150; x < 450; x++) {
+              const i = 4 * (j * copy.width + x);
+              sum += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
+            }
+            return sum / 15000;
+          });
+        }
+        const errors = [];
+        for (const f of [11, 20, 32, 38, 41, 43]) {
+          const reference = contrast("active", f);
+          contrast("activating", f).forEach((value, i) => {
+            const settled = reference[i] ?? 0;
+            const dense = f <= 32 && i > 0;
+            const limit = i === 1 ? 0.42 : 0.65;
+            const mismatch = dense ? value > settled * limit : Math.abs(value - settled) > 1;
+            if (mismatch) errors.push(`frame ${f}, ${["upper", "middle", "lower"][i]} rail contrast ${value.toFixed(2)} vs ${settled.toFixed(2)} settled`);
+          });
+        }
+        for (const layout of ["double", "double,night"]) for (const f of [45, 46, 47, 48]) {
+          const a = pixels(`activating@${layout}`, f), b = pixels(`active@${layout}`, f % 48);
+          if (!a.every((v, i) => v === b[i])) errors.push(`frame ${f} (${layout}) differs from the open veil`);
+        }
+        return errors;
+      });
+      report("Stargate rail transparency and handover", errors);
     }
     await tab.close();
   }

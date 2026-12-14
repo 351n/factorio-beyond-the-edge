@@ -70,7 +70,7 @@ export function kawooshState(P, t) {
   const a = P.tRipple, b = a + P.tBurst, c = b + P.tHold, d = c + P.tRetract, e = d + P.tFade;
   // The centre ignites while the rim is still filling. Carry the light out on the leading face.
   const fill = a > 0 ? Math.min(1, t / a) : 1;
-  const iris = t <= a ? 1 - .82 * fill : null; // radius of the hole in the active veil
+  const iris = t <= a ? 1 - .82 * fill : null; // radius of the hole in the forming mist
   const flash = smooth(.14, .92, fill) * (1 - smooth(a, a + .22, t));
   let phase, ext = 0, dome = 0, bend = 0, alpha = 1, settle = 0;
   if (t < a) phase = "ripple";
@@ -181,7 +181,7 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
     uniforms: {
       time: { value: 0 }, current: { value: 0 }, reach: { value: 0 }, density: { value: 0.6 }, scale: { value: 2.4 },
       glow: { value: 0.35 }, cover: { value: 0.5 }, alpha: { value: 1 }, fray: { value: 0 }, settle: { value: 0 },
-      veilMap: { value: waves.map }, coreScale: { value: 1 },
+      veilMap: { value: waves.map }, coreScale: { value: 1 }, iris: { value: -1 },
     },
     // The clipping chunks let a model cut the core with material.clippingPlanes, like built-in materials.
     vertexShader: `#include <clipping_planes_pars_vertex>
@@ -196,10 +196,11 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
       }`,
     fragmentShader: `#include <clipping_planes_pars_fragment>
       varying vec3 vPos, vNo, vN, vV;
-      uniform float time, current, reach, density, scale, glow, cover, alpha, fray, settle;
+      uniform float time, current, reach, density, scale, glow, cover, alpha, fray, settle, iris;
       uniform sampler2D veilMap;${NOISE_GLSL}
       void main(){
         #include <clipping_planes_fragment>
+        if (length(vPos.xy) < iris) discard;
         float facing = abs(dot(normalize(vN), normalize(vV)));
         vec3 p = vPos * scale + vec3(0., time * .35, -current);
         // Unroll the pool over the shoulders and nose. A plain xy projection would repeat the
@@ -212,7 +213,7 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
         // Register the receding highlights with the real pool as its light takes over. Otherwise
         // both sets of crests show on the rebound. The camera projects z down by tan(50°).
         vec2 projected = vPos.xy - vec2(0., 1.192 * vPos.z);
-        water = mix(water, projected, smoothstep(.68, .89, settle));
+        water = mix(water, projected, smoothstep(.48, .65, settle));
         vec2 bend = vec2(noise(p), noise(p + 8.3)) - .5;
         vec2 chop = vec2(noise(p * 3.1), noise(p * 3.1 + 4.7)) - .5;
         water += (bend * .17 + chop * .065) * (1. - smoothstep(0., .6, settle));
@@ -242,15 +243,15 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
         col = mix(col, vec3(.97, .99, 1.), speck);
         float a = density * mix(.38, .62, billow) * smoothstep(0., .65, facing);
         a = min(.96, a + .28 * crest + speck * .4);
-        // The upper lip darkens as it folds in. Leave the track visible through the lower lip.
-        a = mix(a, .48 + .37 * smoothstep(-.65, .6, vPos.y) + .12 * crest, pool);
+        // The sprite model sets the final coverage after all the wisps have been drawn.
+        a = mix(a, .5 + .5 * smoothstep(-.8, .8, projected.y), pool);
         // The leading spray tears apart first. Keep the base attached to the opening.
         float tear = fray * smoothstep(0., .6, vPos.z / max(.01, reach));
         a *= smoothstep(tear * .62, tear * .62 + .15, n + .1);
-        // Hold the mist at 60% opacity where it meets the gate, even at grazing angles.
-        // Keep its own moving colour all the way to the rim.
+        // Keep the mist attached even at grazing angles. The depth belongs to the projected
+        // opening, not the height of a point on the column, which moves during the pull.
         float seal = smoothstep(.12, .60, reach) * (1. - smoothstep(.07, .46, vPos.z));
-        a = mix(a, .60, seal);
+        a = mix(a, .5 + .5 * smoothstep(-.8, .8, projected.y), seal);
         gl_FragColor = vec4(col, a * alpha); }`,
   });
   // Billows: soft lit spheres scattered over the burst's surface give the cloud its volume, which a
@@ -269,21 +270,23 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
     transparent: true, depthWrite: false, depthTest: false, clipping: true,
     uniforms: {
       alpha: { value: 1 }, glow: { value: 0.35 }, steamAlpha: { value: 0.6 }, time: { value: 0 },
-      froth: { value: 0 }, lightView: { value: new THREE.Vector3(0, 1, 0) },
+      froth: { value: 0 }, lightView: { value: new THREE.Vector3(0, 1, 0) }, iris: { value: -1 },
     },
     vertexShader: `#include <clipping_planes_pars_vertex>
       attribute vec2 puff;
-      varying vec2 vUv, vPuff;
+      varying vec2 vUv, vPuff, vGate;
       void main(){ vUv = uv; vPuff = puff; vec4 c = instanceMatrix * vec4(0., 0., 0., 1.);
         float size = length(instanceMatrix[0].xyz);
         vec4 mvPosition = modelViewMatrix * c;
         float k = length((modelViewMatrix * vec4(1., 0., 0., 0.)).xyz);
         mvPosition.xy += position.xy * size * k;
+        // Project each billboard back onto the gate plane for the moving iris mask.
+        vGate = c.xy + position.xy * size / vec2(1., max(.01, length(modelViewMatrix[1].xy) / k));
         gl_Position = projectionMatrix * mvPosition;
         #include <clipping_planes_vertex>
       }`,
     fragmentShader: `#include <clipping_planes_pars_fragment>
-      varying vec2 vUv, vPuff; uniform float alpha, glow, steamAlpha, time, froth; uniform vec3 lightView;${NOISE_GLSL}
+      varying vec2 vUv, vPuff, vGate; uniform float alpha, glow, steamAlpha, time, froth, iris; uniform vec3 lightView;${NOISE_GLSL}
       void main(){
         #include <clipping_planes_fragment>
         vec2 q = vUv * 2. - 1.; float r2 = dot(q, q);
@@ -312,6 +315,10 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
           a = mix(a, .27 * cloud + 1.85 * white, froth);
         }
         a *= pow(1. - r2, 1.2) * vPuff.y;
+        if (iris >= 0.) {
+          float r = length(vGate);
+          a *= smoothstep(iris - .03, iris + .03, r) * (1. - smoothstep(.91, 1., r));
+        }
         gl_FragColor = vec4(col, clamp(a * steamAlpha, 0., 1.) * alpha); }`,
   });
   const puffMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), puffMat, PUFF_MAX);
@@ -324,8 +331,7 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
   const lipGeo = new THREE.TorusGeometry(1, 1, 20, 96);
   const lipBase = Float32Array.from(lipGeo.attributes.position.array);
   const lip = new THREE.Mesh(lipGeo, skin);
-  // The actual veil layers fill in behind the focusing ring. Draw only the white leading edge
-  // and flare here: painting a second blue disc over the veil would mute its additive light.
+  // The white crest and flare ride above the same water and steam that lift off at launch.
   const flashMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { veilMap: { value: waves.map }, fill: { value: 0 }, flash: { value: 0 }, iris: { value: -1 } },
@@ -355,6 +361,10 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
   function update(s) {
     waves.paint(s.frame);
     const L = P.length * s.ext, flow = s.flow * P.noiseFlow;
+    // Start with a flattened dome. Its billows ride out with the advancing wall instead of
+    // replacing the open veil with a different material on the first frame of the burst.
+    const launch = s.pull === 0 ? 1 - smooth(0, 1.5, L) : 0;
+    const shape = s.dome + launch;
     const relief = Math.min(1, L * 2) * (1 - s.settle);
     // On the dome, u³ = (1 - radius²)^(3/2). It keeps the rim fixed with a flat tangent
     // and lets the centre pass through z = 0. Carry the last foam on the same surface.
@@ -362,7 +372,7 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
     const surfaceZ = u => L * mix(u, u ** 3, bowl) + s.bend * u ** 3;
     for (let i = 0; i <= rings; i++) {
       const u = i / rings, z = surfaceZ(u), free = smooth(0, .16, u);
-      let r = profile(P, u, s.dome);
+      let r = profile(P, u, shape);
       // folds: stacked rings travelling outward, strongest on the head
       r *= 1 + P.foldAmp * Math.sin(u * P.foldCount * Math.PI * 2 - s.t * 4) * smooth(P.neckPos, P.headPos, u);
       const droopY = -P.droop * u * u * L * 0.5;
@@ -398,7 +408,8 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
       for (let j = 0; j <= segs; j++) { x += nr[prev + j * 3]; y += nr[prev + j * 3 + 1]; z += nr[prev + j * 3 + 2]; }
       const l = Math.hypot(x, y, z) || 1;
       for (let j = 0; j <= segs; j++) { nr[tip + j * 3] = x / l; nr[tip + j * 3 + 1] = y / l; nr[tip + j * 3 + 2] = z / l; } }
-    burst.visible = core.visible = L > 0.005 || s.phase === "recoil";
+    burst.visible = L > 0.005 || s.phase === "recoil";
+    core.visible = burst.visible || s.iris !== null;
     const coreScale = mix(P.coreScale, 1, s.dome);
     cloud.uniforms.coreScale.value = coreScale;
     core.scale.z = 0.5 + coreScale * 0.5;
@@ -414,7 +425,7 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
     lip.visible = ls > 0.005;
     flashMat.uniforms.fill.value = s.fill;
     flashMat.uniforms.flash.value = s.flash;
-    flashMat.uniforms.iris.value = s.iris ?? -1;
+    flashMat.uniforms.iris.value = cloud.uniforms.iris.value = puffMat.uniforms.iris.value = s.iris ?? -1;
     flash.position.z = L;
     flash.visible = s.phase === "ripple" || s.flash > .01;
     skin.opacity = P.opacity * s.alpha * (1 - s.settle);
@@ -430,22 +441,24 @@ export function createKawoosh(P, { rings = 140, segs = 112 } = {}) {
     // different times instead of leaving a stationary ring of steam outside the gate.
     const wet = smooth(.08, .78, s.pull);
     const lag = .35 * Math.sin(Math.PI * s.pull) * s.pull;
-    for (let i = 0; i < count && (L > 0.05 || s.dome > 0); i++) {
+    for (let i = 0; i < count && core.visible; i++) {
       // The steam streams: each billow rides out from the gate to the front and is reborn at the
       // gate, swelling as it goes and shrinking away at the front, so the surface keeps churning
       // like the veil does. Each also sways around the column and breathes in and out.
       const q = puffSeed[i], travel = q.u + s.flow * P.puffFlow * (0.7 + 0.6 * q.depth);
       const u = travel - Math.floor(travel);
       const life = smooth(0, 0.14, u) * (1 - smooth(0.91, 1, u));
-      const r = profile(P, u, s.dome);
+      const r = profile(P, u, shape);
       if (r < 0.04 || life < 0.02) continue;
       const th = q.th + 0.15 * Math.sin(s.t * (1 + q.depth) + q.phase), breathe = 1 + 0.08 * Math.sin(s.t * 3.1 + q.phase * 1.7);
       const spray = lag * q.depth ** 2;
       const rr = r * (.62 + .39 * q.depth) * breathe * (1 - .1 * s.dome - .2 * s.settle) + .28 * spray;
-      const size = P.puffSize * q.size * Math.max(r, .6) * Math.min(1, L + s.dome) * breathe * (1 - .14 * s.dome - .22 * s.settle);
+      const size = P.puffSize * q.size * Math.max(r, .6) * Math.min(1, L + shape) * breathe * (1 - .14 * s.dome - .22 * s.settle);
       // The same spray covers a smaller area as it returns. Let the inner billows drain first
       // instead of stacking all of them into a white disc on top of the veil.
-      const strength = life * (.42 + .68 * q.depth) * (1 - s.dome * (.62 - .45 * q.depth));
+      // The compressed spray would turn into a uniform white sheet. Leave the outer
+      // clusters bright and thin out the inner ones until the wall spreads out.
+      const strength = life * (.42 + .68 * q.depth) * (1 - s.dome * (.62 - .45 * q.depth)) * mix(1, .15 + .95 * q.depth ** 2, launch);
       placed.push([Math.cos(th) * rr, Math.sin(th) * rr, surfaceZ(u) + u * spray * .85, size, q.phase, strength]);
     }
     // The gate model's camera is 50 degrees above the ground.

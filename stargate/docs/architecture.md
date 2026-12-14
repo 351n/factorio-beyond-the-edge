@@ -14,7 +14,7 @@ What players see, kept out of the manual because the game shows it. The sections
 - **Veil forming:** The triangles turn into a full star with one zap. A standard gate shows nine bolts. A double-track gate shows ten: seven form the star, one joins the two bottom chevrons across the tracks, and two run from the far-left and far-right chevrons to the opposite bottom chevrons. The star holds for the first 1 s, the bolts keep changing shape, then all cut out at once.
 - **Night:** Each bolt casts a soft blue glow around its midpoint, and the triangles and star light the whole ring. The forming veil casts cyan light. It brightens as the ring fills, then dims slightly to the steady glow of an open gate.
 - **Open gate:** A blue veil grows inward from the rim. Once it fills the ring, aqua ripples cross it for as long as the gate stays open.
-- **Jump on foot:** A vortex flash at the origin gate for about 2 s. The camera then moves to the destination and plays a 1 s shimmer (see [portal-transit.md](portal-transit.md)).
+- **Jump on foot:** The trains' splash, shrunk to the traveller, and a glow of its shape fade at the origin gate. The traveller is away for about 2 s. The camera then moves to the destination, where the glow shines for 1 s on the exit spot. The traveller then appears there, inside the portal, with the same splash (see [portal-transit.md](portal-transit.md)).
 - **Frozen gate:** Ice covers the platform and the status lights go dark.
 - **Unpowered gate:** A closed gate that no power reaches shows grey lamps and unlit chevrons.
 - **Status lamps:** Cyan when ready or open, red while charging or short of power, and yellow from the start of activation until the veil settles.
@@ -109,7 +109,7 @@ All Stargate sprites (`construction-site`, `assembling-1..5`, `stargate`, `remna
 - It replaced a vertical rear wall, which read as a dark stripe through the portal.
 - The rail tops follow their own ramp profile. Only the supports reach down to the sloping concrete.
 
-Blender Cycles renders the building, floor, upper arc, track, station bodies, frozen pictures, and shadows (`node render.mjs ... --blender`, `tools/sprites/blender.js` and `blender.py`). The glow layers (lamps, veil, opening, closing, passage, splash) stay WebGL.
+Blender Cycles renders the building, floor, upper arc, track, station bodies, frozen pictures, and shadows (`node render.mjs ... --blender`, `tools/sprites/blender.js` and `blender.py`). The glow layers (lamps, veil, opening, closing, splash) stay WebGL.
 
 - Both renderers use the same models, camera, and canvas, so every sheet keeps its WebGL size, crop, and shift. WebGL remains the quick draft view.
 - The page records each lit pass as a scene snapshot. Blender renders the snapshots, cached in `out/<model>.blender/` until the scene or `blender.py` changes. The page then renders the model again with Blender's images in place.
@@ -143,7 +143,7 @@ The camera makes this work without sorting:
 - Anything behind the ring, track included, shows higher up the veil and fades into the portal under the front part.
 - Anything in front of the ring overlaps only the thin bottom of the gradient. A carriage roof at the ring is veiled a little, a Spidertron body there more.
 - An earlier design split the veil at the ring's centre into a lower half sorted with entities and an upper half over Spidertrons. That was harmless for light only. With a cover, it cut trains in front of the veil in two, swallowed a wagon once its centre passed the ring, and left a seam where the halves met.
-- The splash and passage draw on `explosion`, over the front part, which would otherwise dim them.
+- The splashes draw on `explosion`, over the front part, which would otherwise dim them.
 - The base is always below the back veil, so its inner walls show through without a separate inner-wall sprite.
 - Closing fades the veil over the same base. Restoring a whole wall above the collapse on its first tick used to cause a flash.
 
@@ -154,13 +154,15 @@ The camera makes this work without sorting:
 - Every term repeats a whole number of times per loop.
 - The glints face the core, so they form loose rings around it, brightest and densest in the middle. No extra glow is added.
 
-The opening (`bte-stargate-opening`) has 15 half-resolution baked cover and glow frames over 120 ticks, plus a 1-frame hold. It gathers the veil in from the rim behind one soft, uneven wave front that sweeps round as the surface turns, closes over the middle with a pulse, and settles. The closing (`bte-stargate-closing`, 72 ticks) plays the same 15 frames in reverse via `frame_sequence`.
+The [kawoosh](kawoosh.md) opens the gate over 192 ticks (48 frames, plus one held slot). A white crest draws the mist in from the rim. It surges out as a column, pulls back behind the ring, rebounds once, and settles into the veil. The burst has no gameplay effect.
+
+`bte-stargate-kawoosh-back` draws the back veil. `bte-stargate-kawoosh` draws the mist and the front veil above the arch. `tools/sprites/kawoosh-bake.mjs` prepares the end of the veil loop with the same covers and additive lights as the open gate. The companions take over on loop frame 0. Closing (`bte-stargate-closing`, 72 ticks) plays the earlier 15-frame forming sheet (`stargate-opening.png`) in reverse via `frame_sequence`.
 
 `scripts/gate.lua` runs startup from two saved deadlines:
 
 1. A full capacitor discharges for 60 ticks. A switch, circuit, or freeze can cancel startup.
 2. The last debit tick prevents a GUI refresh or save reload from spending the same energy twice.
-3. The veil forms for 120 ticks.
+3. The veil forms for 192 ticks, while the kawoosh plays.
 4. Only the handoff to the stable veil sets `record.open`, releases the departure signal when the exit is clear, and starts scanning for travellers.
 
 `scripts/charge_arcs.lua` draws the pattern from the time remaining:
@@ -171,11 +173,11 @@ The opening (`bte-stargate-opening`) has 15 half-resolution baked cover and glow
 - Each chord is drawn once and picks new bends every nine ticks.
 - Each pattern shares one soft light and plays its zap only on entry. Bolts and their lights disappear together.
 
-The veil owns a separate cyan light. Its intensity rises smoothly to 0.70 at tick 96 of formation and returns to the steady 0.55 at tick 120. The settled gate keeps that light.
+The veil owns a separate cyan light. Its intensity rises smoothly to 0.70 at 80% of formation and returns to the steady 0.55 at tick 180. The last three opening frames therefore match the settled light at night.
 
 Two rules keep the handoff to the open veil smooth:
 
 - The opening's surface runs at the loop's pace and ends one frame before the loop's first frame.
-- Entity animations run on the game tick, so each veil companion has one variation per frame, each starting the loop at a different frame. `show_veil` picks the variation for its first frame on the tick it places the companion and stops the opening there, so the two never draw together.
+- Entity animations run on the game tick, so each veil companion has one variation per frame, each starting the loop at a different frame. `show_veil` picks the variation for its first frame on the tick it places the companion and stops the kawoosh there, so the two never draw together.
 
-The Stargate emulator (`tools/html-emulator/stargate/`, `?out=blender` for the Blender renders) uses the game's active veil and shutdown. **Activate** previews the [draft Kawoosh sequence](kawoosh.md) in place of the game's opening.
+The Stargate emulator (`tools/html-emulator/stargate/`, `?out=blender` for the Blender renders) uses the game's active veil and shutdown. **Activate** plays the [kawoosh sequence](kawoosh.md) from its source layers.

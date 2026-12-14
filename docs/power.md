@@ -30,7 +30,7 @@ $$
 
 ## Activation and outage reserve
 
-Both machines require a **full** capacitor ($E = C$) and spend **80%** of capacity on activation. Warp Drive spends it immediately. Stargate draws it from the store over one second with no grid refill. The veil then forms for two seconds with only leakage replacement. Ignoring leakage, the operating reserve is:
+Both machines require a **full** capacitor ($E = C$) and spend **80%** of capacity on activation. Warp Drive spends it immediately. Stargate draws it from the store over one second with no grid refill. The veil then forms for 3.2 seconds with only leakage replacement. Ignoring leakage, the operating reserve is:
 
 $$
 E_{\mathrm{initial}} = (1 - \alpha)\,C = 0.2\,C

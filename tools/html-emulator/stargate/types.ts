@@ -1,5 +1,7 @@
 // Types for the Stargate page only. Erased at runtime; main.js imports them with JSDoc `@import`.
 
+import type { LightOptions } from "../common/types.ts";
+
 /** The construction phase shown, or the finished gate and its remnants. */
 export type Phase = "site" | "stage1" | "stage2" | "stage3" | "stage4" | "stage5" | "finished" | "ruin";
 
@@ -18,8 +20,6 @@ export interface GateLook {
   alpha: number;
   /** Frame of the opening burst while it plays. */
   burst?: number;
-  /** Hole cut from the forming veil: centre and radii in tiles. */
-  iris?: readonly [x: number, y: number, rx: number, ry: number] | undefined;
   /** Opacity of the active veil layers during the handover from the burst. */
   veilAlpha?: number;
   /** Seconds since the shutdown started. */
@@ -40,7 +40,10 @@ export interface TransferPose {
   walk: number;
   /** Set while he runs out of the paired gate, facing the camera; otherwise he faces the gate. */
   south?: boolean;
-  passage?: number;
+  /** The glow the shape of the traveller (scripts/transfer.lua), while it crosses. */
+  glow?: LightOptions;
+  /** The trains' splash shrunk to the traveller, as he vanishes or appears. */
+  splash?: TravellerSplash | null;
   label: string;
 }
 
@@ -55,6 +58,8 @@ export interface Train {
   /** Tiles driven since the start; held at the station while the gate is closed. */
   travel: number;
   last: number;
+  /** When the train body's loop last played (scripts/railway.lua BODY_TICKS). */
+  body?: number;
 }
 
 /** One carriage stand-in on lane `x`, from `front` to `rear` (y, tiles). */
@@ -70,13 +75,14 @@ export interface Carriage {
 export interface BurstJson {
   fps: number;
   sheet?: import("../common/types.ts").SheetMeta;
-  sheets?: Record<string, import("../common/types.ts").SheetMeta & { preview?: BurstPreview }>;
-  fadeIn?: [number, number];
-  iris?: ([number, number, number, number] | null)[];
+  sheets?: Record<string, import("../common/types.ts").SheetMeta & { preview?: { opacity?: number[] } }>;
+  veilAlpha?: number[];
 }
 
-/** The veil handover data stored with the burst. */
-export interface BurstPreview {
-  fadeIn: [number, number];
-  iris: ([number, number, number, number] | null)[];
+/** The trains' splash at a traveller's body point (ground point y plus its lift), scaled to him. */
+export interface TravellerSplash {
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  frame: number;
 }

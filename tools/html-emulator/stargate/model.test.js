@@ -7,8 +7,7 @@ import { ARRIVE_AT, CLOSING, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildVie
   setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight } from "./model.js";
 
 /** @returns {import("./model.js").Burst} */
-const burst = () => ({ frameCount: kawoosh.sheet.frame_count, fps: kawoosh.fps, fadeIn: [kawoosh.fadeIn[0] ?? 0, kawoosh.fadeIn[1] ?? 0],
-  iris: kawoosh.iris.map((i) => [i[0] ?? 0, i[1] ?? 0, i[2] ?? 0, i[3] ?? 0]) });
+const burst = () => ({ frameCount: kawoosh.sheet.frame_count, fps: kawoosh.fps, veilAlpha: kawoosh.veilAlpha });
 const model = () => Object.assign(createModel(burst()), { random: seeded(3) });
 /** @param {ReturnType<typeof model>} state @param {number} to @param {number} [step] */
 const run = (state, to, step = 1 / 60) => { for (let t = state.time + step; t <= to + 1e-9; t += step) update(state, t); };
@@ -27,15 +26,16 @@ test("opening: the open sound once, the burst's 48 frames, then the active veil"
   assert.deepEqual(drain(state), ["stargate-open.ogg"]);
 });
 
-test("the burst reveals the veil through the iris, then fades it in over fadeIn", () => {
+test("only the mist forms behind the crest, then the veil takes over during recoil", () => {
   const state = model();
   setGate(state, "activating");
   run(state, 2 / 15);
-  assert.ok(gateLook(state).iris, "an iris on frame 2");
+  assert.equal(gateLook(state).veilAlpha, 0);
   run(state, 41 / 15);
   const look = gateLook(state);
-  assert.equal(look.iris, undefined);
   assert.ok((look.veilAlpha ?? 0) > 0 && (look.veilAlpha ?? 0) < 1);
+  run(state, 45 / 15);
+  assert.equal(gateLook(state).veilAlpha, 1);
 });
 
 test("shutdown: the close sound, the opening reversed over 72 ticks, then closed", () => {
@@ -63,7 +63,7 @@ test("the veil light crests at 0.7 and settles at VEIL_LIGHT.intensity, 1.6 tile
   assert.equal(veilLight(state)?.size, 9.375 * SCRIPTS.gate.VEIL_LIGHT.scale);
 });
 
-test("a walk through: a crossing sound on entering and on arriving, TRANSIT_TICKS apart", () => {
+test("a walk through: a splash and a whoosh as he vanishes and as he appears, TRANSIT_TICKS + ARRIVAL_TICKS apart", () => {
   const state = model();
   setGate(state, "active");
   drain(state);
@@ -74,15 +74,16 @@ test("a walk through: a crossing sound on entering and on arriving, TRANSIT_TICK
     update(state, t);
     for (const file of drain(state)) heard.push([t, file]);
   }
-  assert.equal(heard.length, 2);
-  assert.ok(heard.every(([, f]) => /^stargate-person-[1-6]\.ogg$/.test(f)));
-  const gap = (heard[1]?.[0] ?? 0) - (heard[0]?.[0] ?? 0);
-  assert.ok(Math.abs(gap - TRIP_SECONDS) < 1 / 30, `gap ${gap}`);
+  assert.equal(heard.length, 4);
+  assert.equal(heard.filter(([, f]) => /^stargate-person-[1-6]\.ogg$/.test(f)).length, 2);
+  assert.equal(heard.filter(([, f]) => /^stargate-wagon-[1-6]\.ogg$/.test(f)).length, 2);
+  const gap = (heard[2]?.[0] ?? 0) - (heard[0]?.[0] ?? 0);
+  assert.ok(Math.abs(gap - TRIP_SECONDS - SCRIPTS.transfer.ARRIVAL_TICKS / 60) < 1 / 30, `gap ${gap}`);
   assert.equal(state.transfer, null, "finished");
 });
 
-test("the traveller comes out ARRIVE_AT (1.9 tiles) in front of the ring", () => {
-  assert.ok(Math.abs(ARRIVE_AT - 1.9) < 1e-9);
+test("the traveller comes out where he vanished, ARRIVE_AT (0.5 tiles) in front of the ring", () => {
+  assert.ok(Math.abs(ARRIVE_AT - 0.5) < 1e-9);
   const state = model();
   setGate(state, "active");
   startTransfer(state);
@@ -95,14 +96,16 @@ test("the traveller comes out ARRIVE_AT (1.9 tiles) in front of the ring", () =>
   assert.ok(first && Math.abs(first.y - (RING_Z + ARRIVE_AT)) < 0.2);
 });
 
-test("a vehicle uses the vehicle sound", () => {
+test("a vehicle uses the vehicle splash and a carriage's whoosh", () => {
   const state = model();
   state.traveller = "vehicle";
   setGate(state, "active");
   drain(state);
   startTransfer(state);
-  run(state, 5);
-  assert.deepEqual(drain(state), ["stargate-vehicle.ogg", "stargate-vehicle.ogg"]);
+  run(state, 8);
+  const heard = drain(state);
+  assert.equal(heard.filter((f) => f === "stargate-vehicle.ogg").length, 2);
+  assert.equal(heard.filter((f) => /^stargate-wagon-[1-6]\.ogg$/.test(f)).length, 2);
 });
 
 test("a train: one wagon sound per carriage on each side and the train body once per side", () => {
@@ -117,6 +120,25 @@ test("a train: one wagon sound per carriage on each side and the train body once
   assert.equal(leaving.filter((f) => f.startsWith("stargate-wagon-")).length, 3);
   assert.equal(leaving.filter((f) => f === "stargate-train-body.ogg").length, 1);
   assert.equal(state.train, null);
+});
+
+test("a long train keeps its body going until the last carriage has gone, then stops", () => {
+  const state = model();
+  state.rails = "double";
+  state.trainCars = 10;
+  setGate(state, "active");
+  drain(state);
+  startTrain(state, "in");
+  /** @type {[number, string][]} */
+  const heard = [];
+  for (let t = state.time; t < 30 && state.train; t += 1 / 60) {
+    update(state, t);
+    for (const file of drain(state)) heard.push([t, file]);
+  }
+  const loops = heard.filter(([, f]) => f === "stargate-train-body-loop.ogg").map(([t]) => t);
+  const wagons = heard.filter(([, f]) => f.startsWith("stargate-wagon-")).map(([t]) => t);
+  assert.ok(loops.length >= 2, `loops ${loops.length}`);
+  assert.ok(Math.max(...loops) <= Math.max(...wagons) + 1.1, "no loop long after the last carriage");
 });
 
 test("splashes play SPLASH_FRAMES at SPLASH_FRAMES / SPLASH_TICKS a tick, with a 48-tick light", () => {

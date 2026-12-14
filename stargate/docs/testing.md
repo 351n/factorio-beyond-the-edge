@@ -92,7 +92,7 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
   - A train whose next stop is not the gate its track leads into, or one driven by hand into a closed gate, jams there and its rest is wrecked. No transfer is left running and nothing is left at the first gate.
 - Supersonic modded 5-carriage trains (`max_speed = 9.0`, `braking_force = 200`, hyperfuel) enter cleanly and stay coupled across an immediate 180° curve right outside the partner gate's edge. This covers automatic trains with an empty gate wait condition across staggered 3-tick arrival phases, and trains driven by hand at 6.5 tiles/tick.
 - Carriages are taken only once behind the veil. Arrivals land behind the partner's veil.
-- The opening animation stops as the veil companions appear, so the two never draw together.
+- Both opening animations stop as the veil companions appear, so the two sets never draw together. The veil light reaches steady intensity before the last three frames.
 - A double-headed train pulls only with its forward locomotive.
 - `trains_limit = 0` holds automatic trains in `destination_full` until raised.
 - Cloning across surfaces keeps rolling-stock quality, burner progress, equipment shield and battery charge, cargo wagon bar and slot filters, quality items, spoilage, item tags, partial ammo, tool durability, `500 °C` fluid temperature, artillery shells, and temporary stops. It drops source-surface rail records.

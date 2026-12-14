@@ -60,18 +60,18 @@ def share(supply, factory, asks):
 # --- simulations -------------------------------------------------------------------------------
 
 def stargate_cycle():
-    """A precharged gate engages at 15 s, discharges for 1 s and forms its veil for 2 s."""
+    """A precharged gate engages at 15 s, discharges for 1 s and forms its veil for 3.2 s (192 ticks)."""
     capacity, upkeep, charge_rate, refill = 10e9, 1e9, 1e9, 200e6
     bank = Bank()
     rows = []
     for tick in range(int(75 * TPS)):
-        opened = tick >= 18 * TPS
+        opened = tick >= 16 * TPS + 192
         load = upkeep if opened else 0
         allowance = refill if opened else charge_rate
         ceiling = load + capacity * LEAK + allowance
         if 15 * TPS <= tick < 16 * TPS:
             load, ceiling = capacity * ACTIVATION, 0
-        elif 16 * TPS <= tick < 18 * TPS:
+        elif 16 * TPS <= tick < 16 * TPS + 192:
             ceiling = bank.charge * LEAK
         ask = bank.ask(capacity, load, ceiling)
         _, (got,) = share(1.5e9 + 300e6, 300e6, [ask])

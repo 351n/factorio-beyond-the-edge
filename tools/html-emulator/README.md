@@ -13,10 +13,10 @@ Browser pages that show each mod's building as the game draws it, with the game'
 The pages read the mod's files from the repository, so they need a web server rooted at the repository. Opening the HTML file directly does not work, because browsers block reading local files.
 
 ```sh
-python3 -m http.server 8791 --bind 127.0.0.1
+cd tools/html-emulator && npm run serve
 ```
 
-Then open `http://127.0.0.1:8791/tools/html-emulator/`. The pages need no build step. Pixi, the WebGL renderer, is committed in `vendor/`.
+Then open `http://127.0.0.1:8791/tools/html-emulator/`. The server (`serve.mjs`) turns caching off, so a reload always shows the current files. With a plain server such as `python3 -m http.server`, the browser can keep an old `game-data.json` next to new code and the page fails until a hard reload. The pages need no build step. Pixi, the WebGL renderer, is committed in `vendor/`.
 
 ## Using a page
 
@@ -45,11 +45,11 @@ Only the Stargate has a **Night** switch. The Warp Drive and the Growth Facility
 
 **Activate** plays the complete opening once. The rim lights up and the centre flares as the veil forms. The burst pulls back, rebounds, and settles into the active veil. Press **Activate** to replay it. The **Speed** slider slows the motion for inspection. A track makes the veil's transparency easier to judge.
 
-The [activation demo](http://127.0.0.1:8791/tools/html-emulator/stargate/?activate) uses the selected draft, candidate 45. The mod supplies the gate, active veil, and shutdown. The WebP adds the moving burst. Its JSON tells the emulator how to reveal the active veil behind the white band and how to bring it back during recoil. See the [design history and reproduction steps](../../stargate/docs/kawoosh.md) before replacing the two files.
+The [activation demo](http://127.0.0.1:8791/tools/html-emulator/stargate/?activate) uses the same source as the game's opening. The WebP carries the moving mist from ignition through recoil. Its JSON gives the strength of the active veil on each frame. The mod supplies the gate, active veil, and shutdown. See the [design history and reproduction steps](../../stargate/docs/kawoosh.md) before replacing the two files.
 
 ## Principles
 
-- **The game's files.** By default each page loads the same PNG sheets the mod ships (`<mod>/graphics/`) and reads each sheet's size, offset, and frame layout from the `.lua` file next to it, as the prototypes do with `util.sprite_load`. Sounds come from `<mod>/resources/audio/`. The draft Stargate activation described above is the exception.
+- **The game's files.** By default each page loads the same PNG sheets the mod ships (`<mod>/graphics/`) and reads each sheet's size, offset, and frame layout from the `.lua` file next to it, as the prototypes do with `util.sprite_load`. Sounds come from `<mod>/resources/audio/`. The Stargate activation described above is the exception.
 - **The game's rules, read from the game.** Each page's `game-data.json` holds the constants of the mod's scripts and the values of its resolved prototypes: frame counts, blend modes, glow flags, tints, animation speeds, timings, and sounds. `npm run game-data` regenerates it with Factorio, and the tests fail when it is stale. Draw order and the few values the mod does not define stay in the page code, each with a comment.
 - **Game time.** Animations run at 60 ticks a second, and frame timing follows the prototype's `animation_speed`. The Speed slider scales game time.
 - **Night as in the game.** At night the world is multiplied by a lightmap of the ambient colour, the game's lights, and every `draw_as_glow` layer, as Factorio does. Compared with a game screenshot at midnight, the Stargate's colours match to within two levels out of 255.

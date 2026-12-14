@@ -1,15 +1,15 @@
 -- Sending a traveller through a gate: a character on foot, a car, tank, or spidertron with whoever
 -- rides it (or nobody, or driven remotely), or a biter, spitter, or pentapod. Entering an open portal
 -- takes the traveller out of the
--- world for TRANSIT_TICKS: it waits on a hidden limbo surface while the veil ripples from where it
--- went in (the bte-stargate-passage animation), and its player watches the gate in a cutscene, which
+-- world for TRANSIT_TICKS: it waits on a hidden limbo surface while a glow the shape of the traveller
+-- fades where it went in, and its player watches the gate in a cutscene, which
 -- holds the camera still and ignores movement keys. Then the camera cuts to the partner gate (or back
--- to the sending gate if the partner is gone), where the same ripples play backwards over ARRIVAL_TICKS
--- (bte-stargate-arrival), converging on the point the character steps out of at their end. It then
+-- to the sending gate if the partner is gone), where the same glow shines for ARRIVAL_TICKS on the
+-- spot the traveller steps out of, then fades on it. It then
 -- runs EXIT_DISTANCE tiles out of the
 -- ring, walked by script each tick while a second cutscene follows it, so the keys still do nothing.
 -- A gate with no partner sends the traveller to a random destination instead (scripts/destinations.lua),
--- picked as it steps in; there is no gate there, so the reversed ripples play in mid-air and there is no run out.
+-- picked as it steps in; there is no gate there, so the glow shines in mid-air and there is no run out.
 -- Skipping a cutscene (its usual key) cuts the wait or the run short; the trip still completes.
 -- Only players riding their own character, on foot or in the vehicle, get the cutscenes. Vehicles keep
 -- their crew, cargo, fuel, and equipment through a cross-surface teleport (measured headless). Units
@@ -28,25 +28,24 @@ local LIMBO = "bte-stargate-limbo"
 local LIMBO_SIZE = 512
 local SLOT_SPACING = 10
 local SLOTS_PER_ROW = 20
--- The passage animation's length: 32 frames over two 64-tick veil loops (models/stargate.js).
+-- How long the traveller is away, and how long the glow shines where it comes out before it does.
 local TRANSIT_TICKS = 128
-local PASSAGE_FRAMES = 32
--- The reversed ripples play at twice the speed (prototypes/entities.lua, bte-stargate-arrival).
 local ARRIVAL_TICKS = 64
--- Where the ripples converge, relative to the gate origin they are drawn for: the veil's centre is
--- 0.67 tiles south of it and one east (the sprite shift), and the point (models/stargate.js,
--- drawPassage) 1.69 tiles below that. Standing a traveller's feet one tile further down puts the point
--- on its body.
-local ORIGIN_TO_BODY = {x = 1, y = 3.36}
--- Ticks after the camera reaches the arrival gate before its sound plays (see arrive()).
-local SOUND_DELAY = 3
-local EXIT_DISTANCE = 5
+-- The glow's fade: lights of equal intensity ending one after another, as a light cannot fade itself.
+-- Half as long again as a train carriage's splash light.
+local FADE_TICKS = {23, 45, 68}
+local FADE_INTENSITY = 0.35
+local ARRIVAL_INTENSITY = 0.6
+-- How far the traveller runs out from where it appears, to the same spot as when it appeared in
+-- front of the portal and ran 5 tiles.
+local EXIT_DISTANCE = 6.5
 -- A car or tank leaving the ring is driven at this many tiles a tick (a running character's speed).
 local DRIVE_SPEED = 0.15
 -- Gives up the run out after this long, should something block it.
 local EXIT_TICKS = 150
--- How long an arriving spidertron is not sent back through the gate it came out of
--- (Transfer.can_enter): its body can come down inside the ring while its legs settle.
+-- Travellers come out inside the portal (Gate.arrival), so the gate they came out of does not take
+-- them back until they have been out of its portal this long (Transfer.can_enter). A spidertron's
+-- body can also come down inside the ring while its legs settle.
 local ARRIVED_TICKS = 60
 -- Cutscenes wait this much longer than the script needs, so they never end on their own first.
 local SLACK = 300
@@ -194,22 +193,53 @@ local function in_cutscene(watchers)
   return list
 end
 
--- Plays `animation` once over `ticks`, starting on its first frame whatever the tick, drawn as over a
--- gate whose position (origin) is `origin`.
-local function play(animation, surface, origin, ticks)
-  local speed = PASSAGE_FRAMES / ticks
-  -- A bright cyan flash of light on the surroundings, centred on the veil's middle on screen (the
-  -- gate's centre is origin + (1, 1), the ring 2 tiles south, its centre about 1.6 tiles up).
-  local position = origin.x and origin or {x = origin[1], y = origin[2]}
-  rendering.draw_light({sprite = "utility/light_medium", scale = 5, intensity = 1, color = {0.3, 0.85, 1},
-    surface = surface, target = {position.x + 1, position.y + 1.4}, time_to_live = math.min(ticks, 60)})
-  return rendering.draw_animation({
-    animation = animation, target = origin, surface = surface,
+-- The glow's shape for `entity`: {light sprite, light scale, how far above the entity's position its
+-- middle sits, splash x_scale, splash y_scale}. The splash is the trains' (bte-stargate-splash, whose
+-- column is about 3.8 tiles wide and 7.75 tall at scale 1) shrunk to the traveller. A person gets a
+-- tall oval about its height (the round light sprite is 4 tiles across at scale 1, the tall one 2 by
+-- 4); anything else a round one about the size of its selection box and a splash wider than it is
+-- tall, so a car, tank, spidertron, or modded vehicle each casts its own. A spidertron's body stands
+-- high on its legs, so its glow is larger and raised.
+local function glow_shape(entity)
+  local box = entity.prototype.selection_box
+  local width, height = box.right_bottom.x - box.left_top.x, box.right_bottom.y - box.left_top.y
+  if entity.type == "character" then
+    return {"bte-stargate-traveller-tall", math.max(0.6, height * 0.5), -1, 1.3 / 3.8, math.max(1.6, height * 1.8) / 7.75}
+  end
+  local size = math.max(width, height)
+  local scale = size * 0.45 + 0.2
+  local lift = (box.left_top.y + box.right_bottom.y) / 2
+  local tall = size
+  if entity.type == "spider-vehicle" then
+    scale, lift, tall = scale * 1.5, lift - 1.5, size * 2
+  end
+  return {"bte-stargate-traveller-round", scale, lift, size * 1.2 / 3.8, tall / 7.75}
+end
+
+-- The trains' splash, shrunk to the traveller, at `position` (a body point) from its brightest frame,
+-- as the traveller vanishes or appears right then (railway.lua SPLASH_PEAK_TICKS). It plays
+-- SPLASH_STRETCH times slower than a carriage's, so its afterglow lasts half as long again.
+local SPLASH_FRAMES, SPLASH_TICKS, SPLASH_PEAK_TICKS = 16, 64, 16
+local SPLASH_STRETCH = 1.5
+local function splash(shape, surface, position)
+  local speed = SPLASH_FRAMES / (SPLASH_TICKS * SPLASH_STRETCH)
+  local start = SPLASH_PEAK_TICKS * SPLASH_FRAMES / SPLASH_TICKS
+  rendering.draw_animation({
+    animation = "bte-stargate-traveller-splash", target = position, surface = surface,
     -- Over the veil's front part (elevated-higher-object), which would dim it.
-    render_layer = "explosion", animation_speed = speed,
-    animation_offset = (PASSAGE_FRAMES - (game.tick * speed) % PASSAGE_FRAMES) % PASSAGE_FRAMES,
-    time_to_live = ticks
+    render_layer = "explosion", animation_speed = speed, x_scale = shape[4] or 0.35, y_scale = shape[5] or 0.4,
+    animation_offset = (start - (game.tick * speed) % SPLASH_FRAMES) % SPLASH_FRAMES,
+    time_to_live = (SPLASH_TICKS - SPLASH_PEAK_TICKS) * SPLASH_STRETCH
   })
+end
+
+-- The glow fading on `target` (an entity, followed, or a position) over FADE_TICKS.
+local function fade(shape, surface, target)
+  local sprite, scale = shape[1], shape[2]
+  for _, ticks in pairs(FADE_TICKS) do
+    rendering.draw_light({sprite = sprite, scale = scale, intensity = FADE_INTENSITY, color = CYAN,
+      surface = surface, target = target, time_to_live = ticks})
+  end
 end
 
 -- A player driving a tank or spidertron remotely is put out of it as it enters: otherwise the remote
@@ -241,9 +271,12 @@ local function allowed(entity, surface)
   return true
 end
 
--- Whether `entity` may be sent through `record`'s gate: not a spidertron still leaving that gate
--- after arriving there. Other travellers, other gates, and other spidertrons are never held.
--- Entries saved before the hold named its gate were plain ticks; they are treated as expired.
+-- Whether `entity` may be sent through `record`'s gate: not while it is still leaving that gate after
+-- arriving there. It is only asked while the traveller is in the portal, so each refusal renews the
+-- hold, which then runs out ARRIVED_TICKS after the traveller has left the portal. A traveller
+-- standing still where it came out stays put; it must step out and back in to travel again. Other
+-- gates are never held. Entries saved before the hold named its gate were plain ticks; they are
+-- treated as expired.
 function Transfer.can_enter(entity, record)
   local arrived = storage.arrived
   local hold = arrived and entity.unit_number and arrived[entity.unit_number]
@@ -251,13 +284,17 @@ function Transfer.can_enter(entity, record)
     return true
   end
   if type(hold) == "table" and game.tick < hold.until_tick then
-    return hold.gate ~= record.entity.unit_number
+    if hold.gate ~= record.entity.unit_number then
+      return true
+    end
+    hold.until_tick = game.tick + ARRIVED_TICKS
+    return false
   end
   arrived[entity.unit_number] = nil
   return true
 end
 
--- Holds an arriving spidertron at `gate` (the entity it came out of) for ARRIVED_TICKS.
+-- Holds an arriving traveller at `gate` (the entity it came out of) for ARRIVED_TICKS.
 function Transfer.mark_arrived(entity, gate)
   storage.arrived = storage.arrived or {}
   for unit_number, hold in pairs(storage.arrived) do
@@ -265,7 +302,7 @@ function Transfer.mark_arrived(entity, gate)
       storage.arrived[unit_number] = nil
     end
   end
-  if entity.type == "spider-vehicle" and entity.unit_number then
+  if entity.unit_number then
     storage.arrived[entity.unit_number] = {gate = gate.unit_number, until_tick = game.tick + ARRIVED_TICKS}
   end
 end
@@ -320,10 +357,16 @@ function Transfer.start(entity, record)
   local id = storage.next_transfer
   storage.next_transfer = id + 1
   local surface, gate = record.entity.surface, record.entity.position
-  local passage = play("bte-stargate-passage", surface, gate, TRANSIT_TICKS)
-  -- The same crossing sound plays going in and coming out.
+  local shape = glow_shape(entity)
+  local body = {entity.position.x, entity.position.y + shape[3]}
+  splash(shape, surface, body)
+  fade(shape, surface, body)
+  -- Each crossing mixes a splash with the whoosh of a train carriage (both picked at random), going in
+  -- and coming out.
   local crossing = entity.type == "character" and "bte-stargate-person" or "bte-stargate-vehicle"
+  local whoosh = "bte-stargate-wagon"
   surface.play_sound({path = crossing, position = {gate.x + 1, gate.y + 1}})
+  surface.play_sound({path = whoosh, position = {gate.x + 1, gate.y + 1}})
   local watchers = watching(entity)
   for _, watcher in pairs(watchers) do
     cutscene(game.get_player(watcher.player), {position = {gate.x + 1, gate.y + 1 + VIEW_Y}, transition_time = 20,
@@ -344,8 +387,8 @@ function Transfer.start(entity, record)
   end
   storage.transfers[id] = {
     entity = entity, watchers = watchers, from = record.entity.unit_number,
-    to = partner and partner.entity.unit_number, random = random, start = game.tick, passage = passage,
-    origin = origin, crossing = crossing
+    to = partner and partner.entity.unit_number, random = random, start = game.tick, shape = shape,
+    origin = origin, crossing = crossing, whoosh = whoosh
   }
 end
 
@@ -407,9 +450,11 @@ local function landing(transfer)
   return fallback_landing(transfer.entity)
 end
 
--- Leaving is over: the camera moves to the arrival gate while the reversed ripples play on it.
+-- Leaving is over: the camera moves to the arrival gate while the glow shines where the traveller
+-- will step out.
 local function arrive(id, transfer)
-  if transfer.passage.valid then
+  -- Transfers saved before the glow still hold the old ripple animation.
+  if transfer.passage and transfer.passage.valid then
     transfer.passage.destroy()
   end
   transfer.arriving = game.tick
@@ -417,11 +462,11 @@ local function arrive(id, transfer)
   if not surface then
     return
   end
-  if gate then
-    transfer.passage = play("bte-stargate-arrival", surface, gate.position, ARRIVAL_TICKS)
-  else
-    -- No gate: the ripples converge in mid-air on the spot where the traveller appears.
-    transfer.passage = play("bte-stargate-arrival", surface, {position.x - ORIGIN_TO_BODY.x, position.y - ORIGIN_TO_BODY.y}, ARRIVAL_TICKS)
+  local shape = transfer.shape or (transfer.entity.valid and glow_shape(transfer.entity))
+  if shape then
+    transfer.shape = shape
+    transfer.passage = rendering.draw_light({sprite = shape[1], scale = shape[2], intensity = ARRIVAL_INTENSITY,
+      color = CYAN, surface = surface, target = {position.x, position.y + shape[3]}, time_to_live = ARRIVAL_TICKS})
   end
   local watchers = in_cutscene(transfer.watchers)
   if transfer.entity.valid and #watchers > 0 then
@@ -439,8 +484,9 @@ local function arrive(id, transfer)
     end
     transfer.entity.teleport(parking(id, transfer.entity), limbo())
   end
-  -- The arrival sound waits a few ticks (update()): a player only hears sounds on the surface it is
-  -- on, and one played in the tick its camera changed surface was not heard.
+  -- The arrival sound plays as the traveller appears (finish()), ARRIVAL_TICKS later. A player only
+  -- hears sounds on the surface it is on, and one played in the tick its camera changed surface was
+  -- not heard, so it could not play now anyway.
   transfer.sound = {surface = surface.index, position = gate and {gate.position.x + 1, gate.position.y + 1} or position}
 end
 
@@ -455,6 +501,7 @@ local function sound_arrival(transfer)
   local travelling = {}
   -- Transfers saved before the crossing sounds keep the old arrival sound.
   local path = transfer.crossing or "bte-stargate-arrive"
+  local whoosh = transfer.whoosh
   for _, watcher in pairs(transfer.watchers) do
     travelling[watcher.player] = true
   end
@@ -462,8 +509,10 @@ local function sound_arrival(transfer)
     if travelling[player.index] then
       -- The traveller hears it at full volume wherever its camera is.
       player.play_sound({path = path})
+      if whoosh then player.play_sound({path = whoosh}) end
     elseif player.surface == surface then
       player.play_sound({path = path, position = sound.position})
+      if whoosh then player.play_sound({path = whoosh, position = sound.position}) end
     end
   end
 end
@@ -490,6 +539,9 @@ local function finish(id, transfer)
     transfer.passage.destroy()
   end
   storage.transfers[id] = nil
+  if transfer.sound then
+    sound_arrival(transfer)
+  end
   local watchers = in_cutscene(transfer.watchers)
   local entity = transfer.entity
   if not entity.valid then
@@ -513,8 +565,9 @@ local function finish(id, transfer)
   if entity.type ~= "character" then
     entity.disabled_by_script = false
   end
-  rendering.draw_light({sprite = "utility/light_medium", target = entity, surface = surface,
-    scale = 2, intensity = 1, color = CYAN, time_to_live = 40})
+  local shape = transfer.shape or glow_shape(entity)
+  splash(shape, surface, {entity.position.x, entity.position.y + shape[3]})
+  fade(shape, surface, {entity = entity, offset = {0, shape[3]}})
   if not gate then
     -- Nowhere to run out of.
     leave_all(transfer.watchers)
@@ -549,9 +602,6 @@ function Transfer.update()
   local tick = game.tick
   for id, transfer in pairs(storage.transfers) do
     if transfer.arriving then
-      if transfer.sound and tick - transfer.arriving >= SOUND_DELAY then
-        sound_arrival(transfer)
-      end
       if tick - transfer.arriving >= ARRIVAL_TICKS then
         finish(id, transfer)
       end

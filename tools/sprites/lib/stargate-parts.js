@@ -893,7 +893,7 @@ function veil(root) {
 
 // The veil's cover colour, its deep pool, and the back veil's opacity.
 const VEIL_COVER_COLOR = 0x06283c;
-const VEIL_BACK = 0.5;
+export const VEIL_BACK = 0.5;
 
 /**
  * The front veil's share at height `u` of the unit disc (-1 bottom, 1 top): none over the bottom 10%,
@@ -905,7 +905,7 @@ const VEIL_BACK = 0.5;
  * fades into the portal, while anything up to about two tiles tall in front of it only ever
  * overlaps the clear bottom; neither needs sorting or a split.
  */
-function veilFront(u) {
+export function veilFront(u) {
   return smooth((u + 0.8) / 1.6);
 }
 

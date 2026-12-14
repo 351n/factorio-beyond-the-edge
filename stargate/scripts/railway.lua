@@ -613,6 +613,8 @@ end
 -- vanishing, which on screen happens earlier, once its centre passes the ring's line and it is drawn
 -- behind the ring and the veil.
 local SPLASH_PEAK_TICKS = 16
+-- How often the train body's loop is replayed while a train passes (prototypes/entities.lua).
+local BODY_TICKS = 60
 -- The departing carriage is seen to vanish a little after its centre passes the line, so its splash
 -- starts later than the peak alone would say (tuned in game).
 local DEPART_LEAD_TICKS = 11
@@ -1464,9 +1466,10 @@ function Railway.update()
         if flashed < 1 and (front_y + rear) / 2 <= c.y + RING_PLANE + speed * DEPART_LEAD_TICKS then
           flashed = 1
           splash(record, layout(record).depart, "bte-stargate-wagon")
-          -- One quiet liquid body under the whole train, once per transfer on each side.
+          -- One quiet liquid body under the whole train on each side: it starts with the first
+          -- carriage, and its loop is replayed below while the rest pass.
           if not transfer.body_in then
-            transfer.body_in = true
+            transfer.body_in = game.tick
             record.entity.surface.play_sound({path = "bte-stargate-train-body", position = {c.x, c.y + RING_PLANE}})
           end
         end
@@ -1474,9 +1477,21 @@ function Railway.update()
           flashed = 2
           splash(target, layout(target).arrive, "bte-stargate-wagon")
           if not transfer.body_out then
-            transfer.body_out = true
+            transfer.body_out = game.tick
             local t = center(target)
             target.entity.surface.play_sound({path = "bte-stargate-train-body", position = {t.x, t.y + RING_PLANE}})
+          end
+        end
+        -- Sounds cannot be stopped, so the body is kept going in BODY_TICKS steps, each a short piece
+        -- that fades out on its own: it stops a second or so after the last carriage has passed.
+        -- Transfers saved before this hold `true` and are not continued.
+        for _, side in pairs({"body_in", "body_out"}) do
+          local at = transfer[side]
+          if type(at) == "number" and game.tick - at >= BODY_TICKS then
+            transfer[side] = game.tick
+            local gate = side == "body_in" and record or target
+            local g = center(gate)
+            gate.entity.surface.play_sound({path = "bte-stargate-train-body-loop", position = {g.x, g.y + RING_PLANE}})
           end
         end
         transfer.flashed[front.unit_number] = flashed

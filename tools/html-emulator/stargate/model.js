@@ -1,9 +1,9 @@
 // The Stargate's state over time: construction, the gate's states, a walk through, and a train
 // through a station gate, as scripts/gate.lua, transfer.lua, and railway.lua run them, with their
-// constants from game-data.json. The opening uses the draft burst (kawoosh.json), passed in.
+// constants from game-data.json. The opening uses the burst timing from kawoosh.json.
 // Time is in game seconds. No DOM or Pixi here: tests run it in Node.
 /** @import { LightOptions, Rgb, SoundEvent } from "../common/types.ts" */
-/** @import { Carriage, GateLook, GateState, Phase, Rails, Train, Transfer, TransferPose, Traveller } from "./types.ts" */
+/** @import { Carriage, GateLook, GateState, Phase, Rails, Train, Transfer, TransferPose, Traveller, TravellerSplash } from "./types.ts" */
 import { rgb, sheetData } from "../common/game-data.js";
 import { frameAt, smoothstep } from "../common/math.js";
 import data from "./game-data.json" with { type: "json" };
@@ -28,13 +28,15 @@ export const CLOSING = G.TRANSITIONS.closing;
 /** `utility/light_medium` is 300 px at 32 px a tile: 9.375 tiles across at scale 1. */
 const LIGHT_MEDIUM_TILES = 9.375;
 
-// The trip (scripts/transfer.lua): the passage over TRANSIT_TICKS while the traveller waits, then
-// the arrival (the passage reversed at double speed) over ARRIVAL_TICKS at the partner; the traveller
-// appears in front of the ring (PORTAL_FRONT + its half length + ARRIVAL_MARGIN) and drives or runs
+// The trip (scripts/transfer.lua): a glow the traveller's shape fades where it went in, it waits
+// TRANSIT_TICKS, then the glow shines ARRIVAL_TICKS at the partner and fades on it; the traveller
+// appears where he vanished, ARRIVAL_DY in front of the ring, and drives or runs
 // EXIT_DISTANCE out at DRIVE_SPEED.
 export const TRIP_SECONDS = T.TRANSIT_TICKS / 60;
 export const ARRIVAL_SECONDS = T.ARRIVAL_TICKS / 60;
-export const ARRIVE_AT = G.PORTAL_FRONT + PROTOTYPES.character_extent + G.ARRIVAL_MARGIN;
+export const ARRIVE_AT = G.ARRIVAL_DY;
+/** Where he vanishes, as he walks in: where he appears at the other end (Gate entry_front). */
+const VANISH_Y = RING_Z + ARRIVE_AT;
 export const RUN_SPEED = T.DRIVE_SPEED * 60;
 // Stand-ins: the engineer walks in at 2.2 tiles a second from 5 tiles out.
 const WALK_SPEED = 2.2, WALK_FROM = 5;
@@ -44,11 +46,54 @@ const WALK_SPEED = 2.2, WALK_FROM = 5;
 export const TRAIN = { spacing: RW.EASE_LENGTH, length: 5.2, height: 1.6, start: RW.EDGE + 4, hold: 4.6 };
 export const SPLASH_SECONDS = RW.SPLASH_TICKS / 60;
 /** The splash light (railway.lua `splash`): light_medium at scale 3.5, for 48 ticks. */
+/**
+ * The traveller's glow (transfer.lua glow_shape) for the emulator's two travellers: the tall sprite
+ * (2 by 4 tiles) at half the character's 1.6-tile selection box, lifted a tile; the round one (4
+ * tiles) at 0.45 times the tank's 2.6-tile box plus 0.2. Fades as lights of FADE_INTENSITY end after
+ * FADE_TICKS; shines at ARRIVAL_INTENSITY while arriving.
+ */
+const GLOW = {
+  person: { size: 2 * 0.8, height: 4 * 0.8, lift: -1, scaleX: 1.3 / 3.8, scaleY: 1.6 * 1.8 / 7.75 },
+  vehicle: { size: 4 * (2.6 * 0.45 + 0.2), height: 4 * (2.6 * 0.45 + 0.2), lift: 0, scaleX: 2.6 * 1.2 / 3.8, scaleY: 2.6 / 7.75 }
+};
+const FADE_TICKS = [23, 45, 68], FADE_INTENSITY = 0.35, ARRIVAL_INTENSITY = 0.6;
+const GLOW_COLOR = /** @type {Rgb} */ ([0.35, 0.85, 1]);
+
+/**
+ * The glow at ground point y, `ticks` into its fade (or shining, with `ticks` null).
+ * @param {State} state
+ * @param {number} y
+ * @param {number | null} ticks
+ * @returns {LightOptions}
+ */
+function glow(state, y, ticks) {
+  const { size, height, lift } = GLOW[state.traveller];
+  const intensity = ticks === null ? ARRIVAL_INTENSITY : FADE_TICKS.filter((end) => ticks < end).length * FADE_INTENSITY;
+  return { x: 0, y: y + lift, size, height, intensity, color: GLOW_COLOR };
+}
+
+/**
+ * The trains' splash shrunk to the traveller (transfer.lua `splash`), from its brightest frame, `ticks`
+ * after he vanished or appeared at ground point y; null once it has played.
+ * @param {State} state
+ * @param {number} y
+ * @param {number} ticks
+ * @returns {TravellerSplash | null}
+ */
+function travellerSplash(state, y, ticks) {
+  const { SPLASH_FRAMES, SPLASH_TICKS, SPLASH_PEAK_TICKS } = RW;
+  // Played SPLASH_STRETCH times slower than a carriage's, for a longer afterglow.
+  const stretched = ticks / T.SPLASH_STRETCH;
+  if (ticks < 0 || stretched >= SPLASH_TICKS - SPLASH_PEAK_TICKS) return null;
+  const { lift, scaleX, scaleY } = GLOW[state.traveller];
+  return { y: y + lift, scaleX, scaleY, frame: Math.floor((stretched + SPLASH_PEAK_TICKS) * SPLASH_FRAMES / SPLASH_TICKS) };
+}
+
 const SPLASH_LIGHT = { scale: 3.5, intensity: 0.9, color: /** @type {Rgb} */ ([0.3, 0.85, 1]), ticks: 48 };
 
-/** @typedef {{ frameCount: number, fps: number, fadeIn: readonly [number, number], iris: readonly (readonly [number, number, number, number] | null)[] }} Burst */
+/** @typedef {{ frameCount: number, fps: number, veilAlpha: readonly number[] }} Burst */
 
-/** @param {Burst} burst the draft opening's timing and veil handover */
+/** @param {Burst} burst the opening's timing and veil handover */
 export function createModel(burst) {
   return {
     burst,
@@ -158,11 +203,9 @@ export function gateLook(state) {
   const since = state.time - state.gateSince;
   switch (state.gate) {
     case "activating": {
-      const { fps, frameCount, fadeIn: [start, end] } = state.burst;
+      const { fps, frameCount, veilAlpha } = state.burst;
       const burst = Math.min(frameCount - 1, frameAt(since, fps));
-      const iris = state.burst.iris[burst] ?? null;
-      return { alpha: Math.min(1, since / 0.35), burst, ...(iris ? { iris } : {}),
-        veilAlpha: iris ? 1 : Math.max(0, Math.min(1, (burst - start) / (end - start))) };
+      return { alpha: Math.min(1, since / 0.35), burst, veilAlpha: veilAlpha[burst] ?? 0 };
     }
     case "active": return { alpha: 1 };
     case "closing": return { alpha: 1 - since / (CLOSING.ticks / 60), closing: since };
@@ -191,9 +234,9 @@ export function veilLight(state) {
   const { scale, intensity: steady, color } = G.VEIL_LIGHT;
   let intensity = steady;
   if (state.gate === "activating") {
-    const t = Math.max(0, Math.min(1, (state.time - state.gateSince) * 60 / G.VEIL_FORM_TICKS));
-    const crest = 0.8, peak = 0.7;
-    intensity = t <= crest ? peak * smoothstep(t / crest) : peak + (steady - peak) * smoothstep((t - crest) / (1 - crest));
+    const t = (state.time - state.gateSince) * 60;
+    const crest = 0.8 * G.VEIL_FORM_TICKS, peak = 0.7;
+    intensity = t <= crest ? peak * smoothstep(t / crest) : peak + (steady - peak) * smoothstep((t - crest) / (G.VEIL_LIGHT_STEADY - crest));
   }
   return { x: 0, y: RING_Z - G.VEIL_LIGHT_UP, size: LIGHT_MEDIUM_TILES * scale, intensity, color: rgb(color, "VEIL_LIGHT") };
 }
@@ -210,12 +253,15 @@ function updateTransfer(state) {
     if (y < -8) state.transfer = null;
     return;
   }
-  if (y > RING_Z) return;
-  const after = (RING_Z - y) / WALK_SPEED;
-  // The same crossing sound as he steps in, and again when the trip ends at the partner.
-  const cross = () => state.traveller === "person" ? sound(state, "person") : sound(state, "vehicle");
+  if (y > VANISH_Y) return;
+  const after = (VANISH_Y - y) / WALK_SPEED;
+  // A random splash with a carriage's whoosh as he vanishes, and again as he appears at the partner.
+  const cross = () => {
+    sound(state, state.traveller === "person" ? "person" : "vehicle");
+    sound(state, "wagon");
+  };
   if (!transfer.departed) { transfer.departed = true; cross(); }
-  if (after >= TRIP_SECONDS && !transfer.arrived) { transfer.arrived = true; cross(); }
+  if (after >= TRIP_SECONDS + ARRIVAL_SECONDS && !transfer.arrived) { transfer.arrived = true; cross(); }
   const run = (after - TRIP_SECONDS - ARRIVAL_SECONDS) * RUN_SPEED;
   if (run > T.EXIT_DISTANCE + 2) state.transfer = null;
 }
@@ -231,28 +277,30 @@ export function transferPose(state) {
   const t = state.time - transfer.at;
   const y = RING_Z + WALK_FROM - t * WALK_SPEED;
   if (state.gate !== "active" && state.gate !== "activating") return { y, alpha: 1, walk: t * 2.5, label: "Gate closed: nothing happens" };
-  if (y > RING_Z) return { y, alpha: 1, walk: t * 2.5, label: "Walking into the portal…" };
-  const after = (RING_Z - y) / WALK_SPEED;
-  // Departure: he fades into the veil as the passage plays (PASSAGE_FRAMES over TRANSIT_TICKS).
+  if (y > VANISH_Y) return { y, alpha: 1, walk: t * 2.5, label: "Walking into the portal…" };
+  const after = (VANISH_Y - y) / WALK_SPEED;
+  // Departure: he fades into the veil, leaving a fading glow his shape.
   if (after < TRIP_SECONDS) {
-    return { y: RING_Z, alpha: Math.max(0, 1 - after * 6), walk: t * 2.5, passage: Math.floor(after * T.PASSAGE_FRAMES / TRIP_SECONDS),
+    return { y: VANISH_Y, alpha: Math.max(0, 1 - after * 6), walk: t * 2.5, glow: glow(state, VANISH_Y, after * 60),
+      splash: travellerSplash(state, VANISH_Y, after * 60),
       label: "In transit… (the gate he left)" };
   }
-  // Arrival at the partner: the ripples converge (the passage reversed over ARRIVAL_TICKS).
+  // Arrival at the partner: the glow shines where he will step out.
   const arrived = after - TRIP_SECONDS;
   if (arrived < ARRIVAL_SECONDS) {
-    return { y: RING_Z, alpha: 0, walk: 0, passage: T.PASSAGE_FRAMES - 1 - Math.floor(arrived * T.PASSAGE_FRAMES / ARRIVAL_SECONDS),
-      label: "Arriving at the paired gate…" };
+    return { y: RING_Z, alpha: 0, walk: 0, glow: glow(state, RING_Z + ARRIVE_AT, null), label: "Arriving at the paired gate…" };
   }
   const run = (arrived - ARRIVAL_SECONDS) * RUN_SPEED;
-  return { y: RING_Z + ARRIVE_AT + Math.min(run, T.EXIT_DISTANCE), alpha: 1, walk: run < T.EXIT_DISTANCE ? t * 5 : 0, south: true,
+  const out = RING_Z + ARRIVE_AT + Math.min(run, T.EXIT_DISTANCE);
+  return { y: out, alpha: 1, walk: run < T.EXIT_DISTANCE ? t * 5 : 0, south: true, glow: glow(state, out, (arrived - ARRIVAL_SECONDS) * 60),
+    splash: travellerSplash(state, RING_Z + ARRIVE_AT, (arrived - ARRIVAL_SECONDS) * 60),
     label: "Arrived: runs out of the paired gate" };
 }
 
 // --- trains (scripts/railway.lua): carriages driven north up the departure lane, each vanishing
 // behind the veil with a splash and the wagon sound; at the partner (this gate standing in for it)
-// each appears on the arrival lane with a splash and the same sound. The train body plays once on
-// each side with the first carriage. `only` shows one side: "in" (leaving) or "out" (arriving).
+// each appears on the arrival lane with a splash and the same sound. The train body starts on each
+// side with the first carriage, and its loop replays every BODY_TICKS until the last has gone. `only` shows one side: "in" (leaving) or "out" (arriving).
 
 /** @param {State} state */
 export function trainLanes(state) {
@@ -286,6 +334,15 @@ function updateTrain(state, dt) {
       if (arrives) { sound(state, "wagon"); if (i === 0) sound(state, "train-body"); }
     }
     if (rear <= RING_Z) tr.gone[i] ??= now;
+  }
+  const started = tr.come[0] ?? tr.flash[0];
+  if (started !== undefined && tr.gone[count - 1] === undefined) {
+    tr.body ??= started;
+    if (now - tr.body >= RW.BODY_TICKS / 60) {
+      tr.body = now;
+      if (leaves) sound(state, "train-body-loop");
+      if (arrives) sound(state, "train-body-loop");
+    }
   }
   const last = tr.gone[count - 1];
   if (last !== undefined && now - last > (arrives ? 2.5 : SPLASH_SECONDS)) state.train = null;
