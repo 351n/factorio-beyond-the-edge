@@ -3,13 +3,13 @@
 // stargate/docs/kawoosh.md). The finished gate is drawn in the game's layers: the floor under
 // everything, the building (with the lights below the ring's top), the back veil, travellers and
 // trains, the upper arc with its own lights, then the front veil and the effects over it.
-/** @import { Bounds, Model, Rgb, Sheet, SheetOptions } from "../common/types.ts" */
+/** @import { Bounds, Model, Rgb, Sheet, SheetMeta, SheetOptions } from "../common/types.ts" */
 /** @import { Painter } from "../common/painter.js" */
 /** @import { Action, Choice, Slider, Toggle } from "../common/ui.js" */
 /** @import { BurstJson, Carriage, GateLook, GateState, Phase, Rails, Traveller } from "./types.ts" */
 /** @import { Texture } from "pixi.js" */
 /** @import { Burst } from "./model.js" */
-import { loadFloor, loadModel, loadSprites, loadTexture, makeSheet, params, request } from "../common/assets.js";
+import { REPO, loadFloor, loadModel, loadSprites, loadTexture, makeSheet, params, request } from "../common/assets.js";
 import { SoundBank } from "../common/audio.js";
 import { frameAt, parseVariant, seeded } from "../common/math.js";
 import { rgbNumber } from "../common/painter.js";
@@ -27,6 +27,35 @@ const TILE = 64;
 const NIGHT = [0.19, 0.12, 0.21];
 // Layers that belong to the portal artwork, moved by VEIL_DY with it.
 const VEIL_LAYERS = /^((?:cover|glow)-veil-(?:back|front)|glow-splash)$/;
+
+/** The lamp pieces each track layout leaves in view (prototypes/entities.lua glows). */
+const LANE_PIECES = { off: ["centre", "sides", "both"], single: ["sides"], double: ["centre"] };
+/** Rows of glow-locks.png holding the upper pair, all two tracks leave in view. */
+const UPPER_LOCKS = 30;
+
+/**
+ * Adds the gate's lamp pieces (tools/sprites/stargate-lamps-bake.mjs) and its upper locks as sheets
+ * cut out of their files, as the game reads them: `lamps-centre`, `lamps-sides`, `lamps-both`, and
+ * `locks-upper`.
+ * @param {Model} model
+ * @param {string} prefix
+ */
+async function loadLamps(model, prefix) {
+  const path = `${REPO}${prefix}-glow-lights-lanes`;
+  const [text, texture] = await Promise.all([request(`${path}.lua`, "text"), loadTexture(`${path}.png`)]);
+  const look = { blend: /** @type {const} */ ("add"), glow: true };
+  for (const m of text.matchAll(/(\w+) = \{x = (\d+), y = (\d+), width = (\d+), height = (\d+), shift = \{([-\d.e]+), ([-\d.e]+)\}\}/g)) {
+    const [x = 0, y = 0, width = 0, height = 0, dx = 0, dy = 0] = m.slice(2).map(Number);
+    /** @type {SheetMeta} */
+    const meta = { x, y, width, height, shift: [dx, dy], line_length: 1, frame_count: 1 };
+    model.sheets[`lamps-${m[1]}`] = makeSheet(texture, meta, look);
+  }
+  const locks = model.sheets["glow-locks"];
+  if (!locks) throw new Error(`${prefix}-glow-locks: not loaded`);
+  const upper = { ...locks.meta, height: UPPER_LOCKS };
+  upper.shift = [locks.meta.shift[0], locks.meta.shift[1] + (UPPER_LOCKS - locks.meta.height) / 2 / 64];
+  model.sheets["locks-upper"] = makeSheet(locks.frame(0), upper, look);
+}
 /** @typedef {"stargate-site" | `stargate-stage${1 | 2 | 3 | 4 | 5}` | "stargate" | "stargate-ruin"} ModelName */
 /** @type {Record<Phase, ModelName>} */
 const PHASE_MODEL = { site: "stargate-site", stage1: "stargate-stage1", stage2: "stargate-stage2", stage3: "stargate-stage3",
@@ -42,9 +71,8 @@ const GAME_SHEETS = {
   "stargate-stage4": ["assembling/assembling-4", ["main", "frozen", "shadow"]],
   "stargate-stage5": ["assembling/assembling-5", ["main", "frozen", "shadow"]],
   "stargate-ruin": ["remnants/remnants", ["main", "shadow"]],
-  stargate: ["stargate/stargate", ["main", "glow-lights", "main-single", "main-double", "top", "glow-lights-single",
-    "glow-lights-double", "glow-lights-high", "glow-locks", "glow-locks-single", "glow-locks-double", "glow-locks-high",
-    "chevrons-left", "chevrons-right", "frozen-ramp-single", "frozen-ramp-double", "frost", "top-frozen", "shadow",
+  stargate: ["stargate/stargate", ["main", "glow-lights", "top", "glow-lights-high", "glow-locks", "glow-locks-high",
+    "chevrons-left", "chevrons-right", "track", "frost", "top-frozen", "shadow",
     "cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "glow-splash"]]
 };
 
@@ -197,23 +225,26 @@ function drawScene(painter) {
     railTracks(painter, [...new Set([lanes.depart, lanes.arrive])]);
   }
   if (ui.shadow.value) sheet(painter, model, "shadow");
-  sheet(painter, model, frozen ? "frost" : rails ? `main-${rails}` : "main");
-  if (frozen && rails) sheet(painter, model, `frozen-ramp-${rails}`);
+  sheet(painter, model, frozen ? "frost" : "main");
+  // Every layout is the plain gate with the one track strip on each lane, frozen or not.
+  if (rails) for (const x of rails === "double" ? [-2, 2] : [0]) sheet(painter, model, "track", 0, { x });
   if (rails === "double") sheet(painter, model, "chevrons-right");
-  /** @param {string} layer */
-  const lamps = (layer) => {
+  /** @param {string[]} lights @param {string} locks */
+  const lamps = (lights, locks) => {
     if (!complete || frozen || !ui.lights.value) return;
-    sheet(painter, model, layer, 0, { tint: ui.red.value ? LAMP.red : LAMP.cyan });
-    sheet(painter, model, layer.replace("lights", "locks"));
+    for (const layer of lights) sheet(painter, model, layer, 0, { tint: ui.red.value ? LAMP.red : LAMP.cyan });
+    sheet(painter, model, locks);
   };
-  lamps(rails ? `glow-lights-${rails}` : "glow-lights");
+  // As the game: the lamps every layout shows, the pieces its tracks leave in view, and the locks,
+  // the lower pair hidden under two tracks (loadLamps).
+  lamps(["glow-lights", ...LANE_PIECES[rails || "off"].map((piece) => `lamps-${piece}`)], rails === "double" ? "locks-upper" : "glow-locks");
   if (complete) veilPart(painter, "back", look, t);
   const pose = transferPose(state);
   if (pose && pose.alpha > 0) traveller(painter, 0, pose.y, pose.alpha, pose.south ?? false);
   const train = rails && !frozen ? trainView(state) : null;
   if (train) for (const car of train.cars) carriage(painter, car);
   if (complete) sheet(painter, model, frozen ? "top-frozen" : "top");
-  lamps("glow-lights-high");
+  lamps(["glow-lights-high"], "glow-locks-high");
   if (look.burst !== undefined) {
     // The mist stores half its emitted colour. Add the light without covering the rails twice.
     painter.sheet(burstSheet, look.burst, { y: VEIL_DY });
@@ -266,6 +297,7 @@ void startEmulator({
         models[name] = await loadModel({ model: name, prefix: `stargate/graphics/entity/${prefix}`, layers, data: SHEET_DATA });
       })
     ]);
+    await loadLamps(models.stargate, "stargate/graphics/entity/stargate/stargate");
     state = createModel(burst);
     grass = await loadFloor("grass");
     sprites = await loadSprites(SPRITES);

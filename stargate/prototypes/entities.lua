@@ -261,6 +261,32 @@ local function lamps(name, alarm)
     tint = LAMP_TINTS[alarm == true and "red" or alarm or "cyan"]})
 end
 
+-- A layout's lamp and lock light (tools/sprites/stargate-lamps-bake.mjs): the lamps every layout
+-- shows, plus the pieces its tracks leave uncovered, and the locks, the lower ones hidden under two
+-- tracks. Each is one additive layer, the lamps tinted as `lamps`.
+local lanes = require(gate_sprites .. "glow-lights-lanes")
+local LANE_PIECES = {[""] = {"centre", "sides", "both"}, ["-single"] = {"sides"}, ["-double"] = {"centre"}}
+-- The upper pair of locks: the top rows of glow-locks.png, all two tracks leave in view.
+local UPPER_LOCKS = 30
+local function glows(suffix, alarm)
+  local layers = {lamps("glow-lights", alarm)}
+  for _, name in ipairs(LANE_PIECES[suffix]) do
+    local piece = lanes[name]
+    layers[#layers + 1] = {
+      filename = gate_sprites .. "glow-lights-lanes.png", x = piece.x, y = piece.y, width = piece.width,
+      height = piece.height, shift = {piece.shift[1], piece.shift[2] - BODY}, scale = 0.5, priority = "high",
+      blend_mode = "additive", draw_as_glow = true, tint = layers[1].tint
+    }
+  end
+  local locks = part("glow-locks", {blend_mode = "additive", draw_as_glow = true})
+  if suffix == "-double" then
+    locks.shift[2] = locks.shift[2] + (UPPER_LOCKS - locks.height) / 2 / 64
+    locks.height = UPPER_LOCKS
+  end
+  layers[#layers + 1] = locks
+  return layers
+end
+
 local function companion(name, render_layer, picture)
   local entity = {
     type = "simple-entity-with-owner",
@@ -282,8 +308,24 @@ local function companion(name, render_layer, picture)
     random_variation_on_create = false
   }
   if picture == "main" then
-    -- Three states share one ground image per layout. Both double-track layouts use
-    -- the same base and add only their small direction arrows, including while frozen.
+    -- Both double-track layouts add only their small direction arrows, including while frozen.
+    -- Every layout is the plain gate with the one track strip drawn on each lane: the centre one,
+    -- or 2 tiles either side for two tracks. Rails do not freeze, so the frozen gate uses it too.
+    local function tracks(suffix)
+      local layers = {}
+      for _, dx in ipairs(suffix == "-single" and {0} or suffix == "-double" and {-2, 2} or {}) do
+        local track = part("track")
+        track.shift[1] = track.shift[1] + dx
+        layers[#layers + 1] = track
+      end
+      return layers
+    end
+    local function ground(name, ...)
+      local layers = {part("main")}
+      for _, layer in ipairs(tracks(name:sub(5))) do layers[#layers + 1] = layer end
+      for _, layer in ipairs({...}) do layers[#layers + 1] = layer end
+      return layers
+    end
     entity.pictures = {}
     for _, layout in ipairs({{"main"}, {"main-single"}, {"main-double", "chevrons-right"}, {"main-double", "chevrons-left"}}) do
       for state = 1, 3 do
@@ -291,10 +333,9 @@ local function companion(name, render_layer, picture)
         local layers
         if state == 3 then
           layers = {part("frost")}
-          if suffix ~= "" then layers[2] = part("frozen-ramp" .. suffix) end
+          for _, layer in ipairs(tracks(suffix)) do layers[#layers + 1] = layer end
         else
-          layers = {part(layout[1]), lamps("glow-lights" .. suffix, state == 2),
-            part("glow-locks" .. suffix, {blend_mode = "additive", draw_as_glow = true})}
+          layers = ground(layout[1], table.unpack(glows(suffix, state == 2)))
         end
         if layout[2] then layers[#layers + 1] = part(layout[2]) end
         entity.pictures[#entity.pictures + 1] = {layers = layers}
@@ -303,15 +344,14 @@ local function companion(name, render_layer, picture)
     -- Unlit (no power reaches the gate): the base sheets alone, whose lenses are already dark and
     -- matte, as variations 13 to 16, one per layout, after the twelve above.
     for _, layout in ipairs({{"main"}, {"main-single"}, {"main-double", "chevrons-right"}, {"main-double", "chevrons-left"}}) do
-      local layers = {part(layout[1])}
-      if layout[2] then layers[2] = part(layout[2]) end
+      local layers = ground(layout[1])
+      if layout[2] then layers[#layers + 1] = part(layout[2]) end
       entity.pictures[#entity.pictures + 1] = {layers = layers}
     end
     -- Starting up (discharge and veil formation): yellow lamps, as variations 17 to 20, one per layout.
     for _, layout in ipairs({{"main"}, {"main-single"}, {"main-double", "chevrons-right"}, {"main-double", "chevrons-left"}}) do
       local suffix = layout[1]:sub(5)
-      local layers = {part(layout[1]), lamps("glow-lights" .. suffix, "yellow"),
-        part("glow-locks" .. suffix, {blend_mode = "additive", draw_as_glow = true})}
+      local layers = ground(layout[1], table.unpack(glows(suffix, "yellow")))
       if layout[2] then layers[#layers + 1] = part(layout[2]) end
       entity.pictures[#entity.pictures + 1] = {layers = layers}
     end

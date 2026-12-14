@@ -3,7 +3,7 @@
 import math
 import re
 
-from prototype_checks import KG
+from prototype_checks import KG, png_size
 
 # The bulk materials delivered to the construction site, each a whole number of stacks, the kit, and
 # the technology, with Space Age and in the base game alone (BTE_VANILLA=1).
@@ -211,27 +211,46 @@ def check_buildings(t):
             base, arrows = layouts[n - lit - len(layouts)] if starting else layouts[n - lit] if unlit else layouts[n // 3]
             sprites = variation["layers"]
             suffix = base.removeprefix("main") if label == "body" else ""
+            # Every layout is the plain gate with the one track strip on each lane, frozen or not.
+            strips = ["track"] * {"": 0, "-single": 1, "-double": 2}[suffix]
+            ground = ["main"] + strips if label == "body" else [base]
             if unlit:
-                parts = [base]
+                parts = ground
             elif starting or n % 3 < 2:
-                parts = [base, glow + suffix, "glow-locks" + (suffix if label == "body" else "-high")]
+                # The lamps every layout shows, the lamp pieces its tracks leave in view, then the locks.
+                pieces = {"": 3, "-single": 1, "-double": 1}[suffix] if label == "body" else 0
+                lights = glow if label == "body" else glow + suffix
+                parts = ground + [lights] + ["glow-lights-lanes"] * pieces + ["glow-locks" + ("" if label == "body" else "-high")]
             elif label == "body":
-                parts = ["frost"] + (["frozen-ramp" + suffix] if suffix else [])
+                parts = ["frost"] + strips
             else:
                 parts = ["top-frozen"]
             t.check(f"{label} variation {n + 1} sheets", [s["filename"].rsplit("stargate-", 1)[-1] for s in sprites],
                     [f"{name}.png" for name in parts + arrows])
             if starting or (not unlit and n % 3 < 2):
-                lamp = sprites[1]
+                lamp = sprites[len(ground)]
                 t.check(f"{label} lamps glow", (lamp.get("blend_mode"), lamp.get("draw_as_glow")), ("additive", True))
-                ready = variations[0 if starting else (n // 3) * 3]["layers"][1].get("tint")
+                ready = variations[(n - lit - len(layouts)) * 3 if starting else (n // 3) * 3]["layers"][len(ground)].get("tint")
                 t.check(f"{label} alarm and start-up change tint", lamp.get("tint") != ready, starting or n % 3 == 1)
+            lanes = iter([-2, 2] if suffix == "-double" else [0])
             for sprite in sprites:
                 name = sprite["filename"].rsplit("/", 1)[-1]
                 t.sprite_sheet(f"{label} {name}", sprite)
-                shift = exported_shift(t, sprite["filename"])
+                if name == "stargate-glow-lights-lanes.png":
+                    # A piece of the lanes sheet, found by where it starts; its own shift is in that .lua.
+                    piece = lane_pieces(t)[sprite.get("x", 0)]
+                    t.check(f"{label} lamp piece fits its sheet", sprite["x"] + sprite["width"] <= png_size(
+                        t.mods["bte-stargate"] / "graphics/entity/stargate/stargate-glow-lights-lanes.png")[0], True)
+                    t.check(f"{label} lamp piece {piece['name']} size", (sprite["width"], sprite["height"]), (piece["width"], piece["height"]))
+                    shift = piece["shift"]
+                else:
+                    shift = exported_shift(t, sprite["filename"])
+                lane = next(lanes) if name == "stargate-track.png" else 0
+                # Two tracks keep only the upper locks: the top rows of the sheet, centred that much higher.
+                crop = (sprite["height"] - png_size(t.mods["bte-stargate"] / "graphics/entity/stargate/stargate-glow-locks.png")[1]) / 2 / 64 \
+                    if name == "stargate-glow-locks.png" else 0
                 t.check(f"{label} {name} shift puts the picture on the gate", [round(v, 4) for v in sprite["shift"]],
-                        [round(shift[0], 4), round(shift[1] - 2, 4)])
+                        [round(shift[0] + lane, 4), round(shift[1] - 2 + crop, 4)])
     # Station mode (scripts/railway.lua): vanilla rails only the script places, on the rail layer alone so
     # they fit inside the gate yet still block and join player rails, and an invisible station.
     rail = t.prototype("straight-rail", "bte-stargate-rail")
@@ -273,6 +292,14 @@ def check_buildings(t):
                 (portal.get("ingredients") or [], portal.get("results") or []), ([], []))
         t.check("portal recipe category", portal.get("categories"), ["bte-stargate-portal"])
     t.check("gate is sturdier than the site", (gate or {}).get("max_health", 0) > (site or {}).get("max_health", 0), True)
+
+
+def lane_pieces(t):
+    """The lamp pieces tools/sprites/stargate-lamps-bake.mjs cut out, keyed by where each starts in its sheet."""
+    text = (t.mods["bte-stargate"] / "graphics/entity/stargate/stargate-glow-lights-lanes.lua").read_text()
+    pattern = r"(\w+) = \{x = (\d+), y = \d+, width = (\d+), height = (\d+), shift = \{(-?[\d.e-]+), (-?[\d.e-]+)\}\}"
+    return {int(m[2]): {"name": m[1], "width": int(m[3]), "height": int(m[4]), "shift": [float(m[5]), float(m[6])]}
+            for m in re.finditer(pattern, text)}
 
 
 def exported_shift(t, filename):

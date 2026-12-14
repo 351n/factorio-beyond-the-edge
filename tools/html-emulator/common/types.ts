@@ -52,6 +52,9 @@ export interface SheetMeta {
   frame_count: number;
   /** Set on sheets stored at 32 px per tile (Factorio scale 1); the rest are 64 (scale 0.5). */
   halfRes?: boolean;
+  /** Where frame 0 starts in its file, for a sheet cut out of a larger one (Factorio `x`, `y`); 0 by default. */
+  x?: number;
+  y?: number;
   /** Pixels per tile of a picture from sprites/, which overrides `halfRes`. */
   pixelsPerTile?: number;
   /** For a picture from sprites/: where its body starts north of the entity's centre, in tiles (negative). */

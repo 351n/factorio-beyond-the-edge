@@ -72,8 +72,6 @@ export default {
     [state, state === "frozen" ? [0, 0, 0] : state === "alarm" ? [1, 0.165, 0.102] : [0.184, 0.824, 1]])),
   labels: { variant: "State", idle: "Idle" },
   layers: [
-    { name: "main-single", tag: "base", variant: "base-single", frames: 1, preview: {variant: "single"} },
-    { name: "main-double", tag: "base", variant: "base-double", frames: 1, preview: {variant: "double"} },
     { name: "top", tag: "top", variant: "top", frames: 1, preview: { building: true } },
     { name: "glow-lights", tag: "lamps", variant: "lamps", glow: true, frames: 1, preview: {tint: "variant"} },
     // The ramps hide different sections of the lower lamp circle. Each mask still serves
@@ -88,10 +86,11 @@ export default {
         ? suffix.slice(1) : ["active", "opening", "closing", "passage", "alarm"]}})),
     { name: "chevrons-left", tag: "chevrons", variant: "chevrons-left", frames: 1, preview: {variant: "left"} },
     { name: "chevrons-right", tag: "chevrons", variant: "chevrons-right", frames: 1, preview: {variant: "right"} },
-    // Frozen: one complete icy deck for every layout. Draw just the visible rail pixels
-    // over it, instead of storing two more full-size frozen buildings.
-    ...["single", "double"].map(mode => ({name: `frozen-ramp-${mode}`, tag: "ramp",
-      variant: `ramp-${mode}`, frames: 1, preview: {variant: `frozen-${mode}`}})),
+    // One track strip for every layout, frozen or not: the game draws it over `main` or `frost` on
+    // each lane (the centre one, or 2 tiles either side for two tracks). Rails do not freeze.
+    // It carries the shadow the track throws on the floor (render.js shadowOf, shadowOn); not on the
+    // ring, whose darkening would land in the wrong place on a lane 2 tiles off centre.
+    { name: "track", tag: "ramp", variant: "ramp-single", frames: 1, shadowOf: "main", shadowOn: "floor", preview: {variant: "frozen-single"} },
     { name: "frost", tag: "frost", variant: "frost", frames: 1, preview: {variant: "frozen", building: true} },
     { name: "top-frozen", tag: "top-frozen", variant: "top-frozen", frames: 1, preview: {variant: "frozen", building: true} },
     // The veil, open, forming, and collapsing, each drawn twice in game: a back veil under every
