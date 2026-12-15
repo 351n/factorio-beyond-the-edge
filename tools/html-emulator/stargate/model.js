@@ -32,13 +32,12 @@ const LIGHT_MEDIUM_TILES = 9.375;
 
 // The trip (scripts/transfer.lua): a glow the traveller's shape fades where it went in, it waits
 // TRANSIT_TICKS, then the glow shines ARRIVAL_TICKS at the partner and fades on it; the traveller
-// appears where he vanished, ARRIVAL_DY in front of the ring, and drives or runs
-// EXIT_DISTANCE out at DRIVE_SPEED.
+// appears ARRIVAL_DY in front of the ring and drives or runs EXIT_DISTANCE out at DRIVE_SPEED.
 export const TRIP_SECONDS = T.TRANSIT_TICKS / 60;
 export const ARRIVAL_SECONDS = T.ARRIVAL_TICKS / 60;
 export const ARRIVE_AT = G.ARRIVAL_DY;
-/** Where he vanishes, as he walks in: where he appears at the other end (Gate entry_front). */
-const VANISH_Y = RING_Z + ARRIVE_AT;
+/** On foot the gate takes the traveller at the front of the portal zone (gate.lua entry_front). */
+const VANISH_Y = { person: RING_Z + G.PORTAL_FRONT, vehicle: RING_Z + ARRIVE_AT };
 export const RUN_SPEED = T.DRIVE_SPEED * 60;
 // Stand-ins: the engineer walks in at 2.2 tiles a second from 5 tiles out.
 const WALK_SPEED = 2.2, WALK_FROM = 5;
@@ -47,19 +46,13 @@ const WALK_SPEED = 2.2, WALK_FROM = 5;
 // gate's edge, and stopping 0.6 inside it while the gate is closed.
 export const TRAIN = { spacing: RW.EASE_LENGTH, length: 5.2, height: 1.6, start: RW.EDGE + 4, hold: 4.6 };
 export const SPLASH_SECONDS = RW.SPLASH_TICKS / 60;
-/** The splash light (railway.lua `splash`): light_medium at scale 3.5, for 48 ticks. */
-/**
- * The traveller's glow (transfer.lua glow_shape) for the emulator's two travellers: the tall sprite
- * (2 by 4 tiles) at half the character's 1.6-tile selection box, lifted a tile; the round one (4
- * tiles) at 0.45 times the tank's 2.6-tile box plus 0.2. Fades as lights of FADE_INTENSITY end after
- * FADE_TICKS; shines at ARRIVAL_INTENSITY while arriving.
- */
+// transfer.lua glow_shape: a 2 by 4 tile oval and a 4 tile disc, scaled to the character's
+// 1.6-tile selection box and the tank's 2.6-tile box.
 const GLOW = {
-  person: { size: 2 * 0.8, height: 4 * 0.8, lift: -1, scaleX: 1.3 / 3.8, scaleY: 1.6 * 1.8 / 7.75 },
-  vehicle: { size: 4 * (2.6 * 0.45 + 0.2), height: 4 * (2.6 * 0.45 + 0.2), lift: 0, scaleX: 2.6 * 1.2 / 3.8, scaleY: 2.6 / 7.75 }
+  person: { scale: 0.8 * T.HALO_SCALE, lift: -1, aspect: 0.5, fringe: T.PERSON_FRINGE },
+  vehicle: { scale: (2.6 * 0.45 + 0.2) * T.HALO_SCALE, lift: 0, aspect: 1, fringe: 1 }
 };
-const FADE_TICKS = [23, 45, 68], FADE_INTENSITY = 0.35, ARRIVAL_INTENSITY = 0.6;
-const GLOW_COLOR = /** @type {Rgb} */ ([0.35, 0.85, 1]);
+const GLOW_COLOR = rgb(T.CYAN, "CYAN");
 
 /**
  * The glow at ground point y, `ticks` into its fade (or shining, with `ticks` null).
@@ -69,26 +62,24 @@ const GLOW_COLOR = /** @type {Rgb} */ ([0.35, 0.85, 1]);
  * @returns {LightOptions}
  */
 function glow(state, y, ticks) {
-  const { size, height, lift } = GLOW[state.traveller];
-  const intensity = ticks === null ? ARRIVAL_INTENSITY : FADE_TICKS.filter((end) => ticks < end).length * FADE_INTENSITY;
-  return { x: 0, y: y + lift, size, height, intensity, color: GLOW_COLOR };
+  const { scale, lift, aspect } = GLOW[state.traveller];
+  const intensity = ticks === null ? T.ARRIVAL_INTENSITY : T.FADE_TICKS.filter((end) => ticks < end).length * T.FADE_INTENSITY;
+  return { x: 0, y: y + lift, size: 4 * scale * aspect, height: 4 * scale, intensity, color: GLOW_COLOR };
 }
 
 /**
- * The trains' splash shrunk to the traveller (transfer.lua `splash`), from its brightest frame, `ticks`
- * after he vanished or appeared at ground point y; null once it has played.
+ * The radial flash `ticks` after the traveller vanished or appeared at ground point y.
  * @param {State} state
  * @param {number} y
  * @param {number} ticks
  * @returns {TravellerSplash | null}
  */
 function travellerSplash(state, y, ticks) {
-  const { SPLASH_FRAMES, SPLASH_TICKS, SPLASH_PEAK_TICKS } = RW;
-  // Played SPLASH_STRETCH times slower than a carriage's, for a longer afterglow.
-  const stretched = ticks / T.SPLASH_STRETCH;
-  if (ticks < 0 || stretched >= SPLASH_TICKS - SPLASH_PEAK_TICKS) return null;
-  const { lift, scaleX, scaleY } = GLOW[state.traveller];
-  return { y: y + lift, scaleX, scaleY, frame: Math.floor((stretched + SPLASH_PEAK_TICKS) * SPLASH_FRAMES / SPLASH_TICKS) };
+  const frames = data.sheets["traveller-splash"].frame_count;
+  const frame = frameAt(ticks, frames / T.SPLASH_TICKS);
+  if (frame < 0 || frame >= frames) return null;
+  const { scale, lift, aspect, fringe } = GLOW[state.traveller];
+  return { y: y + lift, scaleX: scale * fringe * aspect, scaleY: scale * fringe, frame };
 }
 
 const SPLASH_LIGHT = { scale: 3.5, intensity: 0.9, color: /** @type {Rgb} */ ([0.3, 0.85, 1]), ticks: 48 };
@@ -364,8 +355,8 @@ function updateTransfer(state) {
     if (y < -8) state.transfer = null;
     return;
   }
-  if (y > VANISH_Y) return;
-  const after = (VANISH_Y - y) / WALK_SPEED;
+  const after = (VANISH_Y[state.traveller] - y) / WALK_SPEED;
+  if (after < 0) return;
   // A random splash with a carriage's whoosh as he vanishes, and again as he appears at the partner.
   const cross = () => {
     sound(state, state.traveller === "person" ? "person" : "vehicle");
@@ -388,12 +379,13 @@ export function transferPose(state) {
   const t = state.time - transfer.at;
   const y = RING_Z + WALK_FROM - t * WALK_SPEED;
   if (state.gate !== "active" && state.gate !== "activating") return { y, alpha: 1, walk: t * 2.5, label: "Gate closed: nothing happens" };
-  if (y > VANISH_Y) return { y, alpha: 1, walk: t * 2.5, label: "Walking into the portal…" };
-  const after = (VANISH_Y - y) / WALK_SPEED;
+  const entry = VANISH_Y[state.traveller];
+  if (y > entry) return { y, alpha: 1, walk: t * 2.5, label: "Walking into the portal…" };
+  const after = (entry - y) / WALK_SPEED;
   // Departure: he fades into the veil, leaving a fading glow his shape.
   if (after < TRIP_SECONDS) {
-    return { y: VANISH_Y, alpha: Math.max(0, 1 - after * 6), walk: t * 2.5, glow: glow(state, VANISH_Y, after * 60),
-      splash: travellerSplash(state, VANISH_Y, after * 60),
+    return { y: entry, alpha: Math.max(0, 1 - after * 6), walk: t * 2.5, glow: glow(state, entry, after * 60),
+      splash: travellerSplash(state, entry, after * 60),
       label: "In transit… (the gate he left)" };
   }
   // Arrival at the partner: the glow shines where he will step out.

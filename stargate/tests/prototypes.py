@@ -395,6 +395,12 @@ def check_graphics(t):
                     [round(v, 4) for v in sprite["shift"]], expected)
     passage = t.raw.get("animation", {}).get("bte-stargate-passage")
     t.check("no ripple animation over the veil for travellers", passage, None)
+    flash = t.prototype("animation", "bte-stargate-traveller-splash")
+    if flash:
+        t.sprite_sheet("traveller flash", flash)
+        t.check("traveller flash is centred on the body", flash.get("shift", [0, 0]), [0, 0])
+        t.check("traveller flash has 12 square frames", (flash["width"], flash["height"], flash["frame_count"]), (128, 128, 12))
+        t.check("traveller flash adds light over the veil", (flash.get("blend_mode"), flash.get("draw_as_glow")), ("additive", True))
     for shape in ("tall", "round"):
         glow = t.raw.get("sprite", {}).get(f"bte-stargate-traveller-{shape}")
         t.check(f"traveller {shape} glow is a light sprite", glow and glow.get("flags"), ["light"])

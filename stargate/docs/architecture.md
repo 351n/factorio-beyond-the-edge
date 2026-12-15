@@ -14,7 +14,7 @@ What players see, kept out of the manual because the game shows it. The sections
 - **Veil forming:** All arcs stop and the kawoosh starts.
 - **Night:** Each bolt casts a soft blue glow around its midpoint. The forming veil casts cyan light. It brightens as the ring fills, then dims slightly to the steady glow of an open gate.
 - **Open gate:** A blue veil grows inward from the rim. Once it fills the ring, aqua ripples cross it for as long as the gate stays open.
-- **Jump on foot:** The trains' splash, shrunk to the traveller, and a glow of its shape fade at the origin gate. The traveller is away for about 2 s. The camera then moves to the destination, where the glow shines for 1 s on the exit spot. The traveller then appears there, inside the portal, with the same splash (see [portal-transit.md](portal-transit.md)).
+- **Jump on foot:** An oval [cyan halo](portal-transit.md#crossing-halo) fades where the character entered. After about 2 s the camera moves to the destination. The exit spot glows for 1 s before the character appears. The halo then fades as the character walks out.
 - **Frozen gate:** Ice covers the platform and the status lights go dark.
 - **Unpowered gate:** A closed gate that no power reaches shows grey lamps and unlit chevrons.
 - **Status lamps:** Cyan when ready or open, red while charging or short of power, and yellow from the start of activation until the veil settles.
@@ -79,9 +79,11 @@ Characters walk freely across the concrete basin but cannot pass through the sid
   - `bte-stargate-side-block` along the east and west capacitor and tower strips beyond `|x| = 3`.
   - `bte-stargate-cabinet-block` and `bte-stargate-rack-block` on the front corners.
 - `data-final-fixes.lua` adds `bte-stargate-barrier` to every ground `character`, `car`, `spider-leg`, and `unit` that already collides with `player`. Flying modded entities are not blocked.
-- The **portal zone** spans `|dx| <= 3.0`, wall to wall between the side barriers, so a vehicle hugging a tower cannot slip past.
+- The **portal zone** spans `|dx| < 3.0`, wall to wall between the side barriers, so a vehicle hugging a tower cannot slip past.
 - It reaches from `1.0` tile north to `1.5` tiles south of the ring plane. The `2.5`-tile depth exceeds the distance a fast car on refined concrete covers between `3`-tick checks.
-- Arrivals appear `1.9` tiles south of the ring: `dx = 0` on foot and double-track gates, and `dx = -2.5` beside the center rail on single-track gates.
+- Characters and units trigger across the whole zone. In the center the visible veil reaches about `2` tiles south of the ring. At normal speed a character walks up to `0.45` tiles between scans. Its feet are about one tile inside the veil when it vanishes.
+- Vehicles trigger when their center reaches `0.5` tiles south of the ring. Cars and tanks can trigger earlier if they would cross the zone between scans.
+- Arrivals appear `0.5` tiles south of the ring: `dx = 0` on plain and double-track gates, and `dx = -2.5` beside the center rail on single-track gates.
 
 ## Power bank and Aquilo frost
 

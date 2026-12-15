@@ -140,6 +140,8 @@ function playSounds() {
 const models = /** @type {Record<ModelName, Model>} */ ({});
 /** @type {Sheet} */
 let burstSheet;
+/** @type {Sheet} */
+let travellerFlash;
 /** @type {ReturnType<typeof createModel>} */
 let state;
 /** @type {Awaited<ReturnType<typeof loadFloor>>} */
@@ -202,8 +204,6 @@ function veilPart(painter, part, look, t) {
 /** Straight rails are 2 tiles long. */
 const RAIL_LENGTH = 2;
 const CHARACTER_SCALE = 1.3;
-/** 0.39 of the 248-pixel splash sheet's half height, at 32 pixels a tile. */
-const SPLASH_COLUMN = 0.39 * 248 / 2 / 32;
 
 /**
  * The traveller with the ground point at (x, y): the game's character, or a tank for a vehicle.
@@ -311,12 +311,7 @@ function drawScene(painter) {
   }
   // The upper arch stays between the two veil parts, even during the handover.
   if (complete) veilPart(painter, "front", look, t);
-  if (pose?.splash) {
-    // Its glowing column sits SPLASH_COLUMN tiles below the sheet's centre (prototypes/entities.lua,
-    // bte-stargate-traveller-splash), so the sheet is raised by that much, scaled, to put it on him.
-    const { y, scaleX, scaleY, frame } = pose.splash;
-    painter.sheet(models.stargate.sheets["glow-splash"], frame, { y: y - SPLASH_COLUMN * scaleY, scaleX, scaleY });
-  }
+  if (pose?.splash) painter.sheet(travellerFlash, pose.splash.frame, pose.splash);
   if (pose?.glow) painter.light(pose.glow);
   if (train) {
     for (const splash of train.splashes) sheet(painter, "stargate", "glow-splash", splash.frame, { x: splash.x });
@@ -351,15 +346,21 @@ void startEmulator({
 
   async load() {
     // Every file is requested at once, so the loading count does not grow part way.
-    const [burst, lanes] = await Promise.all([
+    const [burst, lanes, flash] = await Promise.all([
       loadBurst(),
       loadLanes("stargate/graphics/entity/stargate/stargate"),
+      loadTexture(`${REPO}stargate/graphics/glow/traveller-splash.png`),
       loadFloor("grass").then((floor) => { grass = floor; }),
       loadSprites(SPRITES).then((loaded) => { sprites = loaded; }),
       ...(/** @type {[ModelName, [string, string[]]][]} */ (Object.entries(GAME_SHEETS))).map(async ([name, [prefix, layers]]) => {
         models[name] = await loadModel({ model: name, prefix: `stargate/graphics/entity/${prefix}`, layers, data: SHEET_DATA });
       })
     ]);
+    // A single row of square frames (graphics/glow/generate.py).
+    const sheet = SHEET_DATA["traveller-splash"];
+    if (!sheet) throw new Error("traveller-splash: not in game-data.json");
+    travellerFlash = makeSheet(flash, { width: flash.height, height: flash.height, shift: [0, 0],
+      line_length: sheet.frame_count, frame_count: sheet.frame_count, halfRes: true }, sheet);
     addLamps(models.stargate, lanes);
     state = createModel(burst);
   },

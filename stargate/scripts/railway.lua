@@ -602,7 +602,9 @@ local function splash(record, dx, train_speed)
     animation = "bte-stargate-splash", target = {gate.position.x + dx, gate.position.y}, surface = gate.surface,
     -- Over the veil's front part (elevated-higher-object), which would dim it.
     render_layer = "explosion", animation_speed = speed,
-    animation_offset = (SPLASH_FRAMES - (game.tick * speed) % SPLASH_FRAMES) % SPLASH_FRAMES, time_to_live = SPLASH_TICKS
+    -- Factorio advances before drawing. Offset by half a tick so draw 64 still shows the
+    -- final frame instead of looping to the first (as for the traveller in transfer.lua).
+    animation_frame = -speed / 2, time_to_live = SPLASH_TICKS
   })
   local c = center(record)
   gate.surface.play_sound({path = "bte-stargate-wagon", position = {c.x + dx, c.y + RING_PLANE},

@@ -133,19 +133,29 @@ test("a walk through: a splash and a whoosh as he vanishes and as he appears, TR
   assert.equal(state.transfer, null, "finished");
 });
 
-test("the traveller comes out where he vanished, ARRIVE_AT (0.5 tiles) in front of the ring", () => {
-  assert.ok(Math.abs(ARRIVE_AT - 0.5) < 1e-9);
-  const state = model();
-  setGate(state, "active");
-  startTransfer(state);
-  let first = null;
-  for (let t = 0; t < 10 && !first; t += 1 / 60) {
-    update(state, t);
-    const pose = transferPose(state);
-    if (pose?.label.startsWith("Arrived")) first = pose;
-  }
-  assert.ok(first && Math.abs(first.y - (RING_Z + ARRIVE_AT)) < 0.2);
-});
+for (const who of /** @type {const} */ (["person", "vehicle"])) {
+  test(`${who}: the flash and sound start together at entry and again at the arrival line`, () => {
+    const state = model();
+    state.traveller = who;
+    setGate(state, "active");
+    drain(state);
+    startTransfer(state);
+    const flashes = [];
+    for (let t = 0; t < 8; t += 1 / 60) {
+      update(state, t);
+      if (drain(state).length) flashes.push(transferPose(state));
+    }
+    assert.equal(flashes.length, 2);
+    const [entry, exit] = flashes;
+    assert.equal(entry?.y, RING_Z + (who === "person" ? 1.5 : 0.5));
+    assert.ok(exit && Math.abs(exit.y - (RING_Z + ARRIVE_AT)) < 0.2);
+    for (const pose of flashes) {
+      const flash = pose?.splash;
+      assert.ok(flash && flash.frame === 0);
+      assert.equal(flash.scaleX / flash.scaleY, who === "person" ? 0.5 : 1);
+    }
+  });
+}
 
 test("a vehicle uses the vehicle splash and a carriage's whoosh", () => {
   const state = model();

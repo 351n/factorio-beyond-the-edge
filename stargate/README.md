@@ -113,12 +113,13 @@ The first jump through an unpaired gate unlocks **Controllable Stargate Jumps** 
 
 ### Characters, vehicles, and wildlife
 
-- **On foot:** The jump takes about 3 seconds, during which the camera follows the character to the destination. The character steps out of the veil where travellers vanish, then walks 6.5 tiles south, clear of the gate. Cancelling the cutscene skips the wait.
+A cyan halo marks entry and exit. It forms a tall oval around a character and a circle around a vehicle. Before returning through the same gate, a traveller must stay clear of its portal for **1 s**. This delay applies only to that traveller at that gate.
+
+- **On foot:** When a character approaches from the front, the jump starts about one tile inside the veil. The camera follows the character to the destination over about 3 seconds. The character steps out of the partner's veil and walks 6.5 tiles south, clear of the gate. Cancelling the cutscene skips the wait.
 - **Vehicles:** Cars, tanks, and Spidertrons jump once their center enters the ring. This works with a crew, with passengers, with no one aboard, or with a remote driver. Crew, cargo, fuel, ammunition, and equipment grids travel with the vehicle.
   - Remote drivers return to normal view on the origin surface when the vehicle enters.
   - Arriving vehicles face south and drive 6.5 tiles clear. Spidertron autopilot queues are cleared.
   - Vehicles that cannot exist on the destination surface stay at the origin ring.
-  - An arriving Spidertron cannot re-enter the gate it came out of for **1 s** while it walks clear. Other gates, vehicles, and characters are not affected.
 - **Hostile wildlife:** Biters, spitters, and pentapods that wander into an open gate cross to the partner gate as well. They emerge south of the destination ring. Gates near active nests need defending.
 
 ### Freezing on Aquilo

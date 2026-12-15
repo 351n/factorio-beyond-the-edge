@@ -120,6 +120,13 @@ local function drawn(kind)
   return count
 end
 
+-- on_tick reads the animation before the game advances it for display. The last advance
+-- before expiry must leave it on the dim final frame, not back on the bright first one.
+local function check_splash_end(object, frames)
+  local last = object.animation_frame + object.animation_speed * object.time_to_live
+  expect(object.animation .. " fades without looping", math.floor(last + 1e-6), frames - 1)
+end
+
 local function entities(name)
   return surface().find_entities_filtered({name = name})
 end
@@ -655,7 +662,7 @@ local steps = {
     -- A's centre is (1, 1) and its ring two tiles south; B's centre is (21, 1).
     local to = remote.call("bte-stargate-test", "destination", a.unit_number, 1, 3)
     expect("the portal sends to the partner's surface", to and to.surface, "nauvis")
-    expect("the portal sends into the partner's portal, where travellers vanish (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and to.y > 3.2 and to.y < 4.5, true)
+    expect("the portal sends to the partner's arrival line (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and math.abs(to.y - 3.5) < 0.2, true)
     expect("beside the portal sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 5), nil)
     expect("well behind the ring sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 1.9), nil)
     expect("just behind the ring sends too", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 2.1) ~= nil, true)
@@ -722,10 +729,10 @@ local steps = {
     expect("a precharged gate hums during discharge", a.status, defines.entity_status.working)
     local charge = remote.call("bte-stargate-test", "charge", a.unit_number)
     expect("precharged gate spends about half its ignition cost in half a second (" .. charge .. ")", charge > 0.55 and charge < 0.75, true)
-    -- A character stepping into the portal leaves the world, then arrives in B's portal (y 3.5, where
-    -- travellers vanish; B does not send it back) and runs south five tiles.
-    storage.traveller = surface().create_entity({name = "character", position = {1, 3}, force = "player"})
-    expect("a character stands in the portal", storage.traveller ~= nil, true)
+    -- The veil reaches y 5 over the middle of the apron. Check actual entry, not just the
+    -- destination helper: the scan can reject a character inside the search area.
+    storage.traveller = surface().create_entity({name = "character", position = {3.7, 4.1}, force = "player"})
+    storage.bystander = surface().create_entity({name = "character", position = {2, 4.6}, force = "player"})
   end},
 
   {100, function()
@@ -736,8 +743,23 @@ local steps = {
   -- The kawoosh forms the veil over 192 ticks.
   {132, function()
     local traveller = storage.traveller
-    expect("the traveller is in transit, out of the world", traveller.surface.name, "bte-stargate-limbo")
+    expect("the front of the portal takes a character even near the side", traveller.surface.name, "bte-stargate-limbo")
+    expect("a character just outside the portal stays on the apron", storage.bystander.surface.name, "nauvis")
+    storage.bystander.destroy()
     expect("no ripple animation plays over the veil", drawn("bte-stargate-passage"), 0)
+    -- Beside the eastern tower the rim curves up to y 4.25. The flash and light should sit
+    -- inside that arc, rather than spilling over the bottom edge at the character's feet.
+    local flash, light
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-traveller-splash" then
+        check_splash_end(object, 12)
+        flash = object.target.position
+      end
+      if object.type == "light" and object.sprite == "bte-stargate-traveller-tall" then light = object.target.position end
+    end
+    expect("the flash follows the curved rim at the side (" .. serpent.line(flash) .. ")",
+      flash and math.abs(flash.x - 3.7) < 0.01 and flash.y > 2.5 and flash.y < 2.9, true)
+    expect("the light and flash coincide", light and light.x == flash.x and light.y == flash.y, true)
   end},
 
   {125, function()
@@ -745,7 +767,10 @@ local steps = {
     expect("arriving, the traveller is still out of the world", traveller.surface.name, "bte-stargate-limbo")
     local tall = 0
     for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
-      if object.type == "light" and object.sprite == "bte-stargate-traveller-tall" then tall = tall + 1 end
+      if object.type == "light" and object.sprite == "bte-stargate-traveller-tall" then
+        expect("the character's oval light is about 6.4 tiles tall", math.abs(4 * object.scale - 6.4) < 0.1, true)
+        tall = tall + 1
+      end
     end
     expect("a tall glow the shape of a person shines where the traveller steps out", tall, 1)
   end},
@@ -872,6 +897,15 @@ local steps = {
     expect("the tank arrives in C's portal (" .. serpent.line(tank.position) .. ")", math.abs(tank.position.x - 1) < 2.5 and tank.position.y > 2, true)
     expect("the spidertron crosses too", spider.surface.name, "bte-test-far")
     expect("its driver stays seated", spider.get_driver(), storage.pilot)
+    local flashes = 0
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-traveller-splash" then
+        expect("a vehicle casts a round flash", object.x_scale, object.y_scale)
+        check_splash_end(object, 12)
+        flashes = flashes + 1
+      end
+    end
+    expect("one flash each for the tank and Spidertron, including their crew", flashes, 2)
     local goal = spider.autopilot_destinations[1]
     expect("the spidertron walks 6.5 tiles south (" .. serpent.line(goal) .. ")",
       goal ~= nil and math.abs(goal.y - spider.position.y) <= 6.51 and goal.y > spider.position.y + 3, true)
@@ -2726,7 +2760,14 @@ script.on_event(defines.events.on_tick, function()
     for _, car in pairs(storage.ra.find_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{2, -10}, {4, 80}}})) do
       watch.deepest = math.min(watch.deepest, car.bounding_box.left_top.y)
     end
-    watch.splashes = math.max(watch.splashes or 0, drawn("bte-stargate-splash"))
+    local splashes = 0
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-splash" then
+        if object.time_to_live == 1 then check_splash_end(object, 16) end
+        splashes = splashes + 1
+      end
+    end
+    watch.splashes = math.max(watch.splashes or 0, splashes)
     if not watch.first_arrival_rear then
       local arrived = storage.rb.find_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{2, -10}, {4, 80}}})[1]
       watch.first_arrival_rear = arrived and arrived.bounding_box.right_bottom.y

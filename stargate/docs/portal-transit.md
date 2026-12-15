@@ -25,7 +25,7 @@ Factorio handles players, vehicles, and AI units differently when they move betw
 
 Before any transfer, `Transfer` checks that the traveller's prototype meets the destination surface's `surface_conditions`. For example, it refuses a combustion car into zero pressure.
 
-An arriving Spidertron is recorded in `storage.arrived` with the gate it came out of, for `60` ticks (`1 s`). Its body can come down inside the ring while its legs settle, which would send it straight back. Only that Spidertron at that gate is held. Other gates, other Spidertrons, characters, cars, tanks, and units are never held.
+Travellers appear inside the receiving gate's portal. `Transfer.mark_arrived` records the gate and traveller in `storage.arrived` to prevent an immediate return. Each scan that finds the traveller in that portal renews the hold for `60` ticks (`1 s`). This also covers a Spidertron whose body settles back inside the ring. The hold applies only to that traveller at that gate.
 
 ### Remote-controlled vehicles
 
@@ -44,15 +44,25 @@ A character's trip has three steps:
 1. **Departure (`128` ticks, about `2.1 s`):**
    - The character moves to `bte-stargate-limbo`.
    - A `cutscene` controller holds the camera on the origin gate and blocks `WASD` camera drift.
-   - A fading cyan glow the shape of the traveller (`bte-stargate-traveller-tall` for a character, `bte-stargate-traveller-round` sized from the selection box for anything else) marks where it went in.
+   - A fading cyan halo marks the [entry point](architecture.md#collision-barriers-and-portal-trigger-zone). It forms a tall oval on foot and a circle around a vehicle.
 2. **Arrival (`64` ticks, about `1.1 s`):**
    - A cutscene camera cannot move to another surface directly. The character is briefly teleported to the destination surface, and a second `cutscene` controller starts on the arrival gate (or the raw landing coordinates).
    - The character returns to limbo in the same tick.
    - The same glow shines on the exit spot, then fades on the traveller as it steps out.
    - The [crossing sounds](#crossing-sounds) play when the traveller appears, `64` ticks after the camera switch.
 3. **Run-out (`6.5` tiles south):**
-   - The character appears inside the arrival gate's portal, where travellers vanish. That gate does not send it back until it has been out of the portal for `60` ticks.
+   - The character appears half a tile south of the ring plane. That gate does not send it back until it has been out of the portal for `60` ticks.
    - It walks south through per-tick `walking_state` updates under a tracking cutscene, so held movement keys cannot cut the walk short.
+
+### Crossing halo
+
+The entry trigger is straight across the gate. The lower edge of the veil curves up at the sides. On foot, `Gate.entry_glow_y` lifts the departure flash and light to follow that edge. The projected veil measures `588` by `499` pixels at `64` pixels per tile. At `2.7` tiles from center the lower edge is about `0.75` tiles higher. A character already farther inside the ring casts the halo at its own position.
+
+`graphics/glow/generate.py` draws the light masks and a separate radial flash. The flash adds light over the veil even in daylight. It starts at full strength and fades over `12` frames of `6` ticks each. The square frames have no offset, so scaling only the width produces a centered oval. The train splash has its own sheet shaped to the ring.
+
+`glow_shape` sizes both effects from the traveller's selection box. The character's `bte-stargate-traveller-tall` light spans about `3.2` by `6.4` tiles. Its flash is `25%` wider and taller to allow for the soft border. Vehicles use `bte-stargate-traveller-round` and scale both axes equally. The flash stays at the crossing point while the light follows the traveller out.
+
+Both `transfer.lua` and `railway.lua` start their animations [half a tick early](../../docs/dev/factorio-runtime.md#tick-order-and-rendering). Factorio advances the animation before it draws the first frame. The offset keeps the last draw on the dim final frame. Without it, the first frame flashes again after `72` ticks for travellers or `64` ticks for train carriages.
 
 ### Crossing sounds
 

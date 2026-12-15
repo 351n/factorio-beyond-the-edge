@@ -54,13 +54,14 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - A cold site gets a thermometer and its frozen picture but still takes materials. Heat pipes thaw both. Removing a site removes its thermometer.
 
 **Travel** ([portal-transit.md](portal-transit.md))
-- A character in the portal goes through the limbo surface to the front of the partner and runs out of the ring. The test uses a bare character entity, since headless runs have no player. The spectator view is untested.
+- A character at the front of the portal near the eastern tower enters limbo. A character just outside the portal stays on the apron. The first character casts a tall light at the partner and runs out of the ring. The test uses bare character entities, since headless runs have no player. The spectator view is untested.
 - The character keeps partial health, armor equipment shield and battery charge, rare quality items, spoilage, item tags, partial ammo magazines, and tool durability.
 - Deleting an origin surface while a traveller is in limbo recovers cleanly onto a valid surface.
 - A completely blocked partner arrival falls back to the sending gate. It never forces placement onto water or obstacles.
 - A car, a biter, and a pentapod strafer travel A to B and are inactive in limbo. The car triggers by its centre, even when hugging the side barrier. A car whose centre sits just outside stays. The car arrives facing south with its fuel and drives out.
-- A crewed tank and a piloted spidertron cross to another surface with everyone seated. The spidertron walks out.
-- An arriving spidertron cannot re-enter the gate it came out of for 60 ticks. It may enter other gates, another spidertron may enter that gate, and a tank is never held. The hold's end is checked in the last step.
+- A crewed tank and a piloted Spidertron cross to another surface with everyone seated. Each vehicle casts one round flash on arrival. The Spidertron walks out.
+- The character's flash and light line up inside the curved rim near a side tower. The last draw of each character, vehicle, and train splash lands on its final frame. See [render animation timing](../../docs/dev/factorio-runtime.md#tick-order-and-rendering).
+- An arriving Spidertron and tank cannot immediately re-enter their arrival gate. The Spidertron can enter another gate, and another Spidertron can enter the arrival gate. A later step checks that the hold expires.
 - Direct-mode gates cut short of power return to the adaptive request. The once-a-second check finds the shortage within 60 ticks, at a moment that depends on the tick the case starts on. From then, the factory dips for about five ticks (seen: 0.91, 0.59, 0.73, 0.89, 0.94). It must be fully fed again within 10 ticks and lose under 1.5 ticks of its draw. An average over the whole step depended on that start tick and failed when earlier steps moved it.
 - Gates off the grid, or on a network with no generation, stand unlit (body variations 13 to 16). Once power arrives the gate charges with red lights. Lamps are yellow while the gate discharges and while the veil forms, and aqua once it settles. The discharge takes 60 ticks: about half the ignition cost is spent after 30 ticks.
 - New gates are named after their planet with distinct numbers (`Nauvis gate N`). The GUI, including the station's train stop window being replaced by the Stargate window, is untested because headless runs have no player.

@@ -527,14 +527,18 @@ local splash = sprite(gate_sprites .. "glow-splash", {
 }, VEIL_DY)
 splash.type = "animation"
 splash.name = "bte-stargate-splash"
--- The same splash for a character, vehicle, or creature (scripts/transfer.lua), drawn at its size
--- with x_scale and y_scale. Its glowing column sits 0.39 of the sheet's half height below the sheet's
--- centre (models/stargate.js, drawSplash); this shift puts that column on the target, so scaling
--- keeps it there.
-local traveller_splash = table.deepcopy(splash)
-traveller_splash.name = "bte-stargate-traveller-splash"
-traveller_splash.shift = {0, -0.39 * traveller_splash.height / 2 / 32}
-data:extend({splash, traveller_splash})
+-- The train's column is clipped to the veil. Travellers need a centred radial flash that can
+-- follow the outline of their light even at the edge of the portal (graphics/glow/generate.py).
+data:extend({splash, {
+  type = "animation",
+  name = "bte-stargate-traveller-splash",
+  filename = "__bte-stargate__/graphics/glow/traveller-splash.png",
+  width = 128,
+  height = 128,
+  frame_count = 12,
+  blend_mode = "additive",
+  draw_as_glow = true
+}})
 
 -- The gate's power: a hidden electric energy interface over the whole footprint, so any pole whose
 -- supply area reaches the gate powers it. The gate's store (the `bte-stargate-power` mod-data

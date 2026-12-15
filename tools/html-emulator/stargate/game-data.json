@@ -23,7 +23,21 @@
   "transfer": {
    "TRANSIT_TICKS": 128,
    "ARRIVAL_TICKS": 64,
-   "SPLASH_STRETCH": 1.5,
+   "SPLASH_TICKS": 72,
+   "HALO_SCALE": 2,
+   "PERSON_FRINGE": 1.25,
+   "FADE_TICKS": [
+    23,
+    45,
+    68
+   ],
+   "FADE_INTENSITY": 0.35,
+   "ARRIVAL_INTENSITY": 0.6,
+   "CYAN": [
+    0.35,
+    0.85,
+    1
+   ],
    "EXIT_DISTANCE": 6.5,
    "DRIVE_SPEED": 0.15
   },
@@ -651,6 +665,15 @@
    "scale": 1,
    "blend": "normal",
    "glow": false,
+   "shadow": false,
+   "tints": [],
+   "animation_speeds": []
+  },
+  "traveller-splash": {
+   "frame_count": 12,
+   "scale": 1,
+   "blend": "add",
+   "glow": true,
    "shadow": false,
    "tints": [],
    "animation_speeds": []

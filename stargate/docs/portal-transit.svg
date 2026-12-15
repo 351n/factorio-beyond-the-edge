@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="420" viewBox="0 0 1100 420" role="img" aria-labelledby="t d">
   <title id="t">A character's jump through a Stargate as a timeline</title>
-  <desc id="d">Timeline of a character's jump: portal scan, 128-tick departure cutscene in limbo, 64-tick arrival cutscene, then a 5-tile walk south out of the partner gate.</desc>
+  <desc id="d">Timeline of a character's jump: portal scan, 128-tick departure cutscene in limbo, 64-tick arrival cutscene, then a 6.5-tile walk south out of the partner gate.</desc>
   <defs>
   <style>
     .t { font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; fill: #d6ecff; }

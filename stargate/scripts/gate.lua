@@ -30,14 +30,12 @@ local CENTER = 1
 -- portal, from either side, when its centre lies within PORTAL_HALF_WIDTH of the centre line (the
 -- whole gap between the side blocks, so neither people nor vehicles hugging the side slip past) and
 -- from PORTAL_BACK to PORTAL_FRONT about the ring's plane. The zone is 2.5 tiles deep, more than a
--- fast car on refined concrete covers between two checks (TRANSFER_TICKS). Travellers arrive inside
--- the partner's portal, where they would have vanished, and beside the rails on a station gate
--- (Gate.arrival).
+-- fast car on refined concrete covers between two checks (TRANSFER_TICKS).
 local RING_Z = 2
 local PORTAL_HALF_WIDTH = 3
 local PORTAL_BACK = -1
 local PORTAL_FRONT = 1.5
--- Travellers come out where they go in: their centre ARRIVAL_DY tiles south of the ring's plane,
+-- Travellers come out with their centre ARRIVAL_DY tiles south of the ring's plane,
 -- inside the portal zone (Transfer.can_enter keeps the gate from sending them straight back). On a
 -- single-track station gate, where the rail runs down the middle, arrivals step out beside it
 -- (-2.5); two-track gates keep the centre strip between the two lanes.
@@ -1116,20 +1114,26 @@ local function in_portal(record, position, front)
   return math.abs(position.x - record.cx) < PORTAL_HALF_WIDTH and dy > PORTAL_BACK and dy < (front or PORTAL_FRONT)
 end
 
--- How far in front of the ring `entity` is taken. People and vehicles vanish ARRIVAL_DY in front of
--- it, where arrivals appear, rather than walking onto the veil's face first; biters, spitters, and
--- pentapods, which wander in rather than aim for the ring, are taken across the whole zone. A vehicle
--- fast enough to cross the shallower zone between two checks (TRANSFER_TICKS) is taken earlier, so it
--- never slips through.
+-- The visible veil reaches about 2 tiles south of the ring at the centre. Take a character at the
+-- front of the zone: another 0 to 0.45 tiles between scans puts its feet at most a tile inside.
+-- Vehicles enter by their centre at the arrival line, earlier for a fast car that could skip it.
 local function entry_front(entity)
-  if entity.type == "unit" or entity.type == "spider-unit" then
-    return PORTAL_FRONT
-  end
-  local front = ARRIVAL_DY
   if entity.type == "car" then
-    front = math.max(front, math.abs(entity.speed) * Gate.TRANSFER_TICKS + PORTAL_BACK + 0.1)
+    local front = math.max(ARRIVAL_DY, math.abs(entity.speed) * Gate.TRANSFER_TICKS + PORTAL_BACK + 0.1)
+    return math.min(front, PORTAL_FRONT)
   end
-  return math.min(front, PORTAL_FRONT)
+  return entity.type == "spider-vehicle" and ARRIVAL_DY or PORTAL_FRONT
+end
+
+-- Keep the character's entry halo as far inside the curved lip as a central crossing. The
+-- projected veil is 588 by 499 pixels at 64 px/tile (stargate-cover-veil-back.lua).
+-- Only lift a glow that reaches this curve:
+-- a character already deeper in the gate (including one entering from behind) stays aligned.
+local VEIL_RX, VEIL_RY = 588 / (2 * 64), 499 / (2 * 64)
+function Gate.entry_glow_y(record, position)
+  local x = (position.x - record.cx) / VEIL_RX -- the portal is narrower than the veil
+  local rise = VEIL_RY * (1 - math.sqrt(1 - x * x))
+  return math.min(position.y, record.cy + RING_Z + PORTAL_FRONT - rise)
 end
 
 -- How far a traveller's collision box reaches from its centre in any direction.
@@ -1144,8 +1148,8 @@ local function extent(name)
   return cached
 end
 
--- Where a gate receives a traveller (a prototype name, "character" by default): in its portal where
--- travellers vanish (and west of the centre rail on a single-track station gate), at the nearest
+-- Where a gate receives a traveller (a prototype name, "character" by default): in its portal
+-- (and west of the centre rail on a single-track station gate), at the nearest
 -- free spot for its kind. Third result is true when a non-colliding spot fit.
 function Gate.arrival(target, name)
   name = name or "character"

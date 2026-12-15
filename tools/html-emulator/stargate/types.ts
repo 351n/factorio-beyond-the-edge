@@ -41,7 +41,7 @@ export interface TransferPose {
   south?: boolean;
   /** The glow the shape of the traveller (scripts/transfer.lua), while it crosses. */
   glow?: LightOptions;
-  /** The trains' splash shrunk to the traveller, as he vanishes or appears. */
+  /** The flash as the traveller vanishes or appears. */
   splash?: TravellerSplash | null;
   label: string;
 }
@@ -78,7 +78,7 @@ export interface BurstJson {
   veilAlpha?: number[];
 }
 
-/** The trains' splash at a traveller's body point (ground point y plus its lift), scaled to him. */
+/** The radial flash at the traveller's body (ground point y plus its lift). */
 export interface TravellerSplash {
   y: number;
   scaleX: number;

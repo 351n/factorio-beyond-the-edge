@@ -193,43 +193,45 @@ local function in_cutscene(watchers)
   return list
 end
 
--- The glow's shape for `entity`: {light sprite, light scale, how far above the entity's position its
--- middle sits, splash x_scale, splash y_scale}. The splash is the trains' (bte-stargate-splash, whose
--- column is about 3.8 tiles wide and 7.75 tall at scale 1) shrunk to the traveller. A person gets a
--- tall oval about its height (the round light sprite is 4 tiles across at scale 1, the tall one 2 by
--- 4); anything else a round one about the size of its selection box and a splash wider than it is
--- tall, so a car, tank, spidertron, or modded vehicle each casts its own. A spidertron's body stands
--- high on its legs, so its glow is larger and raised.
+-- {light sprite, scale, vertical offset to the body}. At scale 1 the lights are 2 by 4 tiles
+-- on foot and 4 by 4 otherwise. A Spidertron's body stands high on its legs.
+local TALL_LIGHT = "bte-stargate-traveller-tall"
+local HALO_SCALE = 2
 local function glow_shape(entity)
   local box = entity.prototype.selection_box
   local width, height = box.right_bottom.x - box.left_top.x, box.right_bottom.y - box.left_top.y
   if entity.type == "character" then
-    return {"bte-stargate-traveller-tall", math.max(0.6, height * 0.5), -1, 1.3 / 3.8, math.max(1.6, height * 1.8) / 7.75}
+    return {TALL_LIGHT, math.max(0.6, height * 0.5) * HALO_SCALE, -1}
   end
   local size = math.max(width, height)
   local scale = size * 0.45 + 0.2
   local lift = (box.left_top.y + box.right_bottom.y) / 2
-  local tall = size
-  if entity.type == "spider-vehicle" then
-    scale, lift, tall = scale * 1.5, lift - 1.5, size * 2
+  if VEHICLES[entity.type] then
+    scale = scale * HALO_SCALE
   end
-  return {"bte-stargate-traveller-round", scale, lift, size * 1.2 / 3.8, tall / 7.75}
+  if entity.type == "spider-vehicle" then
+    scale, lift = scale * 1.5, lift - 1.5
+  end
+  return {"bte-stargate-traveller-round", scale, lift}
 end
 
--- The trains' splash, shrunk to the traveller, at `position` (a body point) from its brightest frame,
--- as the traveller vanishes or appears right then (railway.lua SPLASH_PEAK_TICKS). It plays
--- SPLASH_STRETCH times slower than a carriage's, so its afterglow lasts half as long again.
-local SPLASH_FRAMES, SPLASH_TICKS, SPLASH_PEAK_TICKS = 16, 64, 16
-local SPLASH_STRETCH = 1.5
+-- The additive flash shows by day as well as at night. Its square frames start at the peak and
+-- fade over 72 ticks. Match the light's aspect ratio, with room for a soft fringe on foot.
+local SPLASH_FRAMES = 12
+local SPLASH_TICKS = 72
+local PERSON_FRINGE = 1.25
 local function splash(shape, surface, position)
-  local speed = SPLASH_FRAMES / (SPLASH_TICKS * SPLASH_STRETCH)
-  local start = SPLASH_PEAK_TICKS * SPLASH_FRAMES / SPLASH_TICKS
+  local speed = SPLASH_FRAMES / SPLASH_TICKS
+  local tall = shape[1] == TALL_LIGHT
+  local scale = shape[2] * (tall and PERSON_FRINGE or 1)
   rendering.draw_animation({
     animation = "bte-stargate-traveller-splash", target = position, surface = surface,
     -- Over the veil's front part (elevated-higher-object), which would dim it.
-    render_layer = "explosion", animation_speed = speed, x_scale = shape[4] or 0.35, y_scale = shape[5] or 0.4,
-    animation_offset = (start - (game.tick * speed) % SPLASH_FRAMES) % SPLASH_FRAMES,
-    time_to_live = (SPLASH_TICKS - SPLASH_PEAK_TICKS) * SPLASH_STRETCH
+    render_layer = "explosion", x_scale = tall and scale / 2 or scale, y_scale = scale,
+    -- Factorio advances before drawing. Start half a tick early so the last of the 72 draws
+    -- stays just short of wrapping to the bright first frame, even with fractional speeds.
+    animation_speed = speed, animation_frame = -speed / 2,
+    time_to_live = SPLASH_TICKS
   })
 end
 
@@ -358,7 +360,9 @@ function Transfer.start(entity, record)
   storage.next_transfer = id + 1
   local surface, gate = record.entity.surface, record.entity.position
   local shape = glow_shape(entity)
-  local body = {entity.position.x, entity.position.y + shape[3]}
+  local position = entity.position
+  local y = entity.type == "character" and Gate.entry_glow_y(record, position) or position.y
+  local body = {position.x, y + shape[3]}
   splash(shape, surface, body)
   fade(shape, surface, body)
   -- Each crossing mixes a splash with the whoosh of a train carriage (both picked at random), going in
