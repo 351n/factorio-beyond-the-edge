@@ -431,6 +431,7 @@ function Transfer.start(entity, record)
     to = partner and partner.entity.unit_number, random = random, start = game.tick, shape = shape,
     origin = origin
   }
+  if partner then Gate.begin_receive(partner) end
 end
 
 local function fallback_landing(entity, excluded)
@@ -593,6 +594,7 @@ local function finish(id, transfer)
     transfer.passage.destroy()
   end
   storage.transfers[id] = nil
+  if transfer.to then Gate.end_receive(transfer.to) end
   local entity = transfer.entity
   if not entity.valid then
     leave_all(transfer.watchers)

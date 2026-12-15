@@ -85,7 +85,7 @@ Opening a fully charged gate takes **4.2 s**. The gate spends **8 GJ over 1 s** 
 
 The veil forms over **3.2 s**. A short blast sounds as a white ring of light closes inwards, drawing mist behind it. The mist surges out in a column of water called the **kawoosh**. The column pulls back into the ring and settles into a rippling blue veil. When the gate closes, the veil dissolves over **1 s**. The hum stops and a rising hiss cuts off as the veil disappears.
 
-The burst does no damage. Only a fully formed veil can send travellers or start a train transfer. Crossing the open veil starts a jump. Crossing the concrete floor of a closed gate does not. Disengaging during activation cancels it and keeps the unspent energy in the bank.
+The burst does no damage. Only a gate open for departures can send travellers or start a train transfer. Crossing its veil starts a jump. Crossing the concrete floor of a closed gate does not. Disengaging during activation cancels it and keeps the unspent energy in the bank.
 
 Each crossing plays one of six short whooshes. Characters and vehicles also make a splash as they enter and leave the veil. Each train carriage makes a separate whoosh over the bubbling sound of the train passing through.
 
@@ -95,13 +95,21 @@ Selecting a finished gate opens its control panel:
 
 - **Name:** A new gate is named after its planet with the next free number, such as *Nauvis gate 1*. It can be renamed.
 - **Paired gate:** Unlocked by **Controllable Stargate Jumps**. Links the gate both ways with any other gate, on the same or another planet. In multiplayer, only gates of the same force can be paired. Any earlier pairing on either gate is broken. Pairing cannot change while a train is passing through an affected gate. Destroying a gate leaves its partner unpaired.
-- **Engage gate:** Turns the gate on or off.
-- **Engage when:** Appears when a red or green circuit wire is connected to the terminal at the base of the west tower. The gate stays closed while the condition is false.
-- **Keep charged when disengaged:** Keeps the capacitor full (**50 MW** trickle) while the gate is disengaged or held closed by the circuit. Re-engaging a fully charged gate starts the opening sequence immediately.
+- **Engage gate:** Enables departures. The gate cannot engage while it is receiving only.
+- **Engage when:** Appears when a red or green circuit wire is connected to the terminal at the base of the west tower. A false condition prevents the gate from opening for departures.
+- **Keep charged when disengaged:** Keeps the capacitor full (**50 MW** trickle) while the gate is disengaged or held closed by the circuit. Charging pauses while the gate is receiving only. Re-engaging a fully charged gate starts the opening sequence immediately.
 
 Characters, cars, tanks, Spidertrons, and ground units can move freely across the floor and through a closed ring. They collide only with the side capacitor banks, towers, and corner cabinets.
 
-Only the **sending** gate needs power and heat. A receiving gate accepts travellers and trains even while it is closed, unpowered, switched off, or frozen.
+### Receiving only
+
+Only the **sending** gate needs power and heat. If the partner is closed, the incoming jump starts the kawoosh there immediately. The veil forms during the **3.2 s** crossing, even if the partner is unpowered, disengaged, or frozen. Its control panel shows **Receiving only**.
+
+- The receiving veil blocks the passage between the towers from both sides. It moves anyone in the opening to nearby free ground. Travellers emerge on the south side. Incoming trains pass through, but no traveller or train can depart.
+- The veil stays up until the last traveller arrives or the last carriage clears the ring. After **3 s** without another incoming trip, the veil dissolves over **1 s**. Departures stay locked until it disappears.
+- A gate already open for departures can still send and receive at the same time. If it shuts down with a trip inbound, its veil stays in place for arrivals.
+
+For example, if a car enters the sending gate two seconds after a train clears the receiving ring, the same veil stays up for the car. The three seconds start again when the car arrives.
 
 ### Uncontrolled experimental jumps
 
@@ -140,6 +148,7 @@ Each gate has its own **10 GJ superconducting capacitor bank** instead of drawin
 | Gate state | Capacitor behavior | Network power draw |
 | --- | --- | --- |
 | **Disengaged (idle)** | Self-discharges at 0.5% per second (50 MW when full; drops to 37% in 200 s) | 0 W (50 MW if **Keep charged when disengaged** is ticked) |
+| **Receiving only** | Normal self-discharge. No activation cost, upkeep, or charging. | 0 W |
 | **Charging (closed)** | Fills 0 → 10 GJ (~10 s on ample surplus power) | Up to 1.05 GW (1 GW charge + 50 MW leak) |
 | **Opening** | A full 10 GJ store discharges 8 GW internally for 1 s, followed by 3.2 s of veil formation | About 2 GJ retained, less normal leakage |
 | **Open (refilling)** | Sustains 1 GW wormhole upkeep while refilling 8 GJ (~37 s) | Up to 1.25 GW (1 GW upkeep + 50 MW leak + 200 MW refill) |
@@ -198,7 +207,7 @@ Worked example, with a gate named "Nauvis Gate" on Nauvis and its partner "Vulca
    - There is spare transit capacity. A train must fit in full before the gate accepts it. If it does not fit, the signal stays red until there is room for it. All gates share a limit of 12,656 carriages, including reserved places.
 
    Otherwise the signal is red. Automatic trains wait at the entrance as usual, without "No path" alerts. Player signals cannot be placed inside the gate, and none are needed near it.
-2. **Entering:** Trains head for the gate's hidden stop behind the ring. They are captured at full speed when the front crosses the south edge. As with any rail block, an automatic train that has reserved a green entry signal continues even if the gate closes just after. Manually driven trains ignore red signals and enter any open gate. If the gate is closed, they stop behind the ring and leave once it opens.
+2. **Entering:** Trains head for the gate's hidden stop behind the ring. They are captured at full speed when the front crosses the south edge. An automatic train that has reserved a green entry signal continues even if the gate closes just after. A gate in **Receiving only** mode holds even a reserved train until the gate opens for departures. Manually driven trains ignore red signals and enter any gate open for departures. If the gate is closed, they stop behind the ring and leave once it opens.
 3. **Transfer and arrival:** Locomotives and wagons enter the veil one at a time. Each carriage spends at least 3.2 seconds in transit, as long as a character's trip. It emerges southbound as soon as there is room to couple to the carriage ahead.
    - The train keeps its cargo, fluid temperature, fuel, equipment grid, quality, health, color, train group, interrupts, and seated drivers.
    - A seated driver watches the departure gate and then the arrival gate. Skipping the cutscene moves the view to the arrival gate. The driver returns to the seat when the carriage emerges. Remote drivers are ejected, as with vehicles.

@@ -25,7 +25,7 @@ Factorio handles players, vehicles, and AI units differently when they move betw
 
 Before any transfer, `Transfer` checks that the traveller's prototype meets the destination surface's `surface_conditions`. For example, it refuses a combustion car into zero pressure.
 
-Travellers appear inside the receiving gate's portal. `Transfer.mark_arrived` records the gate and traveller in `storage.arrived` to prevent an immediate return. Each scan that finds the traveller in that portal renews the hold for `60` ticks (`1 s`). This also covers a Spidertron whose body settles back inside the ring. The hold applies only to that traveller at that gate.
+Travellers appear inside an already open portal or just south of a [receiving veil](architecture.md#receiving-veil). `Transfer.mark_arrived` records the gate and traveller in `storage.arrived` to prevent an immediate return. Each scan that finds the traveller in that portal renews the hold for `60` ticks (`1 s`). This also covers a Spidertron whose body settles back inside the ring. The hold applies only to that traveller at that gate.
 
 ### Remote-controlled vehicles
 
@@ -51,7 +51,7 @@ A character's trip has three steps:
    - The same glow shines on the exit spot, then fades on the traveller as it steps out.
    - The [crossing sounds](#crossing-sounds) play when the traveller appears, `64` ticks after the camera switch.
 3. **Run-out (`6.5` tiles south):**
-   - The character appears half a tile south of the ring plane. That gate does not send it back until it has been out of the portal for `60` ticks.
+   - The character appears on the south side of the veil. That gate does not send it back until it has been out of the portal for `60` ticks.
    - It walks south through per-tick `walking_state` updates under a tracking cutscene, so held movement keys cannot cut the walk short.
 
 ### Crossing halo

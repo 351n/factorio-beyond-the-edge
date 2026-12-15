@@ -61,6 +61,9 @@ local function clamp_constant(text)
 end
 
 local function status(record)
+  if record.receiving then
+    return {"bte-stargate-gui.status-receiving"}, "utility/status_yellow"
+  end
   if not record.enabled then
     return {"bte-stargate-gui.status-off"}, "utility/status_not_working"
   end
@@ -200,6 +203,7 @@ local function refresh(player, record)
   if view.bte_stargate_enabled.state ~= (record.enabled == true) then
     view.bte_stargate_enabled.state = record.enabled == true
   end
+  view.bte_stargate_enabled.enabled = not record.receiving or record.enabled == true
   if view.bte_stargate_keep_charged.state ~= (record.keep_charged == true) then
     view.bte_stargate_keep_charged.state = record.keep_charged == true
   end

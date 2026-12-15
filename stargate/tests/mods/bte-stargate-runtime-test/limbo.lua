@@ -12,6 +12,7 @@ function Limbo.start(layout)
   storage.limbo_trials = {}
   for name, count in pairs({curve = 3, slow = 11, sender = 1, lost = 1, receiver = 3, deleted = 2}) do
     local trial = layout({id = name, pairs = 1, trial = true, curve = name == "curve"})
+    if name == "slow" or name == "deleted" then call("set_enabled", trial.b.unit_number, false) end
     local s = trial.a.surface
     trial.source, trial.destination = s, trial.b.surface
     trial.stock, trial.drivers, trial.entered, trial.arrived = {}, {}, {}, {}
@@ -65,6 +66,13 @@ function Limbo.tick()
     if not trial.triggered and #trial.entered > 0 then
       local parked = call("parked", trial.source.name)
       if name == "slow" then
+        if not trial.opening then
+          for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+            if object.surface == trial.destination and object.type == "animation" and object.animation == "bte-stargate-kawoosh" then
+              trial.opening = true
+            end
+          end
+        end
         for _, car in pairs(parked) do
           if car.train.speed ~= 0 then trial.moved = true end
         end
@@ -79,6 +87,13 @@ function Limbo.tick()
           trial.triggered = game.tick
         end
       elseif name == "curve" or name == "sender" then
+        if name == "curve" then
+          trial.two_way = call("is_open", trial.b.unit_number) and trial.destination.count_entities_filtered({name = "bte-stargate-receive-block"}) == 0
+        else
+          -- A normal receiving gate loses power while the train and its sender are disappearing.
+          trial.veil = trial.destination.find_entity("bte-stargate-veil-top", {1, 3})
+          call("set_enabled", trial.b.unit_number, false)
+        end
         trial.stop.destroy()
         if name == "sender" then trial.a.die() end
         trial.triggered = game.tick
@@ -93,6 +108,8 @@ function Limbo.tick()
     if name == "curve" or name == "slow" then
       for _, car in pairs(trial.destination.find_entities_filtered(STOCK)) do
         if not trial.arrived[car.unit_number] then
+          if name == "slow" and (trial.destination.count_entities_filtered({name = {"bte-stargate-veil", "bte-stargate-veil-top"}}) ~= 2
+              or call("is_open", trial.b.unit_number)) then trial.uncovered = true end
           trial.arrived[car.unit_number] = true
           trial.count = (trial.count or 0) + 1
           trial.max_wait = math.max(trial.max_wait or 0, game.tick - trial.entered[trial.count])
@@ -100,6 +117,8 @@ function Limbo.tick()
           trial.max_y = math.max(trial.max_y or -math.huge, car.bounding_box.right_bottom.y)
         end
       end
+    elseif name == "sender" and trial.triggered and trial.covered == nil and trial.destination.count_entities_filtered(STOCK) > 0 then
+      trial.covered = trial.veil and trial.veil.valid and not call("is_open", trial.b.unit_number)
     elseif (name == "receiver" or name == "deleted") and trial.triggered and not trial.site then
       observe_site(trial)
     end
@@ -117,6 +136,12 @@ function Limbo.check(expect)
     expect(name .. ": latest release, allowing one tick for rail rounding (" .. trial.max_wait .. ")", trial.max_wait <= 193, true)
   end
   expect("parked stock stands still", trials.slow.moved, nil)
+  expect("train admission starts the receiving burst before arrival", trials.slow.opening, true)
+  expect("every carriage emerges through a receiving veil", trials.slow.uncovered, nil)
+  expect("the receiving veil ends after the train clears", trials.slow.destination.count_entities_filtered({
+    name = {"bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-receive-block"}}), 0)
+  expect("already open gates keep two-way travel", trials.curve.two_way, true)
+  expect("disengaging with a train inbound keeps the same veil", trials.sender.covered, true)
   expect("legacy reservations upgrade without losing capacity", trials.slow.upgraded, true)
   expect("a rebuild mid-transfer keeps the same capacity", trials.slow.rebuilt, true)
   local loco = trials.sender.destination.find_entities_filtered({name = "locomotive"})[1]
@@ -146,6 +171,14 @@ function Limbo.check(expect)
   storage.limbo_trials, storage.before_trials = nil, nil
 end
 
+local function element(root, name)
+  if root.name == name then return root end
+  for _, child in pairs(root.children) do
+    local found = element(child, name)
+    if found then return found end
+  end
+end
+
 -- Optional graphics run with a real player. Bare characters cannot reproduce the ghost controller
 -- left by a skipped cross-surface cutscene, or the return from remote view during the wait.
 function Limbo.player_tick(player, layout, expect)
@@ -159,6 +192,7 @@ function Limbo.player_tick(player, layout, expect)
     test = {character = player.character, pairs = {}, round = 1, capacity = call("free_slots")}
     storage.rider_test = test
     for i = 1, 3 do test.pairs[i] = layout({id = "rider" .. i, trial = true, pairs = 1}) end
+    call("set_enabled", test.pairs[1].b.unit_number, false)
   end
   local pair, ch = test.pairs[test.round], test.character
   if not pair then return end
@@ -212,10 +246,22 @@ function Limbo.player_tick(player, layout, expect)
       expect("rejoining resumes the arrival shot", player.controller_type == defines.controllers.cutscene and player.surface == pair.b.surface, true)
     elseif elapsed == 135 and test.round == 3 then
       pair.b.die()
+    elseif elapsed == 195 and test.round == 1 then
+      player.opened = pair.b
+    elseif elapsed == 198 and test.round == 1 then
+      local window = player.gui.screen.bte_stargate_window
+      expect("the receiver reports its direction", window and element(window, "bte_stargate_status").caption[1],
+        "bte-stargate-gui.status-receiving")
+      expect("the receiver cannot engage for departure", element(window, "bte_stargate_enabled").enabled, false)
+      player.opened = nil
     elseif elapsed == 285 then
       expect("rider has character control", player.controller_type, defines.controllers.character)
       expect("original character is restored", player.character, ch)
       expect("the camera follows the character out of limbo", player.surface == ch.surface and ch.surface.name ~= "bte-stargate-limbo", true)
+      if test.round == 1 then
+        expect("the receiving veil survives reload", pair.b.surface.count_entities_filtered({name = "bte-stargate-veil-top"}), 1)
+        expect("the receiver still cannot send", call("is_open", pair.b.unit_number), false)
+      end
       expect("rider is seated only after a normal arrival", ch.vehicle ~= nil, test.round ~= 3)
       if test.round ~= 3 then
         expect("the rider's whole train arrives at the partner", ch.vehicle.surface == pair.b.surface and #ch.vehicle.train.carriages, 4)

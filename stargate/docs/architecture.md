@@ -83,7 +83,9 @@ Characters walk freely across the concrete basin but cannot pass through the sid
 - It reaches from `1.0` tile north to `1.5` tiles south of the ring plane. The `2.5`-tile depth exceeds the distance a fast car on refined concrete covers between `3`-tick checks.
 - Characters and units trigger across the whole zone. In the center the visible veil reaches about `2` tiles south of the ring. At normal speed a character walks up to `0.45` tiles between scans. Its feet are about one tile inside the veil when it vanishes.
 - Vehicles trigger when their center reaches `0.5` tiles south of the ring. Cars and tanks can trigger earlier if they would cross the zone between scans.
-- Arrivals appear `0.5` tiles south of the ring: `dx = 0` on plain and double-track gates, and `dx = -2.5` beside the center rail on single-track gates.
+- A receiving veil adds `bte-stargate-receive-block` on the same layer. It covers the full `6 × 2.5` tile trigger until the fade ends. Placement moves occupants to nearby free ground once. Trains ignore the barrier and use the [station interlock](railway.md#track-geometry-recessed-stop-and-signaling).
+- Spidertrons and pentapods can step over that barrier. The portal scan returns their bodies to the nearer edge as soon as their collision boxes overlap the trigger. It also moves back any other traveller whose center gets past the barrier. Only a gate open for departures calls `Transfer.start`.
+- Arrivals at an open gate appear `0.5` tiles south of the ring. A receiving barrier moves that line to its south edge plus the traveller's collision extent and `0.05` tiles of clearance. Both use `dx = 0` on plain and double-track gates, and `dx = -2.5` beside the center rail on single-track gates.
 
 ## Power bank and Aquilo frost
 
@@ -92,7 +94,7 @@ Characters walk freely across the concrete basin but cannot pass through the sid
   - A full, settled gate enters C++ direct-draw mode after `5 s` and leaves `storage.active_gates`.
   - A disengaged gate without `keep_charged` zeroes its interface and computes exponential decay analytically from `decay_from`.
 - **Aquilo freezing (`heating_energy = "1MW"`):** An unheated finished gate on Aquilo freezes natively (`entity.frozen`).
-  - Charging stops and the portal stays closed.
+   - Charging and departures stop. An incoming trip can still form a receiving veil.
   - The gate shows one shared frosted base and a frosted upper arch, both without status lamps.
   - Station layouts add only their cropped ramp over this base. Neither the whole frozen building nor a floor-frost companion is duplicated for tracks.
   - Factorio never freezes `container` or `simple-entity-with-owner` prototypes. Construction Sites and Assembling Stargates therefore spawn a hidden, zero-collision `assembling-machine` (`bte-stargate-thermometer`, `1 MW` heating) over their footprint (`storage.cold`).
@@ -166,6 +168,18 @@ The [kawoosh](kawoosh.md) opens the gate over 192 ticks (48 frames, plus one hel
 2. The last debit tick prevents a GUI refresh or save reload from spending the same energy twice.
 3. The veil forms for 192 ticks, while the kawoosh plays.
 4. Only the handoff to the stable veil sets `record.open`, releases the departure signal when the exit is clear, and starts scanning for travellers.
+
+### Receiving veil
+
+`Gate.begin_receive` counts one incoming trip per traveller or accepted train. It also counts trips to open gates. This lets a gate that loses power mid-trip keep its existing veil. `record.open` remains the permission to send. `record.receiving` controls the temporary veil and barrier independently.
+
+1. **Forming:** Start the `192`-tick kawoosh immediately, or keep a burst already playing. Cancel any remaining local discharge. Stop the capacitor's network draw, including direct mode. The stored charge continues to leak.
+2. **Steady:** Use the normal veil, light, and sound cues. A skipped traveller cutscene advances the veil to this phase before placement. `Gate.end_receive` releases one trip on arrival. A train releases its trip only when the transfer finishes. The last release starts a `180`-tick idle timer. Another trip cancels it.
+3. **Closing:** The normal `60`-tick fade plays. The barrier and departure lock stay in place. A new trip restarts formation. Otherwise the gate removes the barrier and resumes its local power and circuit settings.
+
+The gate record stores the count, phase, and deadlines. The first portal scan after an upgrade adopts any transfers already in progress. Subsequent scans need no search through the transfer queues.
+
+### Veil lighting and timing
 
 `scripts/charge_arcs.lua` draws only single strikes. They grow more frequent while the bank charges and run at the full-charge rate through the discharge. `ChargeArcs.stop` removes the bolts and lights when the veil starts forming.
 

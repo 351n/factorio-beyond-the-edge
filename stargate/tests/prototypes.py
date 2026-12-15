@@ -181,11 +181,13 @@ def check_buildings(t):
         t.check("gate has a circuit connection", "circuit_connector" in gate and gate.get("circuit_wire_max_distance", 0) > 0, True)
         t.check("characters can walk into the gate",
                 sorted(set(gate.get("collision_mask", {}).get("layers", {"player": True})) & {"player", "is_object"}), [])
-    # The barriers over the machinery stop characters, spidertron legs, and vehicles.
-    for name in ("bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block"):
+    # The permanent machinery and temporary receiving barriers leave rails and trains clear.
+    for name in ("bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block", "bte-stargate-receive-block"):
         barrier = t.prototype("simple-entity-with-owner", name)
         if barrier:
             t.check(f"{name} is on the barrier layer only", barrier.get("collision_mask", {}).get("layers"), {"bte-stargate-barrier": True})
+            if name == "bte-stargate-receive-block":
+                t.check("receiving barrier fills the 6 by 2.5 tile portal", barrier["collision_box"], [[-3, -1.25], [3, 1.25]])
     for kind, name, expected in (("character", "character", True), ("spider-leg", "spidertron-leg-1", True),
                                  ("car", "car", True), ("car", "tank", True), ("unit", "small-biter", True)):
         entity = t.prototype(kind, name)
@@ -202,6 +204,7 @@ def check_buildings(t):
         t.check("capacitor collides with nothing", capacitor.get("collision_mask", {}).get("layers"), {})
     power = t.prototype("mod-data", "bte-stargate-power")
     t.check("gate discharges for one second before veil formation", power and power["data"]["discharge_ticks"], 60)
+    t.check("receiving veil holds for three seconds after the last arrival", power and power["data"]["receive_hold_ticks"], 180)
     t.check("a gate stores 10 GJ, upkeep 1 GW, charges at 1 GW, refills at 200 MW",
             power and [power.get("data", {}).get(k) for k in ("capacity", "upkeep", "charge_rate", "refill")], [10e9, 1e9, 1e9, 200e6])
     # Opening and shutdown never swap walls. Every power/frost state keeps the selected base,

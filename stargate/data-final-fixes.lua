@@ -59,8 +59,8 @@ data:extend({
 })
 
 -- Ground characters, spidertron and pentapod legs, cars and tanks, and ground units collide with
--- the gate's barriers (prototypes/entities.lua), which cover only the machinery, so all of them
--- pass through the lanes while modded flying vehicles or characters (which drop `player`) stay free.
+-- the gate's machinery and the temporary barrier across a receiving veil (prototypes/entities.lua).
+-- Modded flying vehicles or characters (which drop `player`) stay free.
 -- Done last, so prototypes added by other mods are covered too.
 local collision_mask_util = require("collision-mask-util")
 for _, type_name in pairs({"character", "spider-leg", "car", "unit"}) do

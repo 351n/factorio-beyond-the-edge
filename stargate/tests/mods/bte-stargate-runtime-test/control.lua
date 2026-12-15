@@ -3,6 +3,7 @@ local SITE = "bte-stargate-construction-site"
 local ASSEMBLING = "bte-stargate-assembling"
 local GATE = "bte-stargate"
 local Limbo = require("limbo")
+local Receiving = require("receiving")
 
 local function fail(message)
   error("STARGATE_TEST_FAIL [" .. (storage.phase or "setup") .. "]: " .. message)
@@ -765,6 +766,8 @@ local steps = {
   {132, function()
     local traveller = storage.traveller
     expect("the front of the portal takes a character even near the side", traveller.surface.name, "bte-stargate-limbo")
+    expect("the unpowered partner starts its own opening burst", drawn("bte-stargate-kawoosh"), 1)
+    expect("the back of the receiving veil forms too", drawn("bte-stargate-kawoosh-back"), 1)
     expect("a character just outside the portal stays on the apron", storage.bystander.surface.name, "nauvis")
     storage.bystander.destroy()
     expect("no ripple animation plays over the veil", drawn("bte-stargate-passage"), 0)
@@ -799,13 +802,16 @@ local steps = {
   {69, function()
     local traveller = storage.traveller
     expect("the traveller arrives on the partner's surface", traveller.surface.name, "nauvis")
+    expect("both veil layers cover the unpowered receiver on arrival", surface().count_entities_filtered({
+      name = {"bte-stargate-veil", "bte-stargate-veil-top"}, position = {21, 3}, radius = 1}), 2)
+    expect("the receiving veil cannot send", remote.call("bte-stargate-test", "is_open", storage.b.unit_number), false)
     local p = traveller.position
-    expect("the traveller arrives in front of the partner (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 3.2 and p.y < 9, true)
+    expect("the traveller arrives in front of the receiving veil (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 4.5 and p.y < 9, true)
   end},
 
   {80, function()
     local p = storage.traveller.position
-    expect("the traveller runs out of the ring and stops (" .. serpent.line(p) .. ")", p.y > 9.6 and p.y < 10.8, true)
+    expect("the traveller runs 6.5 tiles from the lip and stops (" .. serpent.line(p) .. ")", p.y > 11 and p.y < 11.8, true)
     storage.traveller.destroy()
   end},
 
@@ -825,6 +831,7 @@ local steps = {
 
   {10, function()
     expect("a car hugging the side block in the zone is in transit", storage.car.surface.name, "bte-stargate-limbo")
+    expect("the car and enemies reuse the veil without replaying ignition", drawn("bte-stargate-kawoosh"), 0)
     expect("a car whose centre is outside the zone stays", storage.parked.surface.name, "nauvis")
     expect("a vehicle waits inactive", storage.car.active, false)
     local limbo = game.get_surface("bte-stargate-limbo")
@@ -989,6 +996,7 @@ local steps = {
   {20, function()
     if SPACE_AGE then
       expect("a car is refused by a surface without gravity", storage.car.surface.name, "nauvis")
+      expect("a refused car does not start a receiving burst", drawn("bte-stargate-kawoosh"), 0)
       storage.car.destroy()
     end
     storage.c.destroy()
@@ -1016,7 +1024,7 @@ local steps = {
       if not glow then left[#left + 1] = object.type end
     end
     expect("gone gates leave no lights (" .. table.concat(left, " ") .. ")", #left, 0)
-    expect("gone gates leave no barriers", #surface().find_entities_filtered({name = {"bte-stargate-capacitor", "bte-stargate-body", "bte-stargate-top", "bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block"}}), 0)
+    expect("gone gates leave no barriers", #surface().find_entities_filtered({name = {"bte-stargate-capacitor", "bte-stargate-body", "bte-stargate-top", "bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block", "bte-stargate-receive-block"}}), 0)
   end},
 
   -- Gates charging beside a factory share its spare power: SHARE gates on a SUPPLY network with a
@@ -1268,6 +1276,7 @@ local steps = {
     expect("limbo has room for thousands of carriages (" .. hold.slots .. ")", hold.slots > 10000, true)
     expect("with no parking slot in limbo the train is not taken", hold.loco.valid and hold.loco.surface == hold.ha
       and remote.call("bte-stargate-test", "rail_transfers"), 0)
+    expect("no receiving veil before admission", hold.hb.count_entities_filtered({name = "bte-stargate-veil"}), 0)
     local entry = hold.ha.find_entities_filtered({name = "bte-stargate-entry-signal"})[1]
     expect("and the gate's entry signal stays red", entry and entry.signal_state, defines.signal_state.closed)
     remote.call("bte-stargate-test", "hog_slots", nil)
@@ -1820,8 +1829,8 @@ local steps = {
   {3100, function() check_chain() start_chain(CHAIN_CASES[5]) end},
   {3100, function() check_chain() start_chain(CHAIN_CASES[6]) end},
   {3100, function() check_chain() start_chain(CHAIN_CASES[7]) end},
-  {3400, function() check_chain() Limbo.start(start_chain) end},
-  {1500, function() Limbo.check(expect) end},
+  {3400, function() check_chain() Limbo.start(start_chain) Receiving.start(start_chain) end},
+  {1500, function() Limbo.check(expect) Receiving.check(expect) end},
 
   -- Destroying a station gate mid-transfer: carriages caught on its own rails are wrecked with their
   -- driver thrown clear, while carriages still outside the sender keep their schedules and automatic
@@ -2660,6 +2669,7 @@ script.on_event(defines.events.on_tick, function()
     return
   end
   if storage.limbo_trials then Limbo.tick() end
+  if storage.receiving_test then Receiving.tick(expect) end
   local probe = storage.opening_arc_probe
   if probe then
     -- Headless runs have no audio. The machine must work without a break to keep its loop playing.

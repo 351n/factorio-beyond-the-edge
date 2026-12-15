@@ -47,6 +47,9 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - Gates pair both ways and refuse pairing changes while a train transfer runs through them. They unpair when the partner dies or changes force. First-jump completion carries over when forces merge.
 - Gates open when on, powered, and allowed by their circuit condition, paired or unpaired.
 - Headless runs have no audio. The opening probe checks that the machine stays in `working` status on every tick from charging through the open veil. A precharged gate must work during discharge. A disengaged gate must stay disabled while topping up.
+- `receiving.lua` sends three travellers to a disengaged station with a full bank in direct mode. The second trip overlaps the first. The third starts during the idle period. They share one opening and one veil. The capacitor draws nothing and loses only its normal leakage. Shutdown starts `180` ticks after the last arrival. Charging and normal activation resume after the fade.
+- Walkers approach opposite edges of the receiving portal from the north and south. Neither can enter. A character and a parked car with its driver already inside the ring move clear. A train already past the signal stays held through shutdown.
+- A Spidertron on autopilot and a pentapod approach a second receiving gate from opposite sides. They cannot step across the veil. A new trip during the fade restarts formation with one barrier. The Spidertron can cross after shutdown.
 - An unpaired gate's landing spot is the nearest uncharted chunk to the spawn with solid ground (not water) for the traveller's prototype (`character`, `tank`, `spidertron`). Chunks that are all water are skipped.
 - Power sharing (`SHARE`: three gates beside a 300 MW load with 100 MW spare).
 - Steady-draw mode, on poles and on a global electric network without poles, including the window's power figures. Direct gates and empty switched-off gates leave `storage.active_gates` and rejoin it when power falls short.
@@ -80,7 +83,8 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - A train driven by hand into a closed gate is not taken.
 - A long automatic train comes round a U-turn into a gate, its tail further north than its head (chain case 6). It goes in at speed and gains speed as the whole train would, never standing still for a tick. It does not move like its locomotive alone once that is out.
 - An automatic train heading for the gate's station crosses the edge at speed, gathers speed through the ring, and arrives coupled at least as fast.
-- A train that has reserved its way through the green entry signal is still sent when the gate closes.
+- A train that has reserved its way through the green entry signal is still sent when the gate closes, except at a receiving veil.
+- All 11 carriages of a slow train emerge through the same receiving veil across a rebuild. An already open partner keeps two-way travel. Disengaging it with a train inbound preserves the same veil until arrival.
 - A train of up to nine carriages, automatic or driven by hand at top speed, arrives whole and coupled when the sending gate, the receiving gate, or both switch off as it starts through or partway. Every carriage appears behind the partner's veil. This failed when the part already out drove away faster than the rest was fed in (a seven-carriage train from a save, whose last two wagons came out loose).
 - An arriving train drives itself while still arriving and stops at a red signal beyond the partner.
 - It takes a branch right after the partner when its path needs one.
@@ -213,7 +217,7 @@ Positions logged by script can be right while the picture is wrong (the drawing 
 
 Run `BTE_RIDER_TEST=1 ./stargate/tests/run-runtime-tests.sh` to run only the graphics test. It uses the same packaged mod and lab layouts as the headless suite. It creates a character if the graphics benchmark starts without one. Let the window close on its own. The success marker is `STARGATE_RIDER_PASS`.
 
-1. Skip the departure cutscene 15 ticks into the wait. The player must watch the receiver without leaving limbo early. At tick 55 the test invokes the leave and join handlers. The camera must release the character on logout and resume the arrival shot on return.
+1. Skip the departure cutscene 15 ticks into the wait. The player must watch the disengaged receiver without leaving limbo early. At tick 55 the test invokes the leave and join handlers. The camera must release the character on logout and resume the arrival shot on return. On arrival the gate window must show **Receiving only** and disable **Engage gate**.
 2. Enter while in remote view. Switch back to the character during the wait. The camera must show the receiver and the original character must be seated after arrival.
 3. Ride normally until the camera changes surface. Destroy the receiving gate. The player must regain control of the same character on foot, outside limbo.
 

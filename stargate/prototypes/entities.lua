@@ -213,8 +213,7 @@ data:extend({
 
 -- Invisible blocks over the gate's machinery, placed by scripts/gate.lua: the west and east strips
 -- (capacitor banks, towers, housings, and the ring's sides), the control cabinet at the front left, and
--- the capacitor rack at the front right. The rest, the lanes through the ring and the floor in front
--- of and behind it, is open.
+-- the capacitor rack at the front right. Only a receiving veil blocks the central passage.
 --
 -- They sit on their own collision layer, which data-final-fixes.lua adds to ground characters,
 -- spidertron and pentapod legs, cars and tanks, and ground units (prototypes that collide on
@@ -241,7 +240,9 @@ data:extend({
   {type = "collision-layer", name = "bte-stargate-barrier"},
   barrier("bte-stargate-side-block", 1.975, 5.275),
   barrier("bte-stargate-cabinet-block", 0.8, 0.5),
-  barrier("bte-stargate-rack-block", 0.8, 1.3)
+  barrier("bte-stargate-rack-block", 0.8, 1.3),
+  -- The full portal trigger, from one tower to the other. Trains do not use this layer.
+  barrier("bte-stargate-receive-block", 3, 1.25)
 })
 
 -- Keep the existing ring anchor so all companion sheets use the same shift. Only the arch
@@ -574,7 +575,8 @@ data:extend({
     -- The gate's power, in joules and watts (docs/power.md): the store, which must be full to
     -- open; the open portal's upkeep; the most a closed gate charges at, and the most an open one
     -- refills at beyond its upkeep (each plus the leak).
-    data = {capacity = 10e9, upkeep = 1e9, charge_rate = 1e9, refill = 200e6, discharge_ticks = 60}
+    data = {capacity = 10e9, upkeep = 1e9, charge_rate = 1e9, refill = 200e6, discharge_ticks = 60,
+      receive_hold_ticks = 180}
   }
 })
 

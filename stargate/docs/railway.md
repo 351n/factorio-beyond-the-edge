@@ -35,13 +35,15 @@ Cost is about `1.2 µs` per gate check across `60` station gates.
 
 Waiting trains stay targeted at the departure gate's own `train-stop` behind the red entry signal. Accepted trains are captured at `EDGE` before they reach that stop. Factorio therefore never pathfinds across surfaces early and never raises false "No path" alerts.
 
+The [receiving veil](architecture.md#receiving-veil) starts at admission, after the whole train has reserved parking. It spans the entire transfer, including gaps between carriages. The receiving station cannot take a departure or a handover from an upstream transfer. An automatic train already past its signal is held with `wait_open`. This prevents the reservation exception from sending it through a closed ring once the receiving veil fades.
+
 ## Carriage-by-carriage cross-surface cloning
 
 ![A train through a gate pair, step by step](train-transit.svg)
 
 A train is accepted when its front crosses `EDGE` into an eligible gate:
 
-- automatic trains whenever the partner is linked, honoring yellow signal reservations even if the gate closes during the approach;
+- automatic trains when the partner is linked, honoring yellow signal reservations if the gate disengages during the approach unless a receiving veil blocks departure;
 - manual trains whenever the gate is open.
 
 `Railway.update` then steps the transfer every tick. The departure side and the arrival side run separately, joined by a queue of carriages parked in limbo:

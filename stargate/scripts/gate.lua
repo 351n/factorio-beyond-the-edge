@@ -9,7 +9,8 @@
 -- open one gets less than its upkeep.
 -- Every TRANSFER_TICKS this module hands any traveller (character, vehicle, or enemy) in an open
 -- gate's portal to scripts/transfer.lua, which sends it to the front of the partner, or with no partner to a random
--- destination. A receiving gate needs no power and may be off.
+-- destination. An incoming trip can form a receiving veil even on an idle gate. Only record.open
+-- permits departures, including when both gates are operating normally.
 local Destinations = require("scripts.destinations")
 local PowerBank = require("scripts.power_bank")
 local Routes = require("scripts.routes")
@@ -198,6 +199,40 @@ local function remove_barriers(record)
   record.barriers = nil
 end
 
+-- How far the traveller's collision box reaches from its centre in any direction.
+local extents = {}
+local function extent(name)
+  local cached = extents[name]
+  if not cached then
+    local box = prototypes.entity[name].collision_box
+    cached = math.max(-box.left_top.x, -box.left_top.y, box.right_bottom.x, box.right_bottom.y)
+    extents[name] = cached
+  end
+  return cached
+end
+
+-- A character or parked car can already be inside when the barrier appears. Spider legs can
+-- step right over it even after that. Return the body to the nearer lip without unseating riders.
+local function clear_portal(record, entity)
+  local position = entity.position
+  local plane = record.cy + RING_Z
+  local clearance = extent(entity.name) + 0.05
+  local south = position.y >= plane + (PORTAL_BACK + PORTAL_FRONT) / 2
+  position.y = plane + (south and PORTAL_FRONT + clearance or PORTAL_BACK - clearance)
+  -- stop_spider rejects spider units. Their bodies can still be moved on the same surface.
+  if entity.type == "spider-vehicle" then entity.stop_spider() end
+  local spot = record.surface.find_non_colliding_position(entity.name, position, 8, 0.25)
+  if spot then entity.teleport(spot) end
+end
+
+local function seal_portal(record)
+  local block = place_barrier(record, "bte-stargate-receive-block", 0, RING_Z + (PORTAL_BACK + PORTAL_FRONT) / 2)
+  for _, entity in pairs(record.surface.find_entities_filtered(record.search_filter)) do
+    if entity.valid and not (entity.type == "character" and entity.vehicle) then clear_portal(record, entity) end
+  end
+  return block
+end
+
 -- Places the barriers over the machinery, once; gates from before this layout get the new set.
 local function sync_barriers(record)
   local barriers = record.barriers
@@ -211,6 +246,12 @@ local function sync_barriers(record)
       barriers[key] = place_barrier(record, spec[1], spec[2], spec[3])
     end
     record.barriers = barriers
+  end
+  if record.receiving then
+    if not (barriers.portal and barriers.portal.valid) then barriers.portal = seal_portal(record) end
+  elseif barriers.portal then
+    destroy_barrier(barriers.portal)
+    barriers.portal = nil
   end
 end
 
@@ -391,7 +432,7 @@ local function collect(id, record, active)
   local cap = spec.capacity
   -- record.ready is the switch and circuit condition as apply() last read them, every few ticks.
   -- A frozen gate (Aquilo, unheated) does not charge at all; its store leaks down.
-  local charging = (record.keep_charged and not record.frozen) or record.ready
+  local charging = not record.receiving and ((record.keep_charged and not record.frozen) or record.ready)
   local load = record.open and spec.upkeep or 0
   local refill = record.open and spec.refill or spec.charge_rate
   local options = OPTIONS
@@ -401,7 +442,7 @@ local function collect(id, record, active)
   -- The ignition pulse comes from storage alone. While the veil forms the grid
   -- may cover leakage; normal upkeep and refilling begin when passage opens.
   if record.discharge_until then options.max_draw = 0
-  elseif record.veil_from and not record.open then options.max_draw = PowerBank.leak(store.charge or 0) end
+  elseif record.veil_from and not record.open and not record.receiving then options.max_draw = PowerBank.leak(store.charge or 0) end
   if store.direct then
     -- The engine draws the steady need (PowerBank.enter_direct) and Gate.check_power watches it; a
     -- change of state, or opening spending the store, ends that.
@@ -689,11 +730,12 @@ local function start_fade(record)
   storage.veil_fades[id] = {objects = objects, from = game.tick, intensity = light and light.valid and light.intensity or 0}
 end
 
--- The open portal's veil (prototypes/entities.lua): two companions on the ring's line, its back
--- part under every entity and its front part over them all, present only while open, once
--- the opening animation has played (record.veil_from); closing plays its collapse instead.
-local function show_veil(record, was_visible)
-  local visible = record.open or record.veil_from ~= nil
+-- Both directions use the same veil. A settled receiving veil has no departure permission.
+local function settled(record)
+  return record.open or record.receiving == "steady"
+end
+
+local function show_veil(record, was_visible, visible)
   if visible and not was_visible then
     play_kawoosh(record)
   elseif was_visible and not visible then
@@ -701,7 +743,7 @@ local function show_veil(record, was_visible)
   end
   for key, name in pairs(VEIL) do
     local entity = record[key]
-    if record.open and game.tick >= (record.veil_from or 0) and not (entity and entity.valid) then
+    if settled(record) and game.tick >= (record.veil_from or 0) and not (entity and entity.valid) then
       local gate = record.entity
       local c = center(record)
       entity = gate.surface.create_entity({
@@ -714,7 +756,7 @@ local function show_veil(record, was_visible)
       entity.graphics_variation = math.floor(game.tick * VEIL_FRAMES / VEIL_TICKS) % VEIL_FRAMES + 1
       record[key] = entity
       stop_transition(record)
-    elseif not record.open and entity then
+    elseif not settled(record) and entity then
       if entity.valid then
         entity.destroy()
       end
@@ -758,7 +800,7 @@ end
 
 local function veil_glow(record, now)
   local light = record.veil_light
-  if record.veil_from or record.open then
+  if record.veil_from or settled(record) then
     local intensity = veil_intensity(record.veil_from, now)
     if light and light.valid then
       light.intensity = intensity
@@ -781,7 +823,7 @@ end
 -- lowest layer, so the station's train stop icon stays on top (the default `arrow` layer covered it).
 local MAP_SCALE = 14 / 8
 local function show_map(record)
-  local sprite = record.open and "bte-stargate-map-open" or "bte-stargate-map"
+  local sprite = settled(record) and "bte-stargate-map-open" or "bte-stargate-map"
   local map = record.map
   if not (map and map.valid) then
     record.map = rendering.draw_sprite({sprite = sprite, target = center(record), surface = record.entity.surface,
@@ -797,10 +839,32 @@ local function show_map(record)
   end
 end
 
+-- An inbound trip supplies its own veil, not an ignition pulse. Keep a burst already underway,
+-- and keep the gate locked through the entire fade. A new trip during the fade reignites it.
+local function advance_receiver(record, now)
+  if record.incoming and (not record.receiving or record.receiving == "closing") then
+    record.discharge_tick, record.discharge_until = nil, nil
+    record.receiving = "forming"
+    record.veil_from = record.veil_from or now + VEIL_FORM_TICKS
+  end
+  if record.veil_from and now >= record.veil_from then
+    record.veil_from, record.receiving = nil, "steady"
+  end
+  if record.receive_until and now >= record.receive_until then
+    if record.receiving == "closing" then
+      record.receiving, record.receive_until = nil, nil
+    else
+      record.receiving, record.receive_until = "closing", now + FADE_TICKS
+    end
+  end
+end
+
 -- Advance at most one phase per refresh: closed, discharging, forming, open.
 local function advance_activation(record, store, spec, ready, now)
   local cap = spec.capacity
-  if record.discharge_until then
+  if not record.open and (record.incoming or record.receiving) then
+    advance_receiver(record, now)
+  elseif record.discharge_until then
     -- Debit elapsed ticks only: refreshes from the GUI, circuits or save repair
     -- can occur on the same tick. Cancellation keeps the energy already spent.
     local through = math.min(now, record.discharge_until)
@@ -818,6 +882,8 @@ local function advance_activation(record, store, spec, ready, now)
     if record.open or not ready or (store.charge or 0) <= 1 then record.veil_from = nil end
   elseif record.open then
     record.open = ready and (store.charge or 0) > 1
+    -- Loss of local power or permission during a crossing must not tear down its existing veil.
+    if not record.open and record.incoming then record.receiving = "steady" end
   elseif ready and (store.charge or 0) >= cap * FULL then
     record.discharge_tick, record.discharge_until = now, now + spec.discharge_ticks
   end
@@ -831,14 +897,17 @@ local function apply(record, quick, now)
   if record.can_freeze == nil then geometry(record) end
   now = now or game.tick
   local was_ready, was_open = record.ready, record.open
-  local was_visible = was_open or record.veil_from ~= nil
+  local was_visible = settled(record) or record.veil_from ~= nil
+  local was_receiving = record.receiving
   local was_starting = Gate.starting(record)
   local was_offgrid = record.offgrid
   local frozen = record.can_freeze and record.entity.frozen or false
   local ready = record.enabled and Gate.circuit_allows(record) and not frozen
-  record.frozen, record.ready = frozen, ready
   local store, spec = bank(record), power()
   advance_activation(record, store, spec, ready, now)
+  ready = ready and not record.receiving
+  record.frozen, record.ready = frozen, ready
+  local steady = settled(record)
   local starting = not frozen and Gate.starting(record)
   local charge = store.charge or 0
   local charging = ready and not record.open and not starting and charge > 0
@@ -852,28 +921,34 @@ local function apply(record, quick, now)
   -- Unlit while no power reaches a closed gate: it stands off the grid, or it is charging and the
   -- network delivered nothing on its last tick. Before its first tick (received nil) it is not judged.
   local offgrid = false
-  if not frozen and not record.open and not starting then
+  if not frozen and not steady and not starting then
     local unit = record.capacitor
     offgrid = not (unit and unit.valid and unit.is_connected_to_electric_network())
   end
   record.offgrid = offgrid
-  if not quick or ready ~= was_ready or record.open ~= was_open or Gate.starting(record) ~= was_starting
+  if record.receiving and not was_receiving then
+    -- Stop even a direct keep-charged draw on the admission tick. Only passive leakage remains.
+    collect(record.unit_number, record, active_gates())
+    PowerBank.delivered(store)
+    record.flow = nil
+  elseif not quick or ready ~= was_ready or record.open ~= was_open
+      or was_receiving ~= record.receiving or Gate.starting(record) ~= was_starting
       or (was_offgrid and not offgrid and (ready or (record.keep_charged and not frozen))) then
     wake(record)
   end
   if record.open and not was_open then record.upkeep_ramping = true
   elseif not record.open then record.upkeep_ramping = nil end
   -- Red while a switched-on gate charges, or while an open one is short of power.
-  local red = record.enabled and not frozen and (Gate.short_of_power(record)
+  local red = record.enabled and not frozen and not record.receiving and (Gate.short_of_power(record)
     or (not record.open and not starting and charge < spec.capacity * FULL))
-  local dark = not frozen and not record.open and not starting
+  local dark = not frozen and not steady and not starting
     and (offgrid or (red and store.received == 0))
   -- Run the machine's hum continuously. Only record.open allows passage and draws upkeep.
-  local working = charging or starting or record.open
+  local working = charging or starting or steady
   -- Everything the gate shows and plays, packed so the 3-tick poll allocates no strings.
-  local shown = (SHOWN_RAILWAY[record.railway] or 0) + (red and 4 or 0) + (record.open and 2 or 0)
+  local shown = (SHOWN_RAILWAY[record.railway] or 0) + (red and 4 or 0) + (steady and 2 or 0)
     + (record.veil_from and 1 or 0) + (frozen and 32 or 0) + (dark and 64 or 0) + (starting and 128 or 0)
-    + (working and 256 or 0)
+    + (working and 256 or 0) + (record.receiving and 512 or 0)
   if quick and shown == record.shown and was_open == record.open then
     if record.veil_from then veil_glow(record, now) end
     return
@@ -882,10 +957,10 @@ local function apply(record, quick, now)
   local disabled = not working
   if record.entity.disabled_by_script ~= disabled then record.entity.disabled_by_script = disabled end
   show_body(record, red, dark, starting)
-  show_veil(record, was_visible)
+  local visible = steady or record.veil_from ~= nil
+  show_veil(record, was_visible, visible)
   veil_glow(record, now)
   show_map(record)
-  local visible = record.open or record.veil_from ~= nil
   if visible ~= was_visible then
     local c = center(record)
     record.surface.play_sound({path = visible and "bte-stargate-open" or "bte-stargate-close", position = c})
@@ -895,6 +970,29 @@ end
 
 -- Brings a gate's state and companions up to date, as after a change of station mode.
 Gate.refresh = apply
+
+-- Count one trip per traveller or whole train, including trips to a powered gate in case it
+-- closes before arrival. Additional trips cancel the idle timer without replaying the burst.
+function Gate.begin_receive(record)
+  record.incoming = (record.incoming or 0) + 1
+  record.receive_until = nil
+  if not record.open and (not record.receiving or record.receiving == "closing") then apply(record) end
+end
+
+function Gate.end_receive(id)
+  local record = Gate.get(id)
+  if not (record and record.incoming) then return end
+  record.incoming = record.incoming - 1
+  if record.incoming == 0 then
+    record.incoming = nil
+    if record.receiving then record.receive_until = game.tick + power().receive_hold_ticks end
+  end
+  -- Skipping a character or vehicle cutscene can bring the traveller out before the last frame.
+  if record.receiving == "forming" then
+    record.veil_from = game.tick
+    apply(record)
+  end
+end
 
 function Gate.register(entity)
   if not (entity and entity.valid) or storage.gates[entity.unit_number] then
@@ -969,6 +1067,7 @@ function Gate.partner(record)
 end
 
 function Gate.set_enabled(record, enabled)
+  if enabled and record.receiving then return end
   record.enabled = enabled
   apply(record)
 end
@@ -1145,27 +1244,22 @@ function Gate.entry_glow_y(record, position)
   return math.min(position.y, record.cy + RING_Z + PORTAL_FRONT - rise)
 end
 
--- How far a traveller's collision box reaches from its centre in any direction.
-local extents = {}
-local function extent(name)
-  local cached = extents[name]
-  if not cached then
-    local box = prototypes.entity[name].collision_box
-    cached = math.max(-box.left_top.x, -box.left_top.y, box.right_bottom.x, box.right_bottom.y)
-    extents[name] = cached
-  end
-  return cached
-end
-
--- Where a gate receives a traveller (a prototype name, "character" by default): in its portal
--- (and west of the centre rail on a single-track station gate), at the nearest
--- free spot for its kind. Third result is true when a non-colliding spot fit.
+-- A receiving barrier fills the trigger. Place arrivals just outside its front edge, allowing
+-- for the vehicle's full depth when turned south. Never search behind a crowded receiving veil.
 function Gate.arrival(target, name)
   name = name or "character"
   geometry(target)
   local surface = target.surface
   local dx = target.railway == "single" and SINGLE_ARRIVAL_DX or 0
   local front = {x = target.cx + dx, y = target.cy + RING_Z + ARRIVAL_DY}
+  if target.receiving then
+    front.y = target.cy + RING_Z + PORTAL_FRONT + extent(name) + 0.05
+    local position = surface.find_non_colliding_position(name, front, 8, 0.1)
+    if not position or position.y < front.y - 0.05 then
+      position = surface.find_non_colliding_position_in_box(name, {{front.x - 24, front.y}, {front.x + 24, front.y + 24}}, 0.5)
+    end
+    return surface, position or front, position ~= nil
+  end
   local position = surface.find_non_colliding_position(name, front, 8, 0.1)
     or surface.find_non_colliding_position(name, front, 24, 0.5)
   return surface, position or front, position ~= nil
@@ -1185,6 +1279,16 @@ end
 function Gate.update(enter)
   local now = game.tick
   local gates = storage.gates
+  -- Adopt trips already in limbo on the first tick after upgrading an existing save.
+  if not storage.receivers_initialized then
+    for _, trips in pairs({storage.transfers, storage.rail_transfers}) do
+      for _, trip in pairs(trips) do
+        local target = Gate.get(trip.to)
+        if target then Gate.begin_receive(target) end
+      end
+    end
+    storage.receivers_initialized = true
+  end
   -- Same-version installs do not raise on_configuration_changed. Even an idle, disabled gate
   -- must select its new layout once; Factorio already removed the obsolete companion prototypes.
   if not storage.flat_gate_art then
@@ -1197,17 +1301,25 @@ function Gate.update(enter)
     -- A switched-off gate is looked at too when it freezes or thaws, or joins or leaves a network,
     -- for its pictures.
     local unit = record.capacitor
-    if record.entity.valid and (record.enabled or record.open or not record.shown
+    if record.entity.valid and (record.enabled or record.open or record.receiving or not record.shown
         or (record.can_freeze ~= false and record.entity.frozen ~= record.frozen)
         or (unit and unit.valid and unit.is_connected_to_electric_network() == (record.offgrid or false))) then
       apply(record, true, now)
-      if record.open and (partner_of(record) ~= nil or Destinations.any(record.entity.force)) then
+      if record.receiving or record.open and (partner_of(record) ~= nil or Destinations.any(record.entity.force)) then
         geometry(record)
         local surface = record.surface
         if surface.count_entities_filtered(record.count_filter) > 0 then
           for _, entity in pairs(surface.find_entities_filtered(record.search_filter)) do
-            if entity.valid and not (entity.type == "character" and entity.vehicle) and in_portal(record, entity.position, entry_front(entity)) then
-              enter(entity, record)
+            if entity.valid and not (entity.type == "character" and entity.vehicle) then
+              if record.receiving then
+                -- A legged body's box touches the trigger before its centre does. Stop it there
+                -- so even a sprinting pentapod cannot reach the far lip between checks.
+                if entity.type == "spider-vehicle" or entity.type == "spider-unit" or in_portal(record, entity.position) then
+                  clear_portal(record, entity)
+                end
+              elseif in_portal(record, entity.position, entry_front(entity)) then
+                enter(entity, record)
+              end
             end
           end
         end

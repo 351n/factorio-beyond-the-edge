@@ -706,6 +706,7 @@ local function start(record, target, train, car, chain)
   transfer.top = math.min(math.max(top, speed, SPEED), MAX_SPEED)
   storage.rail_transfers[#storage.rail_transfers + 1] = transfer
   storage.rail_receiving[transfer.to] = true
+  Gate.begin_receive(target)
   if chain then chain.forward = transfer end
   drive_in(train, leading(train, record), speed)
   return true
@@ -732,7 +733,15 @@ local function on_departure_lane(record, train)
 end
 
 local function hold(train, record)
-  held_trains()[train.id] = {train = train, gate = record.entity.unit_number}
+  local trains = held_trains()
+  local held = trains[train.id]
+  if not held then
+    held = {train = train, gate = record.entity.unit_number}
+    trains[train.id] = held
+  end
+  -- A train stopped by a receiving veil must wait for real activation. Otherwise the old
+  -- reservation exception would send it through the instant the receiving veil disappeared.
+  if record.receiving then held.wait_open = true end
   train.manual_mode = true
   train.speed = 0
 end
@@ -832,7 +841,8 @@ function Railway.check()
       end
       if rail.valid and rail.trains_in_block > 0 and record.entity.valid then
         local target = Gate.partner(record)
-        local linked = (target and layout(target) and not receiving(target)) == true
+        -- A receiving veil blocks even reserved automatic trains and handovers from another gate.
+        local linked = not record.receiving and (target and layout(target) and not receiving(target)) == true
         local edge_y = record.depart_edge_y
         local filter = record.depart_filter
         if not filter then
@@ -849,7 +859,8 @@ function Railway.check()
           if candidate then
             over, chain = hand_over(train, record, linked, open)
           end
-          local automatic = train and (not train.manual_mode or held_trains()[train.id])
+          local held = train and held_trains()[train.id]
+          local automatic = train and (not train.manual_mode or held)
           if over == "take" then
             -- Its tug would be sent first; the next gate's transfer steers it from here.
             drop_tug(chain)
@@ -867,7 +878,7 @@ function Railway.check()
           -- GUARD_TICKS one driven by hand that came out here. An automatic train heading back in goes
           -- at once; a time guard on every arrival kept one standing there with no path (seen in game).
           elseif candidate and not arrival(train) and train.speed * in_sign(train, record) >= -0.01
-            and (automatic and (held_trains()[train.id] or bound_for(train, record))
+            and (automatic and (held or bound_for(train, record))
               or not automatic and not guarded(car, record)) then
             -- An automatic train is here only because the signal let it in, or it had reserved its way
             -- through before the signal closed and, as at any vanilla signal, kept going: it goes,
@@ -877,7 +888,8 @@ function Railway.check()
             -- but that exception must never admit a train during an engaged gate's startup.
             -- A train with no parking slot for each of its carriages in limbo waits as for a closed
             -- partner: held if automatic, not taken if driven by hand.
-            if linked and (open or (automatic and not record.ready)) and start(record, target, train, car) then
+            local committed = automatic and not record.ready and not (held and held.wait_open)
+            if linked and (open or committed) and start(record, target, train, car) then
               break
             elseif automatic then
               -- The partner cannot take a train: stopped here, or it would drive on into the ring
@@ -1380,6 +1392,7 @@ end
 
 local function finish(index, transfer)
   remove_transfer(index, transfer)
+  Gate.end_receive(transfer.to)
   prune_guards()
   finish_arrived(transfer)
 end

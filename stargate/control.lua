@@ -55,7 +55,7 @@ local SITE = "bte-stargate-construction-site"
 local ASSEMBLING = "bte-stargate-assembling"
 local GATE = "bte-stargate"
 local COMPANIONS = {
-  "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block",
+  "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block", "bte-stargate-receive-block",
   "bte-stargate-body", "bte-stargate-top", "bte-stargate-veil", "bte-stargate-veil-top",
   "bte-stargate-site-frost", "bte-stargate-thermometer", "bte-stargate-capacitor",
   "bte-stargate-rail", "bte-stargate-rail-hidden", "bte-stargate-station",

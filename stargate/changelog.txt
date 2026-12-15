@@ -1,6 +1,8 @@
 ---------------------------------------------------------------------------------------------------
 Version: 0.2.0
 Date: 2026-12-14
+  Features:
+    - An incoming jump opens a receiving veil at a closed gate, even without power or heat. It blocks departures and draws no power. The veil starts closing 3 s after the last traveller or train arrives.
   Graphics:
     - New gate opening: a white crest draws mist in from the rim. A column of water (the kawoosh) surges out, pulls back, and settles into the rippling veil. Veil formation now takes 3.2 s instead of 2 s.
     - A closing gate's veil now dissolves over 1 s, still rippling, instead of shrinking back.
@@ -16,7 +18,7 @@ Date: 2026-12-14
     - A train's bubbling now continues while carriages are passing and fades after the last one. Previously it played for a fixed 6 s.
   Changes:
     - Characters approaching from the front jump about one tile into the visible veil. Vehicles jump when their center reaches the ring.
-    - Travellers appear half a tile in front of the destination ring, then walk or drive 6.5 tiles clear. The gate they came out of does not send them back until they have left its portal.
+    - Travellers appear half a tile in front of an open ring or just outside a receiving veil, then walk or drive 6.5 tiles clear. The gate they came out of does not send them back until they have left its portal.
 ---------------------------------------------------------------------------------------------------
 Version: 0.1.2
 Date: 2026-12-12
