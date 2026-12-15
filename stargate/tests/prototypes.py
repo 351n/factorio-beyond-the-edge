@@ -53,10 +53,30 @@ def check(t):
     check_kit(t)
     check_construction_plan(t)
     check_buildings(t)
+    check_sounds(t)
     check_graphics(t)
     check_gui_sprites(t)
     check_technology(t)
     t.locale("bte-")
+
+
+def check_sounds(t):
+    """All shipped clips belong to the gate's hum or an active playback cue."""
+    singles = ("open", "close", "vehicle", "train-body", "train-body-loop")
+    varied = ("person", "wagon")
+    t.check("gate sound prototypes", t.names("sound", "bte-stargate-"),
+            sorted(f"bte-stargate-{name}" for name in (*singles, *varied, "charge-zap")))
+    # The gate's working sound supplies the hum. The charge zap uses a base game file.
+    files = ["stargate-hum.ogg"]
+    for name in (*singles, *varied):
+        sound = t.prototype("sound", f"bte-stargate-{name}")
+        clips = [f"stargate-{name}-{i}.ogg" for i in range(1, 7)] if name in varied else [f"stargate-{name}.ogg"]
+        files.extend(clips)
+        if sound:
+            t.check(f"{name} playback clips", [v.get("filename") for v in sound.get("variations", [sound])],
+                    [f"__bte-stargate__/resources/audio/{clip}" for clip in clips])
+    audio = t.mods["bte-stargate"] / "resources/audio"
+    t.check("only active gate sounds are shipped", sorted(p.name for p in audio.glob("*.ogg")), sorted(files))
 
 
 def check_gui_sprites(t):
@@ -184,13 +204,6 @@ def check_buildings(t):
     t.check("gate discharges for one second before veil formation", power and power["data"]["discharge_ticks"], 60)
     t.check("a gate stores 10 GJ, upkeep 1 GW, charges at 1 GW, refills at 200 MW",
             power and [power.get("data", {}).get(k) for k in ("capacity", "upkeep", "charge_rate", "refill")], [10e9, 1e9, 1e9, 200e6])
-    for name in ("bte-stargate-open", "bte-stargate-close", "bte-stargate-depart", "bte-stargate-arrive",
-                 "bte-stargate-car-in", "bte-stargate-car-out"):
-        sound = t.raw.get("sound", {}).get(name)
-        t.check(f"{name} sound exists", sound is not None, True)
-        if sound:
-            file = re.fullmatch(r"__bte-stargate__/(.+)", sound.get("filename", ""))
-            t.check(f"{name} file exists", bool(file) and (t.mods["bte-stargate"] / file[1]).is_file(), True)
     # Opening and shutdown never swap walls. Every power/frost state keeps the selected base,
     # below the back veil, with only the upper arch above travellers.
     for label, layer in (("body", "floor-mechanics"), ("top", "elevated-object")):
@@ -407,14 +420,6 @@ def check_graphics(t):
         if glow:
             file = re.fullmatch(r"__bte-stargate__/(.+)", glow.get("filename", ""))
             t.check(f"traveller {shape} glow file exists", bool(file) and (t.mods["bte-stargate"] / file[1]).is_file(), True)
-    for name, count in (("bte-stargate-person", 6), ("bte-stargate-wagon", 6)):
-        sound = t.raw.get("sound", {}).get(name)
-        variations = sound.get("variations", []) if sound else []
-        t.check(f"{name} has {count} variations", len(variations), count)
-        for variation in variations:
-            file = re.fullmatch(r"__bte-stargate__/(.+)", variation.get("filename", ""))
-            t.check(f"{name} file {variation.get('filename')} exists",
-                    bool(file) and (t.mods["bte-stargate"] / file[1]).is_file(), True)
     # The two lights must stay additive through the handover. Flattening them into normal
     # pixels hides the tracks until the open veil takes over.
     t.check("the old forming animation is gone", t.raw.get("animation", {}).get("bte-stargate-opening"), None)

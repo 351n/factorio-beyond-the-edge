@@ -107,13 +107,14 @@ export default {
   // The portal surface is a separate asset. Hull-only renders retain its shipped
   // crop and alignment.
   reuseEffects: ["cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "glow-splash"],
-  // The gate's sounds in the preview: opening and closing as the veil comes and goes, and a trip
-  // during the passage, leaving at its start and arriving (at the partner, in game) halfway.
+  // The passage preview uses a fixed character splash and whoosh at each end of the trip.
   sounds: {
     states: [{ variants: ["active", "opening", "passage"], enter: "repo:stargate/resources/audio/stargate-open.ogg", leave: "repo:stargate/resources/audio/stargate-close.ogg" }],
     cues: [
-      { variant: "passage", at: 0, file: "repo:stargate/resources/audio/stargate-depart.ogg" },
-      { variant: "passage", at: 0.5, file: "repo:stargate/resources/audio/stargate-arrive.ogg" }
+      { variant: "passage", at: 0, file: "repo:stargate/resources/audio/stargate-person-1.ogg" },
+      { variant: "passage", at: 0, file: "repo:stargate/resources/audio/stargate-wagon-1.ogg" },
+      { variant: "passage", at: 0.5, file: "repo:stargate/resources/audio/stargate-person-2.ogg" },
+      { variant: "passage", at: 0.5, file: "repo:stargate/resources/audio/stargate-wagon-2.ogg" }
     ]
   },
   // Nauvis grass around the gate in the preview, with the construction stages beside it; render

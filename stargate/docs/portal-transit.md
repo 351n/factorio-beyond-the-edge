@@ -66,9 +66,9 @@ Both `transfer.lua` and `railway.lua` start their animations [half a tick early]
 
 ### Crossing sounds
 
-`scripts/transfer.lua` plays two layers when the traveller vanishes and again when it appears. Characters use a random `bte-stargate-person` splash. Vehicles and units use `bte-stargate-vehicle`. Both add the same `bte-stargate-wagon` whoosh as a [train carriage](railway.md#crossing-sounds). The transfer stores the prototype names so Factorio can pick a fresh variation at each end. See [gate sounds](architecture.md#gate-sounds) for the mix.
+`play_crossing` in `scripts/transfer.lua` selects two layers from the traveller's type at each end of the trip. Characters use a random `bte-stargate-person` splash. Vehicles and units use `bte-stargate-vehicle`. Both add the same `bte-stargate-wagon` whoosh as a [train carriage](railway.md#crossing-sounds). Factorio picks a fresh variation at each end. See [gate sounds](architecture.md#gate-sounds) for the mix.
 
-Departure plays at the sending gate. On arrival, `sound_arrival` plays both layers directly to the travellers so camera distance does not reduce their volume. Other players on the destination surface hear them at the landing point. A transfer saved before the two layers were introduced falls back to `bte-stargate-arrive`.
+Departure plays at the sending gate. On arrival, `sound_arrival` plays both layers directly to the travellers so camera distance does not reduce their volume. Other players on the destination surface hear them at the landing point. A trip already in progress in an older save uses the same mix. Only the pending arrival's surface and position need to be saved for playback.
 
 ### Cutscene safety invariants
 

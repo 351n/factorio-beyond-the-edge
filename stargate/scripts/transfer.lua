@@ -335,6 +335,14 @@ local function stop_exits_for(entity)
   end
 end
 
+-- Use the traveller's type at both ends, including for trips saved before the two-layer mix.
+-- The receiver is the departure surface or a player listening at the destination.
+local function play_crossing(receiver, entity, position)
+  local splash = entity.type == "character" and "bte-stargate-person" or "bte-stargate-vehicle"
+  receiver.play_sound({path = splash, position = position})
+  receiver.play_sound({path = "bte-stargate-wagon", position = position})
+end
+
 function Transfer.start(entity, record)
   Transfer.init_storage()
   if not Transfer.can_enter(entity, record) then
@@ -365,12 +373,7 @@ function Transfer.start(entity, record)
   local body = {position.x, y + shape[3]}
   splash(shape, surface, body)
   fade(shape, surface, body)
-  -- Each crossing mixes a splash with the whoosh of a train carriage (both picked at random), going in
-  -- and coming out.
-  local crossing = entity.type == "character" and "bte-stargate-person" or "bte-stargate-vehicle"
-  local whoosh = "bte-stargate-wagon"
-  surface.play_sound({path = crossing, position = {gate.x + 1, gate.y + 1}})
-  surface.play_sound({path = whoosh, position = {gate.x + 1, gate.y + 1}})
+  play_crossing(surface, entity, {gate.x + 1, gate.y + 1})
   local watchers = watching(entity)
   for _, watcher in pairs(watchers) do
     cutscene(game.get_player(watcher.player), {position = {gate.x + 1, gate.y + 1 + VIEW_Y}, transition_time = 20,
@@ -392,7 +395,7 @@ function Transfer.start(entity, record)
   storage.transfers[id] = {
     entity = entity, watchers = watchers, from = record.entity.unit_number,
     to = partner and partner.entity.unit_number, random = random, start = game.tick, shape = shape,
-    origin = origin, crossing = crossing, whoosh = whoosh
+    origin = origin
   }
 end
 
@@ -503,20 +506,15 @@ local function sound_arrival(transfer)
     return
   end
   local travelling = {}
-  -- Transfers saved before the crossing sounds keep the old arrival sound.
-  local path = transfer.crossing or "bte-stargate-arrive"
-  local whoosh = transfer.whoosh
   for _, watcher in pairs(transfer.watchers) do
     travelling[watcher.player] = true
   end
   for _, player in pairs(game.connected_players) do
     if travelling[player.index] then
       -- The traveller hears it at full volume wherever its camera is.
-      player.play_sound({path = path})
-      if whoosh then player.play_sound({path = whoosh}) end
+      play_crossing(player, transfer.entity)
     elseif player.surface == surface then
-      player.play_sound({path = path, position = sound.position})
-      if whoosh then player.play_sound({path = whoosh, position = sound.position}) end
+      play_crossing(player, transfer.entity, sound.position)
     end
   end
 end
@@ -543,15 +541,15 @@ local function finish(id, transfer)
     transfer.passage.destroy()
   end
   storage.transfers[id] = nil
-  if transfer.sound then
-    sound_arrival(transfer)
-  end
-  local watchers = in_cutscene(transfer.watchers)
   local entity = transfer.entity
   if not entity.valid then
     leave_all(transfer.watchers)
     return
   end
+  if transfer.sound then
+    sound_arrival(transfer)
+  end
+  local watchers = in_cutscene(transfer.watchers)
   local surface, position, gate, uncontrolled = landing(transfer)
   if not surface then
     leave_all(transfer.watchers)

@@ -4,7 +4,7 @@
 Seeded noise, oscillators, and the CC0 water recordings in tools/audio/stargate produce identical
 files on each run. Needs ffmpeg with libvorbis. Helpers are duplicated from warp-drive's generator
 on purpose: the mods share no code. The sounds combine patterns measured in the film's gate sounds
-(see the elements below) with Warp Drive's hall, swell, drone, wind, and thump.
+(see the elements below) with Warp Drive's hall, drone, and wind.
 
   stargate-open     an ignition blast, then the column rushing out, pulling back and echoing away
   stargate-close    a low rush, a rising sweep cut short as the veil disappears, and a muffled tail
@@ -12,13 +12,8 @@ on purpose: the mods share no code. The sounds combine patterns measured in the 
   stargate-train-body     the first stretch of bubbling under the passing carriages
   stargate-hum      the gate's seamless loop from charging to shutdown: a gigawatt drone and the gap's wind
 
-Earlier cues are still generated for the sprite preview and older prototypes. Transfers saved
-without a crossing sound fall back to stargate-arrive. New crossings use the wagon takes above.
-
-  stargate-depart   stepping in: a small falling kawoosh
-  stargate-arrive   stepping out: a swell up to a small rising kawoosh ARRIVE_PEAK seconds in
-  stargate-car-in   a carriage plunging in: a fast falling kawoosh and a passing roar
-  stargate-car-out  a carriage breaking out: a rising kawoosh and a roar rushing away
+The six character splashes, vehicle splash, and train loop are finished recordings. See
+docs/dev/generated-assets.md for their sources.
 """
 
 from __future__ import annotations
@@ -233,76 +228,21 @@ def place(target: list[float], source: Sequence[float], at: float, gain: float =
             target[offset + index] += gain * sample
 
 
-def kawoosh(seconds: float, seed: int, top: float = 4000, bottom: float = 500, down: float = 0.25,
-            up: float = 0.3, ring: float = 0.25, body: float = 0.6) -> list[float]:
-    """The film's splash: a noise band sweeping from `top` down to `bottom` and back up, over a dull
-    burst. `up = 0` sweeps down only (plunging in); `down = 0` sweeps up only (breaking out)."""
+def crossing_spray(seconds: float, seed: int, top: float, fall: float) -> list[float]:
+    """The rush at contact: a noise band sweeping down to 540 Hz over a dull burst."""
     count = samples_for(seconds)
 
     def cutoff(time: float) -> float:
-        if time < down:
-            return top * (bottom / top) ** smoothstep(time / down)
-        return bottom * (top / bottom) ** smoothstep((time - down) / up) if up else bottom
+        return top * (540 / top) ** smoothstep(time / fall) if time < fall else 540
 
     band = svf(noise(count, seed), [cutoff(i / SAMPLE_RATE) for i in range(count)], q=2.5, mode="band")
     dull = svf(noise(count, seed + 1), 700)
     output = []
     for index in range(count):
         time = index / SAMPLE_RATE
-        shape = smoothstep(time / 0.02) * (1.0 if time < down + up else math.exp(-(time - down - up) / ring))
-        output.append(shape * (band[index] + body * dull[index] * math.exp(-time / 0.35)))
+        shape = smoothstep(time / 0.02) * math.exp(-max(0.0, time - fall) / 0.075)
+        output.append(shape * (band[index] + 0.8 * dull[index] * math.exp(-time / 0.35)))
     return output
-
-
-def wash(seconds: float, seed: int, decay: float = 1.4, attack: float = 0.08) -> list[float]:
-    """The film's settling veil: broad hiss whose brightness and loudness wobble as it fades."""
-    count = samples_for(seconds)
-    generator = random.Random(seed)
-    wobbles = [(generator.uniform(3.0, 9.0), generator.uniform(0, math.tau)) for _ in range(2)]
-    cutoffs = [2500 + 1500 * math.sin(math.tau * 0.8 * i / SAMPLE_RATE) for i in range(count)]
-    hiss = svf(svf(noise(count, seed), cutoffs), 250, mode="high")
-    output = []
-    for index in range(count):
-        time = index / SAMPLE_RATE
-        wobble = 0.7 + 0.3 * sum(math.sin(math.tau * rate * time + phase) for rate, phase in wobbles) / 2
-        output.append(hiss[index] * wobble * smoothstep(time / attack) * math.exp(-time / decay))
-    return output
-
-
-def sub_drop(seconds: float, start: float, end: float, sweep: float, decay: float) -> list[float]:
-    """A saturated falling sine: the chest-thump under every impact."""
-    phase = 0.0
-    output = []
-    for index in range(samples_for(seconds)):
-        time = index / SAMPLE_RATE
-        phase += math.tau * (end + (start - end) * math.exp(-time / sweep)) / SAMPLE_RATE
-        output.append(smoothstep(time / 0.003) * math.exp(-time / decay) * math.tanh(2.2 * math.sin(phase)))
-    return output
-
-
-def puff(seconds: float, decay: float, cutoff: float, seed: int) -> list[float]:
-    """A soft, low burst of displaced air."""
-    raw = [x * smoothstep(i / samples_for(0.008)) * math.exp(-(i / SAMPLE_RATE) / decay)
-           for i, x in enumerate(noise(samples_for(seconds), seed))]
-    return svf(raw, cutoff)
-
-
-def jet_flange(seconds: float, low_ms: float, high_ms: float, sweep: float, decay: float, seed: int) -> list[float]:
-    """Noise through a feedback comb whose delay sweeps: the phasing roar of something passing fast."""
-    count = samples_for(seconds)
-    source = noise(count, seed)
-    comb = [0.0] * count
-    for index in range(count):
-        time = index / SAMPLE_RATE
-        position = index - (low_ms + (high_ms - low_ms) * (1.0 - math.exp(-time / sweep))) * SAMPLE_RATE / 1000.0
-        before = math.floor(position)
-        delayed = 0.0
-        if before >= 0:
-            after = comb[before + 1] if before + 1 < index else comb[before]
-            delayed = comb[before] + (after - comb[before]) * (position - before)
-        comb[index] = source[index] + 0.75 * delayed
-    return [0.25 * x * smoothstep(i / samples_for(0.03)) * math.exp(-(i / SAMPLE_RATE) / decay)
-            for i, x in enumerate(svf(comb, 5000.0))]
 
 
 HUM_FUNDAMENTAL = 50.0
@@ -363,23 +303,12 @@ def hall(source: Sequence[float], tail: float = 1.0, room: float = 0.86, damp: f
     return mixed
 
 
-def reverse_swell(source: Sequence[float], seconds: float) -> list[float]:
-    """The reversed hall of a hit: a crescendo that sucks into the moment it lands."""
-    return hall(source)[:samples_for(seconds)][::-1]
-
-
 def master(samples: Sequence[float], seconds: float, peak: float = PEAK, drive: float = 1.6) -> list[float]:
     """Cut to length, soft-saturate so impacts are dense rather than peaky, and level."""
     cut = list(samples[:samples_for(seconds)]) + silence(max(0.0, seconds - len(samples) / SAMPLE_RATE))
     return fade_edges(normalize([math.tanh(drive * x) for x in normalize(cut, 1.0)], peak))
 
 
-# The sound bank. The sounds share the same hall, so they read as one machine.
-
-DEPART_DURATION = 1.6
-ARRIVE_PEAK = 64 / 60
-ARRIVE_DURATION = ARRIVE_PEAK + 1.1
-CAR_DURATION = 0.9
 # The hum loops from charging to shutdown; every component completes whole cycles in it, so it repeats
 # without a seam. 4 s holds 200 cycles of 50 Hz and 6 of the 1.5 Hz throb.
 HUM_DURATION = 4.0
@@ -634,7 +563,7 @@ def generate_crossing(ffmpeg: str, index: int) -> list[float]:
     # The carriage's splash peaks after 16 ticks. Clear the tail for the next carriage.
     for i in range(len(water)):
         water[i] *= 1 - 0.8 * smoothstep((i / SAMPLE_RATE - 0.25) / 0.2)
-    spray = kawoosh(seconds, 0xB100 + 2 * index, top=top, bottom=540, down=fall / 1000, up=0, ring=0.075, body=0.8)
+    spray = crossing_spray(seconds, 0xB100 + 2 * index, top, fall / 1000)
 
     # Level each take by energy rather than its highest bubble. Leave peak headroom for the
     # separate splash or train body, the gate's hum, and overlapping whooshes on fast trains.
@@ -652,54 +581,6 @@ def generate_train_body(ffmpeg: str) -> list[float]:
     source = water_recording(ffmpeg, "stargate-train-body")
     start, fade = samples_for(1.0), samples_for(0.4)
     return [x * (1 - clamp((i - start) / fade)) for i, x in enumerate(source[:start + fade])]
-
-
-def generate_depart() -> list[float]:
-    """Stepping into the veil: a small kawoosh sweeping down, a breath of wash, the hall."""
-    splash = kawoosh(1.2, 0x0D01, top=3500, bottom=400, down=0.18, up=0.2, ring=0.2, body=0.4)
-    output = silence(DEPART_DURATION + 1.0)
-    place(output, splash, 0.0, 1.0)
-    place(output, puff(0.6, 0.08, 1200.0, 0x0D02), 0.0, 0.6)
-    place(output, wash(DEPART_DURATION - 0.2, 0x0D03, decay=0.45), 0.2, 0.5)
-    place(output, hall(splash, tail=0.0), 0.0, 0.7)
-    return master(output, DEPART_DURATION)
-
-
-def generate_arrive() -> list[float]:
-    """Legacy arrival cue: a reversed hall swells into a small rising kawoosh at ARRIVE_PEAK."""
-    splash = kawoosh(1.2, 0x0A01, top=3500, bottom=400, down=0.0, up=0.22, ring=0.25, body=0.5)
-    output = silence(ARRIVE_DURATION + 1.0)
-    place(output, reverse_swell(splash, ARRIVE_PEAK), 0.0, 1.0)
-    place(output, splash, ARRIVE_PEAK - 0.05, 0.9)
-    place(output, sub_drop(0.8, 90.0, 40.0, sweep=0.15, decay=0.3), ARRIVE_PEAK, 0.45)
-    place(output, puff(0.6, 0.1, 1200.0, 0x0A02), ARRIVE_PEAK, 0.7)
-    place(output, wash(ARRIVE_DURATION - ARRIVE_PEAK, 0x0A03, decay=0.5), ARRIVE_PEAK + 0.1, 0.45)
-    place(output, hall(splash, tail=0.0), ARRIVE_PEAK - 0.05, 0.6)
-    return master(output, ARRIVE_DURATION)
-
-
-def generate_car_in() -> list[float]:
-    """One carriage plunging into the veil: a fast falling kawoosh, a puff, and the phasing roar
-    of the carriage rushing past."""
-    output = silence(CAR_DURATION + 1.0)
-    splash = kawoosh(CAR_DURATION, 0xCA01, top=4000, bottom=350, down=0.16, up=0.0, ring=0.18, body=0.7)
-    place(output, splash, 0.0, 1.0)
-    place(output, jet_flange(CAR_DURATION, 0.4, 6.0, sweep=0.2, decay=0.22, seed=0xCA02), 0.0, 1.4)
-    place(output, sub_drop(0.6, 80.0, 40.0, sweep=0.1, decay=0.15), 0.0, 0.35)
-    place(output, puff(0.5, 0.07, 1000.0, 0xCA03), 0.0, 0.7)
-    place(output, hall(splash, tail=0.0), 0.0, 0.5)
-    return master(output, CAR_DURATION, peak=PEAK * 0.8)
-
-
-def generate_car_out() -> list[float]:
-    """One carriage breaking out of the veil: a rising kawoosh and the roar of it rushing away."""
-    output = silence(CAR_DURATION + 1.0)
-    splash = kawoosh(CAR_DURATION, 0xCB01, top=4000, bottom=350, down=0.0, up=0.16, ring=0.18, body=0.7)
-    place(output, splash, 0.0, 1.0)
-    place(output, jet_flange(CAR_DURATION, 6.0, 0.4, sweep=0.2, decay=0.25, seed=0xCB02), 0.0, 1.4)
-    place(output, puff(0.5, 0.07, 1000.0, 0xCB03), 0.05, 0.6)
-    place(output, hall(splash, tail=0.0), 0.0, 0.5)
-    return master(output, CAR_DURATION, peak=PEAK * 0.8)
 
 
 def generate_hum() -> list[float]:
@@ -748,10 +629,6 @@ def outputs(ffmpeg: str) -> dict[str, Callable[[], Sequence[float]]]:
         "stargate-close": generate_close,
         **{f"stargate-wagon-{i + 1}": lambda i=i: generate_crossing(ffmpeg, i) for i in range(len(CROSSINGS))},
         "stargate-train-body": lambda: generate_train_body(ffmpeg),
-        "stargate-depart": generate_depart,
-        "stargate-arrive": generate_arrive,
-        "stargate-car-in": generate_car_in,
-        "stargate-car-out": generate_car_out,
         "stargate-hum": generate_hum,
     }
 

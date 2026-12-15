@@ -179,6 +179,8 @@ The provider's stock and the requester's order are cleared once each train has l
 
 ## Checking the sound mix
 
+The prototype suite checks the named sounds and all 18 clips in `resources/audio/`. The hum belongs to the gate's working sound. The charge zap uses a base game file. The sprite preview's **passage** uses the first character splash and whoosh on entry and the second pair on exit.
+
 Run `npm --prefix tools/html-emulator test` for event timing, replay, and train speed checks. To listen, run `npm --prefix tools/html-emulator run serve` and open the [Stargate emulator](http://127.0.0.1:8791/tools/html-emulator/stargate/). Keep **Speed** at 1× and **Volume** fixed. Use **Train speed** to change carriage spacing in time without changing pitch.
 
 1. Press **Activate**. Listen for a steady hum under the arcs, the blast, the rush, and the settling echo. Opening the gate for travel must not replay the blast. Press **Activate** again to check that replay adds neither a second hum nor a shutdown sound.

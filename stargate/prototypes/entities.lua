@@ -600,8 +600,8 @@ local zap = table.deepcopy(data.raw.accumulator.accumulator.close_sound)
 zap.type, zap.name, zap.volume = "sound", "bte-stargate-charge-zap", 1.0
 data:extend({zap})
 
--- Positional sounds, from resources/audio/generate.py.
-for _, name in pairs({"open", "close", "depart", "arrive", "car-in", "car-out"}) do
+-- Gate activation and shutdown, from resources/audio/generate.py.
+for _, name in pairs({"open", "close"}) do
   data:extend({{
     type = "sound",
     name = "bte-stargate-" .. name,
