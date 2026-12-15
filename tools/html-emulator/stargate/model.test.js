@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { seeded } from "../common/math.js";
 import kawoosh from "./kawoosh.json" with { type: "json" };
 import { ARRIVE_AT, CHARGE_SECONDS, CLOSING_SECONDS, DISCHARGE_SECONDS, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildView, closingAlpha, createModel, gateLook, setGate,
-  setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
+  isHumming, setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 /** @returns {import("./model.js").Burst} */
 const burst = () => ({ frameCount: kawoosh.sheet.frame_count, fps: kawoosh.fps, veilAlpha: kawoosh.veilAlpha });
@@ -42,6 +42,31 @@ test("activation: strikes while charging, faster through the discharge, none onc
   assert.ok(late > early, `${late} strikes in the discharge's first second, ${early} in the charge's`);
   assert.ok(late >= 5, "about eight strikes a second at full charge");
   assert.equal(forming, 0, "no arcs while the veil forms");
+});
+
+test("the hum runs from the start of charging through the open veil until shutdown", () => {
+  const state = model();
+  assert.equal(isHumming(state), false);
+  setGate(state, "charging");
+  const open = CHARGE_SECONDS + DISCHARGE_SECONDS + state.burst.frameCount / state.burst.fps;
+  for (let tick = 0; tick <= (open + 1) * 60; tick++) {
+    update(state, tick / 60);
+    assert.ok(isHumming(state), `hum stopped during ${state.gate} at tick ${tick}`);
+  }
+  assert.equal(state.gate, "active");
+  setGate(state, "closing");
+  assert.equal(isHumming(state), false);
+});
+
+test("replaying activation from an open gate does not mix in the shutdown sound", () => {
+  const state = model();
+  setGate(state, "active");
+  run(state, 2);
+  drain(state);
+  setGate(state, "charging");
+  run(state, 2.1);
+  assert.ok(isHumming(state));
+  assert.equal(drain(state).includes("stargate-close.ogg"), false);
 });
 
 test("only the mist forms behind the crest, then the veil takes over during recoil", () => {
@@ -146,6 +171,27 @@ test("a train: one wagon sound per carriage on each side and the train body once
   assert.equal(leaving.filter((f) => f.startsWith("stargate-wagon-")).length, 3);
   assert.equal(leaving.filter((f) => f === "stargate-train-body.ogg").length, 1);
   assert.equal(state.train, null);
+});
+
+test("fast trains keep the same whoosh power per second on both sides of the gate", () => {
+  const { wagon, "train-body": body } = PROTOTYPES.sounds;
+  for (const side of /** @type {const} */ (["in", "out"])) {
+    for (const speed of [18, 30, 60, 90]) {
+      const state = model();
+      state.rails = "single";
+      state.trainSpeed = speed;
+      setGate(state, "active");
+      startTrain(state, side);
+      run(state, 5);
+      const hits = state.sounds.filter((s) => wagon.files.includes(s.file));
+      assert.equal(hits.length, state.trainCars);
+      assert.equal(state.sounds.find((s) => body.files.includes(s.file))?.volume, body.volume);
+      for (const { volume } of hits) {
+        if (speed <= 30) assert.equal(volume, wagon.volume);
+        else assert.ok(Math.abs(volume ** 2 * speed - wagon.volume ** 2 * 30) < 1e-9);
+      }
+    }
+  }
 });
 
 test("a long train keeps its body going until the last carriage has gone, then stops", () => {

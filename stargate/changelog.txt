@@ -6,9 +6,13 @@ Date: 2026-12-14
     - A closing gate's veil now dissolves over 1 s, still rippling, instead of shrinking back.
     - Travellers on foot and in vehicles no longer set off ripples across the whole veil. They leave a small splash and a glow sized to them, like a train carriage's, which lasts half as long again.
   Sounds:
-    - Every crossing now plays a watery splash with the train carriage's whoosh, picked at random, for people, vehicles, and trains alike.
+    - The gate now starts humming as it charges and keeps the same volume until shutdown.
+    - A short blast accompanies ignition. The whoosh follows the column out and back, then echoes as the veil settles.
+    - On shutdown, a low rush rises to a hiss and cuts off as the veil disappears. A soft echo replaces the final thump.
+    - Each character, vehicle, and train carriage plays one of six short whooshes on entry and exit. Characters and vehicles also make a splash. The whooshes start more sharply and play at a more consistent volume.
+    - Above 108 km/h, the volume of each carriage's whoosh decreases as more carriages pass per second.
     - The arrival sound plays as the traveller appears, not when the camera reaches the gate.
-    - A train's bubbling now lasts while carriages are still passing and fades out a second after the last one, instead of a fixed 6 s.
+    - A train's bubbling now continues while carriages are passing and fades after the last one. Previously it played for a fixed 6 s.
   Changes:
     - Travellers vanish half a tile in front of the ring and appear at the same spot at the other gate, then walk or drive 6.5 tiles clear. The gate they came out of does not send them back until they have left its portal.
 ---------------------------------------------------------------------------------------------------

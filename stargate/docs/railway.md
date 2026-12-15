@@ -50,7 +50,7 @@ A train is accepted when its front crosses `EDGE` into an eligible gate:
    - disconnects it from its train;
    - rotates it `180°` (`rotate()` keeps front-to-back orientation when switching from northbound entry to southbound exit);
    - `clone`s it onto the partner's hidden northern rail, one coupling pitch `(joint_distance + connection_distance) / 2` behind the preceding carriage (`7` tiles for vanilla rolling stock);
-   - destroys it on the origin surface, firing `bte-stargate-splash` and `stargate-car-in` and `-out` audio on both gates.
+   - destroys it on the origin surface.
 
    Seated drivers and open carriage GUIs move to the clone by script.
 3. **Supersonic coupling guard:**
@@ -58,6 +58,14 @@ A train is accepted when its front crosses `EDGE` into an eligible gate:
    - Modded locomotives that gain more than `0.5` tiles/tick in one engine tick are held at transfer speed until the final carriage couples.
    - Without this guard, modded supersonic consists outran the straight internal arrival rail before the next wagon spawned, and decoupled. Tests used up to `9.0` tiles/tick top speed and `6.5` tiles/tick manual entry into immediate `180°` curves outside the partner gate.
    - Once the last carriage couples, the train accelerates freely to its modded top speed.
+
+### Crossing sounds
+
+Each gate plays a random `bte-stargate-wagon` whoosh as it starts `bte-stargate-splash` for a carriage. The six [shared whooshes](architecture.md#gate-sounds) play at a base gain of 0.56. The splash animation peaks 16 ticks after the sound starts.
+
+Above `WHOOSH_SPEED` (0.5 tiles per tick, or 30 tiles/s), more whooshes overlap. Each plays at `sqrt(30 / speed)` of its normal gain, with speed in tiles per second. At 60 tiles/s, twice as many carriages pass per second. The gain drops to 0.396, so each contributes half the sound energy.
+
+The first carriage starts `bte-stargate-train-body` at normal volume. After 60 ticks, the first loop fades in over the last 0.4 s of the initial sound. The loop repeats every 60 ticks until the last carriage passes. Its own fade ends the bubbling.
 
 ## Arrival steering, push-out, and multi-gate chaining
 

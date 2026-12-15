@@ -150,9 +150,13 @@ def check_buildings(t):
     if assembling:
         t.check("assembling gate starts on its first picture", assembling.get("random_variation_on_create"), False)
     if gate:
-        # The gate is an assembling machine on a hidden no-op recipe, for its power, circuit condition, and veil.
+        # A hidden no-op recipe lets the engine handle the circuit condition and hum.
         t.check("gate is powered through its capacitor", gate.get("energy_source", {}).get("type"), "void")
         t.check("gate runs the portal recipe", gate.get("fixed_recipe"), "bte-stargate-portal")
+        hum = gate["working_sound"]
+        t.check("gate loops the base hum at a fixed volume",
+                (hum["sound"]["filename"], hum["sound"]["volume"], hum["fade_in_ticks"], hum["fade_out_ticks"]),
+                ("__bte-stargate__/resources/audio/stargate-hum.ogg", 0.8, 0, 0))
         t.check("gate takes no modules", gate.get("module_slots", 0), 0)
         t.check("gate has a circuit connection", "circuit_connector" in gate and gate.get("circuit_wire_max_distance", 0) > 0, True)
         t.check("characters can walk into the gate",

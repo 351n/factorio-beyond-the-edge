@@ -592,7 +592,10 @@ end
 -- column of the veil the carriage fills on screen as it vanishes or appears, and a short sound there.
 local SPLASH_FRAMES = 16
 local SPLASH_TICKS = 64
-local function splash(record, dx, sound)
+-- Above 30 tiles/s, several whooshes overlap. The number per second grows with speed, so
+-- reduce each one's amplitude by the square root of the rate to keep their combined power steady.
+local WHOOSH_SPEED = 0.5 -- tiles per tick
+local function splash(record, dx, train_speed)
   local gate = record.entity
   local speed = SPLASH_FRAMES / SPLASH_TICKS
   rendering.draw_animation({
@@ -602,7 +605,8 @@ local function splash(record, dx, sound)
     animation_offset = (SPLASH_FRAMES - (game.tick * speed) % SPLASH_FRAMES) % SPLASH_FRAMES, time_to_live = SPLASH_TICKS
   })
   local c = center(record)
-  gate.surface.play_sound({path = sound, position = {c.x + dx, c.y + RING_PLANE}})
+  gate.surface.play_sound({path = "bte-stargate-wagon", position = {c.x + dx, c.y + RING_PLANE},
+    volume_modifier = train_speed > WHOOSH_SPEED and math.sqrt(WHOOSH_SPEED / train_speed) or 1})
   -- A short bright cyan light on the surroundings while the splash plays (scripts/gate.lua VEIL_LIGHT).
   rendering.draw_light({sprite = "utility/light_medium", scale = 3.5, intensity = 0.9, color = {0.3, 0.85, 1},
     surface = gate.surface, target = {c.x + dx, c.y + RING_PLANE - 1.6}, time_to_live = 48})
@@ -1465,7 +1469,7 @@ function Railway.update()
         local flashed = transfer.flashed[front.unit_number] or 0
         if flashed < 1 and (front_y + rear) / 2 <= c.y + RING_PLANE + speed * DEPART_LEAD_TICKS then
           flashed = 1
-          splash(record, layout(record).depart, "bte-stargate-wagon")
+          splash(record, layout(record).depart, speed)
           -- One quiet liquid body under the whole train on each side: it starts with the first
           -- carriage, and its loop is replayed below while the rest pass.
           if not transfer.body_in then
@@ -1475,7 +1479,7 @@ function Railway.update()
         end
         if flashed < 2 and rear <= c.y + RING_PLANE + lead then
           flashed = 2
-          splash(target, layout(target).arrive, "bte-stargate-wagon")
+          splash(target, layout(target).arrive, speed)
           if not transfer.body_out then
             transfer.body_out = game.tick
             local t = center(target)

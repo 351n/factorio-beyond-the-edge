@@ -3,7 +3,7 @@
 // stargate/docs/kawoosh.md). The finished gate is drawn in the game's layers: the floor under
 // everything, the building (with the lights below the ring's top), the back veil, travellers and
 // trains, the upper arc with its own lights, then the front veil and the effects over it.
-/** @import { Bounds, Model, Rgb, Sheet, SheetMeta, SheetOptions } from "../common/types.ts" */
+/** @import { Bounds, Model, Rgb, Sheet, SheetMeta, SheetOptions, SoundHandle } from "../common/types.ts" */
 /** @import { Painter } from "../common/painter.js" */
 /** @import { Action, Choice, Slider, Toggle } from "../common/ui.js" */
 /** @import { BurstJson, Carriage, GateLook, GateState, Phase, Rails, Traveller } from "./types.ts" */
@@ -14,7 +14,7 @@ import { SoundBank } from "../common/audio.js";
 import { frameAt, parseVariant, seeded } from "../common/math.js";
 import { rgbNumber } from "../common/painter.js";
 import { startEmulator } from "../common/shell.js";
-import { CHAIN, LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, arcLight, buildView, createModel, gateLook, isComplete,
+import { CHAIN, LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, arcLight, buildView, createModel, gateLook, isComplete, isHumming,
   setGate, setPhase, startBuild, startTrain, startTransfer, status, trainLanes, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 const TILE = 64;
@@ -114,8 +114,28 @@ const BOUNDS = { left: -550 / TILE, right: 550 / TILE, top: -500 / TILE, bottom:
 const BURST_ROOM = !params.has("capture") || params.has("activate");
 
 const S = PROTOTYPES.sounds;
-const sounds = new SoundBank("stargate/resources/audio", [...S.open.files, ...S.close.files, ...S.person.files, ...S.wagon.files,
+const sounds = new SoundBank("stargate/resources/audio", [PROTOTYPES.hum.file, ...S.open.files, ...S.close.files, ...S.person.files, ...S.wagon.files,
   ...S.vehicle.files, ...S["train-body"].files, ...S["train-body-loop"].files, ...S["charge-zap"].files], S["charge-zap"].files);
+/** @type {SoundHandle | null} */
+let hum = null;
+/** @type {SoundHandle | null} */
+let transition = null;
+
+function playSounds() {
+  if (params.has("capture")) { state.sounds.length = 0; return; }
+  for (const { file, volume } of state.sounds.splice(0)) {
+    if (S.open.files.includes(file) || S.close.files.includes(file)) {
+      transition?.stop();
+      transition = sounds.play(file, { volume });
+    } else sounds.play(file, { volume });
+  }
+  if (isHumming(state)) {
+    hum ??= sounds.play(PROTOTYPES.hum.file, { loop: true, volume: PROTOTYPES.hum.volume });
+  } else if (hum) {
+    hum.stop();
+    hum = null;
+  }
+}
 /** @type {Record<ModelName, Model>} */
 const models = /** @type {Record<ModelName, Model>} */ ({});
 /** @type {Sheet} */
@@ -359,7 +379,14 @@ void startEmulator({
         { value: "active", label: "Active" }, { value: "closing", label: "Shut down" }],
       value: state.gate,
       // Activate charges the bank with arcs, discharges, then plays the opening, as the game.
-      onChange: (value) => { setGate(state, value === "activating" ? "charging" : value); refresh(); }
+      onChange: (value) => {
+        if (value === "activating") {
+          transition?.stop();
+          transition = null;
+        }
+        setGate(state, value === "activating" ? "charging" : value);
+        refresh();
+      }
     });
     /** @param {Traveller} who */
     const walkThrough = (who) => { state.traveller = who; startTransfer(state); };
@@ -401,7 +428,7 @@ void startEmulator({
     const before = `${state.gate}|${state.phase}|${state.building}`;
     update(state, clock.time);
     if (`${state.gate}|${state.phase}|${state.building}` !== before) refresh();
-    sounds.playAll(state.sounds.splice(0));
+    playSounds();
   },
 
   draw: drawScene,

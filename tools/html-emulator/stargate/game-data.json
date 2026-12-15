@@ -52,7 +52,8 @@
    "SPLASH_TICKS": 64,
    "SPLASH_PEAK_TICKS": 16,
    "DEPART_LEAD_TICKS": 11,
-   "BODY_TICKS": 60
+   "BODY_TICKS": 60,
+   "WHOOSH_SPEED": 0.5
   },
   "construction": {
    "BAR_WIDTH": 8,
@@ -87,6 +88,10 @@
   }
  },
  "prototypes": {
+  "hum": {
+   "file": "stargate-hum.ogg",
+   "volume": 0.8
+  },
   "discharge_ticks": 60,
   "build_ticks": 3600,
   "stages": 6,
@@ -102,7 +107,7 @@
     "files": [
      "stargate-close.ogg"
     ],
-    "volume": 0.8
+    "volume": 0.64
    },
    "person": {
     "files": [
@@ -124,7 +129,7 @@
      "stargate-wagon-5.ogg",
      "stargate-wagon-6.ogg"
     ],
-    "volume": 0.8
+    "volume": 0.56
    },
    "vehicle": {
     "files": [

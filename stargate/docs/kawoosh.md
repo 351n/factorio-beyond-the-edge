@@ -2,7 +2,7 @@
 
 **Approved for Stargate 0.2.0: candidate 48 (`48-denser-middle`), 14 December 2026.** The kawoosh is the formation of the event horizon. A white crest draws mist across the opening. The same mist surges out, folds back into the ring, and settles into the active veil.
 
-[Install and check](#install-and-check) · [Timeline](#timeline-in-the-preview-model) · [Layer order and opacity](#how-the-five-layers-fit-together) · [Game assets](#game-asset-how-the-kawoosh-sheet-is-made) · [Reproduce and compare](#reproduce-and-compare) · [Experiment history](#experiment-history)
+[Install and check](#install-and-check) · [Timeline](#timeline-in-the-preview-model) · [Opening sound](#opening-sound) · [Closing sound](#closing-sound) · [Layer order and opacity](#how-the-five-layers-fit-together) · [Game assets](#game-asset-how-the-kawoosh-sheet-is-made) · [Reproduce and compare](#reproduce-and-compare) · [Experiment history](#experiment-history)
 
 ## Install and check
 
@@ -27,6 +27,9 @@ For a quicker replay, run `npm --prefix tools/html-emulator run serve` from the 
 | Active veil colours, waves, or cover gradient | `veilValue`, `veilFront`, and `VEIL_BACK` in [lib/stargate-parts.js](../../tools/sprites/lib/stargate-parts.js) | [Refresh the gate effects](../../docs/dev/generated-assets.md#sprite-renderer-and-tooling-notes), then render the burst and rebuild both outputs. |
 | Already selected [WebP](../../tools/html-emulator/stargate/kawoosh.webp), [JSON](../../tools/html-emulator/stargate/kawoosh.json), or exported veil sheets | Inputs to [kawoosh-bake.mjs](../../tools/sprites/kawoosh-bake.mjs) | Bake and install. |
 | Draw order or playback | [prototypes/entities.lua](../prototypes/entities.lua), [scripts/gate.lua](../scripts/gate.lua), and the [emulator](../../tools/html-emulator/stargate/) | Check both render paths against the same wave frames. |
+| [Opening sound](#opening-sound) | `OPEN_RUSH` and `opening_resonances` in [generate.py](../resources/audio/generate.py) | Run `python3 stargate/resources/audio/generate.py --only stargate-open` from the repository root. |
+| [Closing sound](#closing-sound) | `CLOSE_RUSH` and `generate_close` in [generate.py](../resources/audio/generate.py) | Run `python3 stargate/resources/audio/generate.py --only stargate-close`. |
+| [Playback gains](architecture.md#gate-sounds) | [prototypes/entities.lua](../prototypes/entities.lua) | Run `npm --prefix tools/html-emulator run game-data` and [check the mix](testing.md#checking-the-sound-mix). |
 
 The portable reference is the WebP and JSON together with the four active veil sheets. The raw WebP only contains the moving mist and crest at half brightness. View the composite to judge colour. The `series` preset and numbered snapshots in `tools/sprites/out/` are local experiments.
 
@@ -109,7 +112,39 @@ Veil formation takes 48 frames at 15 fps (3.2 s). Frame numbers start at 0. Fram
 
 The phase boundaries fall between samples. Frame 6 is both the last masked frame and the first burst frame, with zero extension. Frame 7 is the first visible column. The last small displacement is hidden once the overlay clears on frame 45. `gateLook` changes from `activating` to `active` at frame 48. It keeps the elapsed time beyond that boundary so a slow browser frame cannot restart the waves late.
 
-The model cues `stargate-open.ogg` at activation time 0. In the emulator, **Activate** plays the same cue (sound is on by default; see the **Volume** slider). The main hit in [the sound generator](../resources/audio/generate.py) is at 0.6 s, or frame 9. The column has reached 1.80 radii by then. The switch to `active` does not fire the cue again.
+### Opening sound
+
+`stargate-hum.ogg` loops at its normal volume from charging until shutdown. The loop continues through ignition and recoil.
+
+The game and emulator play `stargate-open.ogg` once, on the first ripple after discharge. The blast belongs to ignition. The whoosh follows the column out and back. The [generator](../resources/audio/generate.py) fits both to the animation by moving the sound's keyframes while keeping the measured pitches. The two reference clips below supplied measurements only. Rebuilding the sounds requires neither clip.
+
+| Reference (`kawoosh_sound_ref.mp4`) | Animation | Sound |
+| --- | --- | --- |
+| 0.03–0.60 s | 0–0.40 s | A sharp blast sweeps down in frequency over a low note near 65 Hz. |
+| 0.60–1.70 s | 0.40–1.50 s | The spray grows louder as the column launches. The roar drops from about 330 to 160 Hz at full extension. |
+| 1.70–2.66 s | 1.50–2.50 s | The rush dips as the column turns, then swells until the centre crosses the ring. |
+| 2.66–4.19 s | 2.50–4.10 s | The bright spray falls away in 40 ms. A hollow echo follows the dip at frame 39. A softer cluster of tones rings through the rebound at frame 44. |
+
+The game mix raises both the ignition blast and the rush by 3.5 dB (1.5 times the RMS amplitude). The boost eases out over the last 35 ms of the blast and back in over the first 35 ms of the rush. It ends just before the echo.
+
+The sustained tones near 330 and 160 Hz can sound like a voice. The generator cuts the column's pitched midrange by 12 dB before reverb and shifts the emphasis to the broader noise bands near 310 and 150 Hz.
+
+The switch to `active` at 3.2 s does not replay the cue. The echo continues for another 0.9 s over the hum.
+
+### Closing sound
+
+The hum stops and `stargate-close.ogg` starts when the veil begins to fade. The direct sound lasts 60 ticks, the same as `FADE_TICKS` in `scripts/gate.lua`. The [generator](../resources/audio/generate.py) shortens the lead-in so the final sweep can play at its original speed.
+
+The game and emulator play the closing sound at 0.64 volume, 20% below the opening's 0.8. This keeps the short hiss from overpowering the opening rush.
+
+| Reference (`kawoosh_closing_cound_reference.mov`) | Game | Sound |
+| --- | --- | --- |
+| 0.24–1.00 s | 0–0.16 s | A short swell with less of the recording's sustained bass. |
+| 1.00–1.92 s | 0.16–0.72 s | The rush broadens, then most of its energy shifts below 350 Hz. |
+| 1.92–2.20 s | 0.72–1.00 s | The spray rises from about 650 Hz to 5 kHz. The hiss cuts off in the last 10 ms. |
+| 2.20–3.24 s | 1.00–2.00 s | Only the muffled reflections remain. |
+
+`CLOSE_RUSH` shapes 15 bands of seeded noise. `generate_close` sends a copy through the hall with extra bass below 125 Hz. The direct sound stops when the veil disappears, so there is no impact after shutdown.
 
 ## Current technique (in detail)
 

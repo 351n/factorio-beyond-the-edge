@@ -43,9 +43,17 @@ Only the Stargate has a **Night** switch. The Warp Drive and the Growth Facility
 
 ### Stargate activation
 
+The gate starts humming as it charges. The same loop plays at a fixed volume through discharge, the kawoosh, and the open veil. **Shut down** stops the hum and plays the closing rush. The hiss ends as the veil disappears, followed by a soft echo.
+
 **Activate** plays the complete opening once. The rim lights up and the centre flares as the veil forms. The burst pulls back, rebounds, and settles into the active veil. Press **Activate** to replay it. The **Speed** slider slows the motion for inspection. A track makes the veil's transparency easier to judge.
 
 The [activation demo](http://127.0.0.1:8791/tools/html-emulator/stargate/?activate) uses the same source as the game's opening. The WebP carries the moving mist from ignition through recoil. Its JSON gives the strength of the active veil on each frame. The mod supplies the gate, active veil, and shutdown. See the [design history and reproduction steps](../../stargate/docs/kawoosh.md) before replacing the two files.
+
+### Stargate crossings
+
+With the gate open, **Walk** and **Drive** play a splash and one of six whooshes on entry and exit. Select **One track** or **Two tracks** to enable **Train outgoing** and **Train incoming**. Each carriage plays a whoosh over the bubbling of the whole train.
+
+Use **Train speed** to compare slow and fast crossings. Above 30 tiles/s, each whoosh gets quieter to compensate for the overlap. Keep **Speed** at 1× to hear the [game mix](../../stargate/docs/architecture.md#gate-sounds) at its original pitch.
 
 ## Principles
 

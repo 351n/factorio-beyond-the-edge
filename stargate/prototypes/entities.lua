@@ -8,7 +8,7 @@
 --
 -- The finished gate is an assembling machine running a hidden recipe with no ingredients or results
 -- (prototypes/recipes.lua) on a void energy source. That gives it a circuit connection with the
--- standard enable condition, and scripts/gate.lua stops it working while the portal is closed. Its power is a hidden
+-- standard enable condition. scripts/gate.lua runs it from charging through travel. Its power is a hidden
 -- companion, bte-stargate-capacitor: an electric energy interface over the same footprint whose
 -- buffer must be full before the gate opens and which draws the open portal's upkeep. Its building
 -- and status lights are another companion, bte-stargate-body (cyan, or red while short of power),
@@ -198,12 +198,11 @@ data:extend({
     circuit_wire_max_distance = 9,
     open_sound = {filename = "__base__/sound/machine-open.ogg", volume = 0.5},
     close_sound = {filename = "__base__/sound/machine-close.ogg", volume = 0.5},
-    -- The open gate's hum (resources/audio/generate.py); the machine works exactly while the portal
-    -- is open, so the engine loops it then. It fades in under the end of bte-stargate-open.
+    -- One steady loop from charging through the open veil. Ignition plays over it.
     working_sound = {
       sound = {filename = "__bte-stargate__/resources/audio/stargate-hum.ogg", volume = 0.8},
-      fade_in_ticks = 90,
-      fade_out_ticks = 30,
+      fade_in_ticks = 0,
+      fade_out_ticks = 0,
       audible_distance_modifier = 1.5,
       max_sounds_per_prototype = 3
     },
@@ -603,29 +602,31 @@ for _, name in pairs({"open", "close", "depart", "arrive", "car-in", "car-out"})
     type = "sound",
     name = "bte-stargate-" .. name,
     filename = "__bte-stargate__/resources/audio/stargate-" .. name .. ".ogg",
-    volume = 0.8,
+    -- The short closing hiss stands out more than the opening rush at equal gain.
+    volume = name == "close" and 0.64 or 0.8,
     audible_distance_modifier = 1.5
   }})
 end
 
 -- Crossing sounds, processed from CC0 Freesound recordings (docs/dev/generated-assets.md).
 -- The engine picks one variation at random each time it plays.
-local function variations(prefix, count)
+local function variations(prefix, count, volume)
   local list = {}
   for i = 1, count do
-    list[i] = {filename = "__bte-stargate__/resources/audio/" .. prefix .. "-" .. i .. ".ogg", volume = 0.8}
+    list[i] = {filename = "__bte-stargate__/resources/audio/" .. prefix .. "-" .. i .. ".ogg", volume = volume}
   end
   return list
 end
 data:extend({
-  {type = "sound", name = "bte-stargate-person", variations = variations("stargate-person", 6), audible_distance_modifier = 1.5},
-  {type = "sound", name = "bte-stargate-wagon", variations = variations("stargate-wagon", 6), audible_distance_modifier = 1.5},
+  {type = "sound", name = "bte-stargate-person", variations = variations("stargate-person", 6, 0.8), audible_distance_modifier = 1.5},
+  -- The same whoosh accompanies characters, vehicles, and each train carriage.
+  {type = "sound", name = "bte-stargate-wagon", variations = variations("stargate-wagon", 6, 0.56), audible_distance_modifier = 1.5},
   {type = "sound", name = "bte-stargate-vehicle", filename = "__bte-stargate__/resources/audio/stargate-vehicle.ogg",
     volume = 0.8, audible_distance_modifier = 1.5},
   {type = "sound", name = "bte-stargate-train-body", filename = "__bte-stargate__/resources/audio/stargate-train-body.ogg",
     volume = 0.8, audible_distance_modifier = 1.5},
-  -- The same body's middle, faded in and out, replayed every second while the train is still passing
-  -- (scripts/railway.lua), so a long train bubbles all the way and the last one fades as it ends.
+  -- The first loop fades in over the body's last 0.4 s. It replays every second while carriages
+  -- are still passing (scripts/railway.lua), so the last loop fades as the train clears the gate.
   {type = "sound", name = "bte-stargate-train-body-loop", filename = "__bte-stargate__/resources/audio/stargate-train-body-loop.ogg",
     volume = 0.8, audible_distance_modifier = 1.5},
 })

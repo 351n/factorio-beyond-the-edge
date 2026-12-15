@@ -1,6 +1,6 @@
 local Arcs = {}
 -- Charging strikes only. During the discharge they run at their peak rate; they stop when the
--- veil starts forming (gate.lua update_arcs).
+-- veil starts forming (gate.lua).
 local FLASH_TICKS = 10
 local ZAP = "bte-stargate-charge-zap"
 

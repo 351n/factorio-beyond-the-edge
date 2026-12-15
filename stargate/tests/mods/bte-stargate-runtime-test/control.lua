@@ -520,7 +520,7 @@ local steps = {
     local b_name = remote.call("bte-stargate-test", "state", b.unit_number).name
     expect("it is named after its planet (" .. names.name .. ")", names.name:match("^Nauvis gate %d+$") ~= nil, true)
     expect("gates on one planet get different numbers", b_name ~= names.name and b_name:match("^Nauvis gate %d+$") ~= nil, true)
-    expect("an unpaired gate is disabled by script", a.disabled_by_script, true)
+    expect("an unpowered gate is silent", a.disabled_by_script, true)
     local function barriers(gate, name)
       local c = {x = gate.position.x + 1, y = gate.position.y + 1}
       return #surface().find_entities_filtered({name = name, area = {{c.x - 7, c.y - 7}, {c.x + 7, c.y + 7}}})
@@ -565,6 +565,7 @@ local steps = {
   {9, function()
     storage.opening_arc_probe = {early = 0, late = 0, discharge = 0}
     check_arc_cooldown()
+    expect("the gate starts humming while it charges", storage.a.disabled_by_script, false)
     expect("the powered gate arcs across its closed ring while charging",
       surface().count_entities_filtered({type = "beam", area = {{-6,-6},{8,10}}}) > 0, true)
     expect("the unpowered partner does not arc",
@@ -629,7 +630,7 @@ local steps = {
     remote.call("bte-stargate-test", "set_enabled", a.unit_number, true)
     expect("pair() succeeds once unlocked", remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number), true)
     expect("pairing is mutual", remote.call("bte-stargate-test", "state", b.unit_number).partner, a.unit_number)
-    expect("a paired gate stays closed until charged", a.disabled_by_script, true)
+    expect("a paired gate stays closed until charged", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
     expect("a powered gate short of charge shows red lights, its partner off the grid stands unlit",
       dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 1 red")
     expect("each gate has a capacitor", #surface().find_entities_filtered({name = "bte-stargate-capacitor"}), 2)
@@ -708,6 +709,7 @@ local steps = {
     local a = storage.a
     local charge = remote.call("bte-stargate-test", "charge", a.unit_number)
     expect("a closed gate set to keep charged tops up (" .. charge .. ")", charge > 0.99, true)
+    expect("keeping a disengaged gate charged is silent", a.disabled_by_script, true)
     expect("the faded veil is gone", drawn("bte-stargate-veil-fade-back") + drawn("bte-stargate-veil-fade-front"), 0)
     remote.call("bte-stargate-test", "set_keep_charged", a.unit_number, false)
     local section = storage.combinator.get_or_create_control_behavior().get_section(1)
@@ -717,6 +719,7 @@ local steps = {
   {30, function()
     local a, b = storage.a, storage.b
     expect("re-enabling a precharged gate still delays transit", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
+    expect("a precharged gate hums during discharge", a.status, defines.entity_status.working)
     local charge = remote.call("bte-stargate-test", "charge", a.unit_number)
     expect("precharged gate spends about half its ignition cost in half a second (" .. charge .. ")", charge > 0.55 and charge < 0.75, true)
     -- A character stepping into the portal leaves the world, then arrives in B's portal (y 3.5, where
@@ -2554,6 +2557,10 @@ local steps = {
 
 script.on_event(defines.events.on_tick, function()
   local probe = storage.opening_arc_probe
+  if probe then
+    -- Headless runs have no audio. The machine must work without a break to keep its loop playing.
+    expect("the hum continues from charge through the open veil", storage.a.status, defines.entity_status.working)
+  end
   if probe and probe.start and game.tick - probe.start < 201 then
     expect("the open gate shows no red from formation through settled upkeep, its partner off the grid stands unlit",
       dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 0 red")

@@ -131,7 +131,9 @@ The shell's clock counts game seconds. The Speed slider scales it, and Pause sto
 - The Volume slider sets the master gain, shared by all pages and kept between visits.
 - Sounds follow the game clock. Pause suspends them, and the Speed slider changes their playback rate, and so their pitch, to keep them in step with the picture.
 - Files are decoded once, after the sprites have loaded.
-- Models name the sounds to play, with the volume of their sound prototype. Variations are picked at random, as the game does.
+- Models pick a variation at random and queue the file with its prototype volume and any runtime gain applied. For example, the Stargate model converts `WHOOSH_SPEED` from tiles per tick to tiles per second for the [carriage mix](../../stargate/docs/railway.md#crossing-sounds).
+
+The Stargate view keeps two sound handles. `isHumming` controls one loop across charging, discharge, formation, and operation. The other handle plays the opening or closing cue. **Activate** stops the old cue and replays charging without queuing shutdown or restarting a running hum. Capture mode discards queued sounds.
 
 ## Recording
 

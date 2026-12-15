@@ -30,8 +30,8 @@ data:extend({
     subgroup = "space-related",
     order = "z[bte]-a[stargate]-a[construction-kit]"
   },
-  -- The open portal: what the finished gate (an assembling machine, prototypes/entities.lua) "crafts"
-  -- while it is open, so the engine applies its circuit condition and loops its hum. No ingredients, no results.
+  -- The finished gate runs this empty recipe from charging until shutdown, so the engine applies
+  -- its circuit condition and loops its hum. Passage depends on the veil, not the recipe.
   {
     type = "recipe-category",
     name = "bte-stargate-portal"

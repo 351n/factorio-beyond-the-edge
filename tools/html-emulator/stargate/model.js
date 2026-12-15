@@ -125,9 +125,8 @@ export function createModel(burst) {
 // --- charging arcs (scripts/charge_arcs.lua): single strikes between far-apart chevron tips, more
 // often as the bank fills, at the full-charge rate through the discharge, none once the veil forms.
 const A = SCRIPTS.charge_arcs;
-/** Emulator shortcut: the bank fills from CHARGE_FROM to full over this many seconds (about 10 s in game). */
+/** Emulator shortcut: the bank fills from empty over this many seconds (about 10 s in game). */
 export const CHARGE_SECONDS = 4;
-const CHARGE_FROM = 0.4;
 export const DISCHARGE_SECONDS = PROTOTYPES.discharge_ticks / 60;
 /** The nine V tips, as charge_arcs.lua projects them, from the deck centre (the emulator's origin). */
 export const TIPS = Array.from({ length: 9 }, (_, i) => {
@@ -174,7 +173,7 @@ function boltBeams(state, a, b) {
 /** How full the bank is: rising while charging, full from the discharge on. @param {State} state */
 export function chargeFill(state) {
   if (state.gate !== "charging") return 1;
-  return CHARGE_FROM + (1 - CHARGE_FROM) * Math.min(1, (state.time - state.gateSince) / CHARGE_SECONDS);
+  return Math.min(1, (state.time - state.gateSince) / CHARGE_SECONDS);
 }
 
 /** Starts the strikes due by now, on the gate's three-tick updates (Arcs.update). @param {State} state */
@@ -212,15 +211,21 @@ export function arcLight(arc) {
  * Plays a sound prototype: one of its variations at random, at its volume.
  * @param {State} state
  * @param {keyof typeof PROTOTYPES.sounds} name
+ * @param {number} [gain] Factorio's volume_modifier
  */
-function sound(state, name) {
+function sound(state, name, gain = 1) {
   const { files, volume } = PROTOTYPES.sounds[name];
   const file = files[Math.floor(state.random() * files.length)];
-  if (file) state.sounds.push({ file, volume });
+  if (file) state.sounds.push({ file, volume: volume * gain });
 }
 
 /** @param {GateState} gate */
 const isOpen = (gate) => gate === "activating" || gate === "active";
+
+/** The machine runs one working sound from charging until shutdown. @param {State} state */
+export function isHumming(state) {
+  return isComplete(state) && (state.gate === "charging" || state.gate === "discharging" || isOpen(state.gate));
+}
 
 /**
  * The game's open and close sounds, as the veil forms and collapses.
@@ -231,7 +236,8 @@ const isOpen = (gate) => gate === "activating" || gate === "active";
 export function setGate(state, gate, at = state.time) {
   if (gate !== "charging" && gate !== "discharging") { state.arcs = []; state.nextArc = null; }
   if (gate === "activating" || (gate === "active" && !isOpen(state.gate))) sound(state, "open");
-  if (!isOpen(gate) && isOpen(state.gate)) sound(state, "close");
+  // Activate is a replay button. Starting another take should not play shutdown over its charge.
+  if (!isOpen(gate) && isOpen(state.gate) && gate !== "charging") sound(state, "close");
   if (gate === "active" && state.gate !== "active") state.veilSince = at;
   state.gate = gate;
   state.gateSince = at;
@@ -421,6 +427,8 @@ function updateTrain(state, dt) {
   if (!tr) return;
   if (state.rails === "off" || state.gate === "frozen") { state.train = null; return; }
   const now = state.time, speed = state.trainSpeed, count = state.trainCars;
+  // As in railway.lua, compensate for overlapping carriages. The slider uses tiles per second.
+  const whoosh = speed > RW.WHOOSH_SPEED * 60 ? Math.sqrt(RW.WHOOSH_SPEED * 60 / speed) : 1;
   const leaves = tr.only !== "out", arrives = tr.only !== "in";
   const step = dt * speed;
   tr.travel = state.gate === "active" ? (tr.travel ?? 0) + step : Math.min(TRAIN.hold, (tr.travel ?? 0) + step);
@@ -432,11 +440,11 @@ function updateTrain(state, dt) {
     // its rear passes and it is sent.
     if ((front + rear) / 2 <= RING_Z + speed * RW.DEPART_LEAD_TICKS / 60 && tr.flash[i] === undefined) {
       tr.flash[i] = now;
-      if (leaves) { sound(state, "wagon"); if (i === 0) sound(state, "train-body"); }
+      if (leaves) { sound(state, "wagon", whoosh); if (i === 0) sound(state, "train-body"); }
     }
     if (rear <= RING_Z + speed * RW.SPLASH_PEAK_TICKS / 60 && tr.come[i] === undefined) {
       tr.come[i] = now;
-      if (arrives) { sound(state, "wagon"); if (i === 0) sound(state, "train-body"); }
+      if (arrives) { sound(state, "wagon", whoosh); if (i === 0) sound(state, "train-body"); }
     }
     if (rear <= RING_Z) tr.gone[i] ??= now;
   }

@@ -9,7 +9,7 @@ What players see, kept out of the manual because the game shows it. The sections
 - **Building:** A recessed concrete basin. A steel and tungsten ring stands two tiles south of the center, between two support towers. Capacitor racks line the east and west walls.
 - **Assembly:** Six visible stages over 60 s. The ring, support towers, machinery housings, and side capacitor banks rise inside hazard tape.
 - **Finished ring:** Nine amber chevrons. Four steel cables run from the side pylons to sockets between the chevrons. The capacitor banks and console show cyan or red power lights.
-- **Charging:** Harmless electric arcs jump between chevrons. Each bolt makes a short crack at its source chevron.
+- **Charging:** The gate hums as harmless electric arcs jump between chevrons. Each bolt makes a short crack at its source chevron.
 - **Activation (8 GJ over 1 s):** Single strikes continue at their full-charge rate, about eight a second.
 - **Veil forming:** All arcs stop and the kawoosh starts.
 - **Night:** Each bolt casts a soft blue glow around its midpoint. The forming veil casts cyan light. It brightens as the ring fills, then dims slightly to the steady glow of an open gate.
@@ -165,7 +165,7 @@ The [kawoosh](kawoosh.md) opens the gate over 192 ticks (48 frames, plus one hel
 3. The veil forms for 192 ticks, while the kawoosh plays.
 4. Only the handoff to the stable veil sets `record.open`, releases the departure signal when the exit is clear, and starts scanning for travellers.
 
-`scripts/charge_arcs.lua` draws only single strikes. They grow more frequent while the bank charges and run at the full-charge rate through the discharge. `update_arcs` stops them, bolts and lights together, when the veil starts forming.
+`scripts/charge_arcs.lua` draws only single strikes. They grow more frequent while the bank charges and run at the full-charge rate through the discharge. `ChargeArcs.stop` removes the bolts and lights when the veil starts forming.
 
 The veil owns a separate cyan light. Its intensity rises smoothly to 0.70 at 80% of formation and returns to the steady 0.55 at tick 180. The last three opening frames therefore match the settled light at night.
 
@@ -175,3 +175,26 @@ Two rules keep the handoff to the open veil smooth:
 - Entity animations run on the game tick, so each veil companion has one variation per frame, each starting the loop at a different frame. `show_veil` picks the variation for its first frame on the tick it places the companion and stops the kawoosh there, so the two never draw together.
 
 The Stargate emulator (`tools/html-emulator/stargate/`, `?out=blender` for the Blender renders) uses the game's active veil and shutdown. **Activate** plays the [kawoosh sequence](kawoosh.md) from its source layers.
+
+## Gate sounds
+
+[`prototypes/entities.lua`](../prototypes/entities.lua) sets the playback gains. These are linear multipliers before distance attenuation or the emulator's **Volume** slider. The files below are 48 kHz mono Ogg Vorbis in [`resources/audio/`](../resources/audio/). Each name omits `stargate-` and `.ogg`.
+
+| Sound | Gain | Duration | When it plays |
+| --- | ---: | ---: | --- |
+| `hum` | 0.80 | 4 s loop | From charging through discharge, veil formation, and operation. |
+| `open` | 0.80 | 4.1 s | Once at ignition. The echo continues for 0.9 s after travel becomes possible. |
+| `close` | 0.64 | 2 s | Once when the veil starts to fade. The rush lasts 1 s and the echo lasts another 1 s. |
+| `wagon-1` to `wagon-6` | 0.56 | 0.67 s each | One random whoosh on entry and another on exit for each traveller or carriage. |
+| `person-1` to `person-6` | 0.80 | 1.2 s each | A random splash alongside each character's whoosh. |
+| `vehicle` | 0.80 | 2.5 s | The splash for vehicles and units. |
+| `train-body` | 0.80 | 1.4 s | Bubbling starts with the first carriage at each gate. |
+| `train-body-loop` | 0.80 | 2 s | Repeats every second while carriages are passing. |
+
+The `apply` function in [`scripts/gate.lua`](../scripts/gate.lua) runs the hidden recipe while an engaged gate receives more power than the bank leaks. A precharged gate starts the loop at discharge. A disengaged gate stays silent while topping up. During startup and operation, the machine stays in `working` status so its `working_sound` continues at the same gain. Only `record.open` permits travel and starts the upkeep draw.
+
+Each charging strike plays `bte-stargate-charge-zap` at its source chevron. This uses the base game's accumulator closing sound at gain 1.00. Strikes stop at ignition.
+
+The [opening and closing cues](kawoosh.md#opening-sound) follow veil visibility. Cancelling during discharge stops the hum and arcs without playing a closing cue. Cancelling during formation starts the closing cue because the veil is already visible. Factorio lets the opening sound finish once triggered.
+
+The [traveller splash](portal-transit.md#crossing-sounds) and [train bubbling](railway.md#crossing-sounds) keep their own gains. The shared whoosh plays 30% below 0.80, a 3.1 dB reduction. Only train carriages apply a further reduction above 30 tiles/s. See [audio generation](../../docs/dev/generated-assets.md#stargate-crossing-sound-references) and [listening checks](testing.md#checking-the-sound-mix).

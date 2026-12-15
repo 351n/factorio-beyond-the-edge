@@ -138,7 +138,7 @@ export const PAGES = [
         "VEIL_FORM_TICKS", "FADE_TICKS"] },
       transfer: { file: "stargate/scripts/transfer.lua", names: ["TRANSIT_TICKS", "ARRIVAL_TICKS", "SPLASH_STRETCH", "EXIT_DISTANCE", "DRIVE_SPEED"] },
       railway: { file: "stargate/scripts/railway.lua", names: ["LAYOUTS", "ARRIVAL_END", "EDGE", "RING_PLANE", "SPEED", "MAX_SPEED", "EASE_LENGTH",
-        "SPLASH_FRAMES", "SPLASH_TICKS", "SPLASH_PEAK_TICKS", "DEPART_LEAD_TICKS", "BODY_TICKS"] },
+        "SPLASH_FRAMES", "SPLASH_TICKS", "SPLASH_PEAK_TICKS", "DEPART_LEAD_TICKS", "BODY_TICKS", "WHOOSH_SPEED"] },
       construction: { file: "stargate/scripts/construction.lua", names: ["BAR_WIDTH", "BAR_OFFSET"] },
       charge_arcs: { file: "stargate/scripts/charge_arcs.lua", names: ["slope", "radius", "FLASH_TICKS"] },
       entities: { file: "stargate/prototypes/entities.lua", names: ["VEIL_DY", "VEIL_FRAMES", "VEIL_TICKS", "LAMP_TINTS"] }
@@ -147,7 +147,9 @@ export const PAGES = [
       const plan = proto(dump, "mod-data", "bte-stargate-construction").data;
       const character = proto(dump, "character", "character").collision_box;
       const power = proto(dump, "mod-data", "bte-stargate-power").data;
+      const hum = proto(dump, "assembling-machine", "bte-stargate").working_sound.sound;
       return {
+        hum: { file: `${stem(hum.filename)}.ogg`, volume: hum.volume },
         discharge_ticks: power.discharge_ticks,
         build_ticks: plan.build_ticks,
         stages: plan.stages,

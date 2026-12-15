@@ -49,10 +49,16 @@ A character's trip has three steps:
    - A cutscene camera cannot move to another surface directly. The character is briefly teleported to the destination surface, and a second `cutscene` controller starts on the arrival gate (or the raw landing coordinates).
    - The character returns to limbo in the same tick.
    - The same glow shines on the exit spot, then fades on the traveller as it steps out.
-   - Arrival audio (a random splash with a carriage's whoosh, as on departure) plays when the traveller appears, `64` ticks after the camera switch.
+   - The [crossing sounds](#crossing-sounds) play when the traveller appears, `64` ticks after the camera switch.
 3. **Run-out (`6.5` tiles south):**
    - The character appears inside the arrival gate's portal, where travellers vanish. That gate does not send it back until it has been out of the portal for `60` ticks.
    - It walks south through per-tick `walking_state` updates under a tracking cutscene, so held movement keys cannot cut the walk short.
+
+### Crossing sounds
+
+`scripts/transfer.lua` plays two layers when the traveller vanishes and again when it appears. Characters use a random `bte-stargate-person` splash. Vehicles and units use `bte-stargate-vehicle`. Both add the same `bte-stargate-wagon` whoosh as a [train carriage](railway.md#crossing-sounds). The transfer stores the prototype names so Factorio can pick a fresh variation at each end. See [gate sounds](architecture.md#gate-sounds) for the mix.
+
+Departure plays at the sending gate. On arrival, `sound_arrival` plays both layers directly to the travellers so camera distance does not reduce their volume. Other players on the destination surface hear them at the landing point. A transfer saved before the two layers were introduced falls back to `bte-stargate-arrive`.
 
 ### Cutscene safety invariants
 

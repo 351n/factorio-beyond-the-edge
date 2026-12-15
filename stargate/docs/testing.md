@@ -46,6 +46,7 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - Paired and station gates from `0.1.0` unlock their technologies automatically on rebuild.
 - Gates pair both ways and refuse pairing changes while a train transfer runs through them. They unpair when the partner dies or changes force. First-jump completion carries over when forces merge.
 - Gates open when on, powered, and allowed by their circuit condition, paired or unpaired.
+- Headless runs have no audio. The opening probe checks that the machine stays in `working` status on every tick from charging through the open veil. A precharged gate must work during discharge. A disengaged gate must stay disabled while topping up.
 - An unpaired gate's landing spot is the nearest uncharted chunk to the spawn with solid ground (not water) for the traveller's prototype (`character`, `tank`, `spidertron`). Chunks that are all water are skipped.
 - Power sharing (`SHARE`: three gates beside a 300 MW load with 100 MW spare).
 - Steady-draw mode, on poles and on a global electric network without poles, including the window's power figures. Direct gates and empty switched-off gates leave `storage.active_gates` and rejoin it when power falls short.
@@ -174,6 +175,17 @@ Cybersyn 2-specific checks:
 - No taken-over record (`cybersyn_records == 0`) and no leaked volatile vehicle in Cybersyn 2 remain at the end.
 
 The provider's stock and the requester's order are cleared once each train has loaded and unloaded. Each case is therefore one delivery, after which the train goes home. LTN's slow-dispatcher case has no counterpart, because Cybersyn 2 calls its route callback immediately before dispatching a train ([logistic-trains.md](logistic-trains.md)).
+
+## Checking the sound mix
+
+Run `npm --prefix tools/html-emulator test` for event timing, replay, and train speed checks. To listen, run `npm --prefix tools/html-emulator run serve` and open the [Stargate emulator](http://127.0.0.1:8791/tools/html-emulator/stargate/). Keep **Speed** at 1× and **Volume** fixed. Use **Train speed** to change carriage spacing in time without changing pitch.
+
+1. Press **Activate**. Listen for a steady hum under the arcs, the blast, the rush, and the settling echo. Opening the gate for travel must not replay the blast. Press **Activate** again to check that replay adds neither a second hum nor a shutdown sound.
+2. After the echo fades, try **Walk** and **Drive** separately. Each crossing has a splash and a short whoosh. The second pair should coincide with the traveller's appearance, 3.2 s after departure in the emulator.
+3. Select **One track** and 12 carriages. Try **Train outgoing** and **Train incoming** at 18 and 60 tiles/s. Listen for one whoosh per carriage and continuous bubbling without a jump in volume after the first second. Check the [speed adjustment](railway.md#crossing-sounds) in both directions.
+4. Press **Shut down**. The hum stops at once. The hiss ends with the veil after 1 s. The quiet echo lasts another second.
+
+In Factorio, compare an engaged gate charging from empty with a disengaged gate set to **Keep charged when disengaged**. Only the first should hum. Engage the second once it is full and listen for the hum at discharge. Keep the camera at the same distance from each gate when comparing [playback levels](architecture.md#gate-sounds).
 
 ## Seeing what is drawn
 

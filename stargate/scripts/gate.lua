@@ -1,7 +1,7 @@
 -- Finished gates: their names, pairing, on/off switch, power, lights, and sending travellers.
 -- A gate is an assembling machine running a hidden no-op recipe on a void energy source
 -- (prototypes/entities.lua), so the engine applies its circuit condition and loops its working sound
--- while this module lets it work, which is while its portal is open. Its power is a companion
+-- from the start of charging until the gate shuts down. Its power is a companion
 -- electric energy interface, the capacitor, which charges from spare power whenever it can. A
 -- switched-on gate whose circuit condition allows it opens once the capacitor is full, then draws
 -- UPKEEP from its store and closes when it is switched off, closed by the circuit, or the store runs dry.
@@ -825,20 +825,6 @@ local function advance_activation(record, store, spec, ready, now)
   end
 end
 
-local function update_arcs(record, store, spec, now)
-  local charge = store.charge or 0
-  if record.discharge_until then
-    -- The discharge strikes at the full-charge rate; the veil forms without arcs.
-    ChargeArcs.update(record, now, 1)
-  elseif record.veil_from then
-    if record.last_arc_tick then ChargeArcs.stop(record) end
-  elseif record.ready and not record.open and charge > 0 and (store.received or 0) > PowerBank.leak(charge) / 60 then
-    ChargeArcs.update(record, now, charge / spec.capacity)
-  elseif record.last_arc_tick then
-    ChargeArcs.stop(record)
-  end
-end
-
 -- Sync companions only when the displayed state changes on frequent (quick)
 -- updates. The forming veil is the exception: its illumination changes with time.
 local SHOWN_RAILWAY = {single = 8, right = 16, left = 24}
@@ -855,8 +841,16 @@ local function apply(record, quick, now)
   record.frozen, record.ready = frozen, ready
   local store, spec = bank(record), power()
   advance_activation(record, store, spec, ready, now)
-  update_arcs(record, store, spec, now)
   local starting = not frozen and Gate.starting(record)
+  local charge = store.charge or 0
+  local charging = ready and not record.open and not starting and charge > 0
+    and (store.received or 0) > PowerBank.leak(charge) / 60
+  -- The discharge strikes at the full-charge rate. Only the hum continues as the veil forms.
+  if charging or record.discharge_until then
+    ChargeArcs.update(record, now, charging and charge / spec.capacity or 1)
+  elseif record.last_arc_tick then
+    ChargeArcs.stop(record)
+  end
   -- Unlit while no power reaches a closed gate: it stands off the grid, or it is charging and the
   -- network delivered nothing on its last tick. Before its first tick (received nil) it is not judged.
   local offgrid = false
@@ -869,24 +863,26 @@ local function apply(record, quick, now)
       or (was_offgrid and not offgrid and (ready or (record.keep_charged and not frozen))) then
     wake(record)
   end
-  if was_open ~= record.open or not quick then
-    record.entity.disabled_by_script = not record.open
-  end
   if record.open and not was_open then record.upkeep_ramping = true
   elseif not record.open then record.upkeep_ramping = nil end
   -- Red while a switched-on gate charges, or while an open one is short of power.
   local red = record.enabled and not frozen and (Gate.short_of_power(record)
-    or (not record.open and not starting and (store.charge or 0) < spec.capacity * FULL))
+    or (not record.open and not starting and charge < spec.capacity * FULL))
   local dark = not frozen and not record.open and not starting
     and (offgrid or (red and store.received == 0))
-  -- Everything the companions show, packed as an integer so the 3-tick poll allocates no strings.
+  -- Run the machine's hum continuously. Only record.open allows passage and draws upkeep.
+  local working = charging or starting or record.open
+  -- Everything the gate shows and plays, packed so the 3-tick poll allocates no strings.
   local shown = (SHOWN_RAILWAY[record.railway] or 0) + (red and 4 or 0) + (record.open and 2 or 0)
     + (record.veil_from and 1 or 0) + (frozen and 32 or 0) + (dark and 64 or 0) + (starting and 128 or 0)
+    + (working and 256 or 0)
   if quick and shown == record.shown and was_open == record.open then
     if record.veil_from then veil_glow(record, now) end
     return
   end
   record.shown = shown
+  local disabled = not working
+  if record.entity.disabled_by_script ~= disabled then record.entity.disabled_by_script = disabled end
   show_body(record, red, dark, starting)
   show_veil(record, was_visible)
   veil_glow(record, now)
