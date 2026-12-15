@@ -1,6 +1,6 @@
 # Beyond the Edge: Stargate — Backlog and Future Scope
 
-This is the single planning document for `bte-stargate`. Everything here is a proposal, not a promise. Shipped behaviour lives in [README.md](README.md) and [`docs/`](docs/).
+This is the single planning document for `bte-stargate`. Open items are proposals. Completed features are documented in [README.md](README.md) and [`docs/`](docs/).
 
 The **Asked** column counts players who asked for an item after the 0.1 launch, across the YouTube video comments, the Mod Portal threads, and the Reddit post (up to 2026-12-12). Items are listed in order of priority. Priority weighs demand, effort, and how well the item fits the mod.
 
@@ -13,15 +13,17 @@ Lore framing for the restrictions below: the engineer did not copy the show's ga
 | # | Item | Asked | Notes |
 | --- | --- | --- | --- |
 | 1 | **Check the receiving gate power rule** | — | The README says only the sending gate needs power, even for trains. Replies to players said automatic trains need both gates powered. Check the code and correct whichever is wrong. |
-| 2 | **Quieter travel sound** | 4 | A volume setting, and a passing sound closer to the show. One player asked for a sound pack with the original sounds. The rework waits for new reference recordings. Method: [`docs/dev/generated-assets.md`](../docs/dev/generated-assets.md). |
+| 2 | **Quieter travel sounds** | 4 | **Done in 0.2.0:** The [crossing sounds](docs/portal-transit.md#crossing-sounds) use a quieter whoosh. **Open:** A separate travel volume setting. |
 | 3 | **Combat robots follow the player** | — | Robots following a character cross the gate with it. |
+
+**Sound pack request (one player): Done in 0.2.0.** The mod includes [gate sounds](docs/architecture.md#gate-sounds) reconstructed from film and series references. No separate pack is needed.
 
 ## 2. Kawoosh
 
 Asked 8 times. The top Reddit comment (146 upvotes) asks for it.
 
-- The opening splash, with animation and sound. It ships only if it looks good.
-- A **deadly kawoosh** as a lore rule (asked 3 times): anything in front of the gate when it opens is destroyed. A later iris could protect the gate.
+- **Done in 0.2.0:** The [opening animation and sound](docs/kawoosh.md). The burst is harmless.
+- **Open:** A deadly kawoosh as a lore rule (asked 3 times). Anything in front of the gate when it opens would be destroyed. A later iris could protect the gate.
 
 ## 3. Balance and Lore Mode
 

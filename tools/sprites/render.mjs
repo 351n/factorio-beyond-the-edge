@@ -8,6 +8,8 @@
 //     [--out=dir] (default: out/) [--elevation=60] (camera degrees above the ground)
 //     [--frames=n] (override the model's frame count) [--channel=chrome]
 //     [--layer=name] (refresh a WebGL extra layer in an existing render)
+//     [--only=a,b] (render just these extra layers, with `main` as their reference, and export
+//     only them; works with --blender)
 //     [--export] (also write the sheets and their util.sprite_load metadata into the mod, at the
 //     model's `export` path prefix)
 //
@@ -206,7 +208,7 @@ try {
       console.log(`${name}: icon (${((Date.now() - started) / 1000).toFixed(1)} s)`);
       continue;
     }
-    const options = { elevation: number(opt.elevation), frames: number(opt.frames) };
+    const options = { elevation: number(opt.elevation), frames: number(opt.frames), only: opt.only?.split(",") };
     const reused = {};
     if (!("refresh-effects" in opt)) {
       const {prefix, layers} = await page.evaluate(async name => {
@@ -243,7 +245,7 @@ try {
     writeFileSync(join(out, `${name}.json`), JSON.stringify(meta, null, 2) + "\n");
     // Models with `export: null` are previewed only.
     if ("export" in opt && model.exportPath) exportSheets(name, model.exportPath,
-      Object.fromEntries(Object.entries(sheets).filter(([layer]) => !reused[layer])));
+      Object.fromEntries(Object.entries(sheets).filter(([layer]) => !reused[layer] && (!options.only || options.only.includes(layer)))));
 
     // A reference `{model: "<name>"}` shows another model's last render beside this one, such as a
     // building's construction stages; render that model first.

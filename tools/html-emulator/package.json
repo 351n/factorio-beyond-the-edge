@@ -1,0 +1,21 @@
+{
+  "name": "bte-html-emulator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p .",
+    "test": "npm run check && npm run test:unit && npm run test:browser",
+    "test:unit": "node --test \"tests/*.test.js\" \"*/model.test.js\"",
+    "test:browser": "node tests/browser.mjs",
+    "references": "node tests/browser.mjs --update",
+    "game-data": "node game-data/generate.mjs",
+    "vendor": "node vendor.mjs",
+    "serve": "node serve.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "pixi.js": "8.23.0",
+    "playwright-core": "1.64.1",
+    "typescript": "7.0.2"
+  }
+}

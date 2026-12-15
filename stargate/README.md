@@ -63,8 +63,6 @@ Placing the kit creates a **Stargate Construction Site**. With Space Age, it can
 
 When all slots are full, the site consumes the materials and becomes an **Assembling Stargate**. Assembly takes **60 s**. The finished **Stargate** then replaces it and keeps its quality and health percentage.
 
-Before opening, a full gate spends **8 GJ over 1 s** on its activation, then forms the veil for 2 s. Only a fully formed veil can send travellers or start a train transfer. Disengaging during activation cancels it and keeps the unspent energy in the bank.
-
 **Note:** A Construction Site can be mined, which returns the kit and all delivered materials. Once assembly starts, the gate is permanent: neither an assembling nor a finished gate can be mined or deconstructed. Destruction at any stage leaves only scorched remnants (they fade after 15 minutes) and refunds nothing.
 
 ### Specifications
@@ -81,7 +79,15 @@ Before opening, a full gate spends **8 GJ over 1 s** on its activation, then for
 
 ## Operation and portal travel
 
-An open gate shows a blue veil inside the ring. Crossing the veil starts a jump. Crossing the concrete floor of a closed gate does not.
+An engaged gate starts humming as it charges. A disengaged gate with **Keep charged when disengaged** selected charges silently. If the bank is already full when the gate engages, the hum starts at discharge. It continues at the same volume until shutdown.
+
+Opening a fully charged gate takes **4.2 s**. The gate spends **8 GJ over 1 s** on activation. Arcs strike across the ring at their fastest, then stop when the veil ignites.
+
+The veil forms over **3.2 s**. A short blast sounds as a white ring of light closes inwards, drawing mist behind it. The mist surges out in a column of water called the **kawoosh**. The column pulls back into the ring and settles into a rippling blue veil. When the gate closes, the veil dissolves over **1 s**. The hum stops and a rising hiss cuts off as the veil disappears.
+
+The burst does no damage. Only a fully formed veil can send travellers or start a train transfer. Crossing the open veil starts a jump. Crossing the concrete floor of a closed gate does not. Disengaging during activation cancels it and keeps the unspent energy in the bank.
+
+Each crossing plays one of six short whooshes. Characters and vehicles also make a splash as they enter and leave the veil. Each train carriage makes a separate whoosh over the bubbling sound of the train passing through.
 
 ![The open Stargate: aqua ripples cross the veil above the concrete approach](docs/stargate-active.gif)
 
@@ -91,7 +97,7 @@ Selecting a finished gate opens its control panel:
 - **Paired gate:** Unlocked by **Controllable Stargate Jumps**. Links the gate both ways with any other gate, on the same or another planet. In multiplayer, only gates of the same force can be paired. Any earlier pairing on either gate is broken. Pairing cannot change while a train is passing through an affected gate. Destroying a gate leaves its partner unpaired.
 - **Engage gate:** Turns the gate on or off.
 - **Engage when:** Appears when a red or green circuit wire is connected to the terminal at the base of the west tower. The gate stays closed while the condition is false.
-- **Keep charged when disengaged:** Keeps the capacitor full (**50 MW** trickle) while the gate is disengaged or held closed by the circuit. Re-enabling a full gate starts its three-second opening sequence.
+- **Keep charged when disengaged:** Keeps the capacitor full (**50 MW** trickle) while the gate is disengaged or held closed by the circuit. Re-engaging a fully charged gate starts the opening sequence immediately.
 
 Characters, cars, tanks, Spidertrons, and ground units can move freely across the floor and through a closed ring. They collide only with the side capacitor banks, towers, and corner cabinets.
 
@@ -107,12 +113,13 @@ The first jump through an unpaired gate unlocks **Controllable Stargate Jumps** 
 
 ### Characters, vehicles, and wildlife
 
-- **On foot:** The jump takes about 3 seconds, during which the camera follows the character to the destination. The character then walks five tiles south, clear of the gate. Cancelling the cutscene skips the wait.
+A cyan halo marks entry and exit. It forms a tall oval around a character and a circle around a vehicle. Before returning through the same gate, a traveller must stay clear of its portal for **1 s**. This delay applies only to that traveller at that gate.
+
+- **On foot:** When a character approaches from the front, the jump starts about one tile inside the veil. The camera follows the character to the destination over about 3 seconds. The character steps out of the partner's veil and walks 6.5 tiles south, clear of the gate. Cancelling the cutscene skips the wait.
 - **Vehicles:** Cars, tanks, and Spidertrons jump once their center enters the ring. This works with a crew, with passengers, with no one aboard, or with a remote driver. Crew, cargo, fuel, ammunition, and equipment grids travel with the vehicle.
   - Remote drivers return to normal view on the origin surface when the vehicle enters.
-  - Arriving vehicles face south and drive five tiles clear. Spidertron autopilot queues are cleared.
+  - Arriving vehicles face south and drive 6.5 tiles clear. Spidertron autopilot queues are cleared.
   - Vehicles that cannot exist on the destination surface stay at the origin ring.
-  - An arriving Spidertron cannot re-enter the gate it came out of for **1 s** while it walks clear. Other gates, vehicles, and characters are not affected.
 - **Hostile wildlife:** Biters, spitters, and pentapods that wander into an open gate cross to the partner gate as well. They emerge south of the destination ring. Gates near active nests need defending.
 
 ### Freezing on Aquilo
@@ -134,7 +141,7 @@ Each gate has its own **10 GJ superconducting capacitor bank** instead of drawin
 | --- | --- | --- |
 | **Disengaged (idle)** | Self-discharges at 0.5% per second (50 MW when full; drops to 37% in 200 s) | 0 W (50 MW if **Keep charged when disengaged** is ticked) |
 | **Charging (closed)** | Fills 0 → 10 GJ (~10 s on ample surplus power) | Up to 1.05 GW (1 GW charge + 50 MW leak) |
-| **Opening** | A full 10 GJ store discharges 8 GW internally for 1 s, followed by 2 s of veil formation | About 2 GJ retained, less normal leakage |
+| **Opening** | A full 10 GJ store discharges 8 GW internally for 1 s, followed by 3.2 s of veil formation | About 2 GJ retained, less normal leakage |
 | **Open (refilling)** | Sustains 1 GW wormhole upkeep while refilling 8 GJ (~37 s) | Up to 1.25 GW (1 GW upkeep + 50 MW leak + 200 MW refill) |
 | **Open (full)** | Holds 10 GJ steady | 1.05 GW (1 GW upkeep + 50 MW leak) |
 
@@ -239,9 +246,11 @@ With [Cybersyn 2](https://mods.factorio.com/mod/cybersyn2) (0.6.1 or newer) inst
 - **Existing saves:** The mod can be added to a running late-game save. Gate pairings and station lines from earlier versions are kept.
 - **Technical references:**
   - [Stargate architecture and grid geometry](docs/architecture.md): in-game appearance, rail grid alignment, exact-stack construction slots, ground artwork and elevated arch, collision barriers, and Aquilo frost.
+  - [Kawoosh animation](docs/kawoosh.md): how the mist forms, obscures the tracks, and settles into the active veil.
+  - [Gate sounds](docs/architecture.md#gate-sounds): playback levels, timing, and how the sounds overlap.
   - [Portal transit and random destinations](docs/portal-transit.md): cross-surface cutscenes, vehicle and unit transfer, and choosing solid ground in uncharted areas.
   - [Stargate railway mechanics](docs/railway.md): stop braking geometry, carriage cloning, coupling guards at high speed, chaining several gates, curved-approach rendering quirks, and a comparison with RiftRail and the Space Exploration space elevator.
   - [Logistic train dispatcher integration](docs/logistic-trains.md): connected surface graphs, multi-hop pathfinding, LTN schedule injection, and the Cybersyn 2 plugin.
   - [Power bank mechanics](../docs/power.md): shared capacitor model, self-discharge, and surplus sharing.
   - [Remaining plan](PLAN.md): planned Homecoming Journey hooks and future evaluations.
-- **Asset attribution:** All construction stages, ring and track sprites, remnants, map markers, GUI track diagrams, icons, and gate and train sounds are original assets generated by scripts in this repository. The electric arcs use the Tesla turret beam graphics from Space Age, or the Destroyer's electric beam from the base game without it. Each bolt plays the base game's accumulator window closing sound.
+- **Asset attribution:** Scripts in this repository generate the construction stages, ring and track sprites, remnants, map markers, GUI track diagrams, icons, and gate sounds. The crossing sounds use two CC0 recordings from Freesound: [Underwater Movement](https://freesound.org/people/Tim_Verberne/sounds/484187/) by Tim_Verberne and [Underwater Submerge Transition](https://freesound.org/people/KolbyRFX/sounds/852167/) by KolbyRFX. The electric arcs use the Tesla turret beam graphics from Space Age, or the Destroyer's electric beam from the base game without it. Each bolt plays the base game's accumulator window closing sound.

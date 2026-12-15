@@ -1,14 +1,13 @@
 local Arcs = {}
-local FLASH_TICKS, REDRAW_TICKS = 10, 9
--- The triangles fill the whole discharge (3 x 20 = its 60 ticks), so they start at its first tick.
-local TRIANGLES, TRIANGLE_TICKS, STAR_TICKS = 3, 20, 60
+-- Charging strikes only. During the discharge they run at their peak rate; they stop when the
+-- veil starts forming (gate.lua).
+local FLASH_TICKS = 10
 local ZAP = "bte-stargate-charge-zap"
 
 -- Project the V tips from stargate-parts.js, including lean() and the front face
 -- offset. cx/cy is the centre of the deck, one tile southeast of the entity origin.
 local tips = {}
 local slope = math.tan(math.rad(50))
-local center_y = 2 + 0.665 - 2.8 / slope
 local radius = 5.05 + (0.15 * 0.64 - 0.25) * 0.78 * 0.85
 local function exposed_tip(i) return i ~= 4 and i ~= 5 end
 for i = 0, 8 do
@@ -30,41 +29,6 @@ for i = 0, 8 do
     if exposed_tip(i) and exposed_tip(j) then exposed[#exposed + 1] = pair end
   end
 end
-
--- In an odd ring the two opposite tips are half a turn clockwise and
--- counterclockwise, rounded down. Drawing only the clockwise chord from each
--- tip covers both neighbors exactly once, including on the seven-tip layout.
-local function peak_pairs(double)
-  local ring, chords = {}, {}
-  for i = 0, 8 do
-    if not double or exposed_tip(i) then ring[#ring + 1] = tips[i] end
-  end
-  local step = math.floor(#ring / 2)
-  for i, tip in ipairs(ring) do
-    chords[i] = {tip, ring[(i - 1 + step) % #ring + 1]}
-  end
-  if double then
-    -- Bridge the rail gap, then cross from each outer tip to the opposite foot.
-    chords[#chords + 1] = {tips[3], tips[6]}
-    chords[#chords + 1] = {tips[2], tips[6]}
-    chords[#chords + 1] = {tips[7], tips[3]}
-  end
-  return chords
-end
-local full_peak, exposed_peak = peak_pairs(false), peak_pairs(true)
-
--- Every third tip makes an equilateral triangle in the ring's own plane.
--- When tracks hide 4 and 5, use the nearest visible tip on the same side.
-local function triangle_pairs(lower_left, lower_right)
-  local chords = {}
-  for _, tri in ipairs({{0, 3, 6}, {1, lower_left, 7}, {2, lower_right, 8}}) do
-    for i = 1, 3 do
-      chords[#chords + 1] = {tips[tri[i]], tips[tri[i % 3 + 1]]}
-    end
-  end
-  return chords
-end
-local full_triangles, exposed_triangles = triangle_pairs(4, 5), triangle_pairs(3, 6)
 
 local function separate(a, b)
   return not b or (a[1] ~= b[1] and a[1] ~= b[2] and a[2] ~= b[1] and a[2] ~= b[2])
@@ -120,6 +84,7 @@ function Arcs.stop(record)
   record.prior_charge_segments, record.next_arc_tick = nil, nil
   record.charge_segments, record.arc_double = nil, nil
   record.charge_arc, record.last_arc_tick = nil, nil
+  -- Fields of the removed opening patterns, still in older saves.
   record.peak_refresh, record.peak_stage = nil, nil
 end
 
@@ -142,28 +107,6 @@ local function bolt(record, a, b, segments, duration)
       source_position = from, target_position = to, duration = duration})
     from, sign = to, -sign
   end
-end
-
--- Keep both ends on their chevrons as each redraw picks new intermediate bends.
--- Each beam can survive until cutoff so a delayed refresh never leaves a gap.
-local function draw_pattern(record, now, remaining, triangles)
-  local double = record.railway == "left" or record.railway == "right"
-  local chords = double and exposed_peak or full_peak
-  if triangles then chords = double and exposed_triangles or full_triangles end
-  local stage = triangles or (TRIANGLES + 1)
-  local count = triangles and 3 * triangles or #chords
-  local new_stage = stage ~= record.peak_stage
-  if not new_stage and now < record.peak_refresh and double == record.arc_double then return end
-  Arcs.stop(record)
-  local segments = {}
-  for i = 1, count do
-    local pair = chords[i]
-    bolt(record, pair[1], pair[2], segments, remaining)
-  end
-  if new_stage then record.surface.play_sound({path = ZAP, position = {record.cx, record.cy + center_y}}) end
-  glow(record, segments, 0, center_y, 4.5, 0.15 + stage * 0.045, remaining)
-  record.charge_segments, record.arc_double = segments, double
-  record.last_arc_tick, record.peak_refresh, record.peak_stage = now, now + REDRAW_TICKS, stage
 end
 
 -- Start at most one flash per update. Each lasts ten ticks; gaps of six or nine
@@ -192,24 +135,6 @@ function Arcs.update(record, now, fill)
   glow(record, segments, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 3.5, 0.24, FLASH_TICKS)
   record.charge_segments, record.arc_double = segments, double
   record.last_arc_tick = now
-end
-
--- The electrical state supplies the deadlines; this module owns the choreography.
-function Arcs.discharge(record, now, remaining, total)
-  local triangle_window = TRIANGLES * TRIANGLE_TICKS
-  if remaining <= triangle_window then
-    draw_pattern(record, now, remaining, 1 + math.floor((triangle_window - remaining) / TRIANGLE_TICKS))
-  else
-    Arcs.update(record, now, 1 - 0.6 * remaining / total)
-  end
-end
-
-function Arcs.forming(record, now, elapsed)
-  if elapsed < STAR_TICKS then
-    draw_pattern(record, now, STAR_TICKS - elapsed)
-  elseif record.last_arc_tick then
-    Arcs.stop(record)
-  end
 end
 
 return Arcs

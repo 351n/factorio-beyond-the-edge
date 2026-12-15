@@ -46,6 +46,7 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - Paired and station gates from `0.1.0` unlock their technologies automatically on rebuild.
 - Gates pair both ways and refuse pairing changes while a train transfer runs through them. They unpair when the partner dies or changes force. First-jump completion carries over when forces merge.
 - Gates open when on, powered, and allowed by their circuit condition, paired or unpaired.
+- Headless runs have no audio. The opening probe checks that the machine stays in `working` status on every tick from charging through the open veil. A precharged gate must work during discharge. A disengaged gate must stay disabled while topping up.
 - An unpaired gate's landing spot is the nearest uncharted chunk to the spawn with solid ground (not water) for the traveller's prototype (`character`, `tank`, `spidertron`). Chunks that are all water are skipped.
 - Power sharing (`SHARE`: three gates beside a 300 MW load with 100 MW spare).
 - Steady-draw mode, on poles and on a global electric network without poles, including the window's power figures. Direct gates and empty switched-off gates leave `storage.active_gates` and rejoin it when power falls short.
@@ -53,13 +54,14 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - A cold site gets a thermometer and its frozen picture but still takes materials. Heat pipes thaw both. Removing a site removes its thermometer.
 
 **Travel** ([portal-transit.md](portal-transit.md))
-- A character in the portal goes through the limbo surface to the front of the partner and runs out of the ring. The test uses a bare character entity, since headless runs have no player. The spectator view is untested.
+- A character at the front of the portal near the eastern tower enters limbo. A character just outside the portal stays on the apron. The first character casts a tall light at the partner and runs out of the ring. The test uses bare character entities, since headless runs have no player. The spectator view is untested.
 - The character keeps partial health, armor equipment shield and battery charge, rare quality items, spoilage, item tags, partial ammo magazines, and tool durability.
 - Deleting an origin surface while a traveller is in limbo recovers cleanly onto a valid surface.
 - A completely blocked partner arrival falls back to the sending gate. It never forces placement onto water or obstacles.
 - A car, a biter, and a pentapod strafer travel A to B and are inactive in limbo. The car triggers by its centre, even when hugging the side barrier. A car whose centre sits just outside stays. The car arrives facing south with its fuel and drives out.
-- A crewed tank and a piloted spidertron cross to another surface with everyone seated. The spidertron walks out.
-- An arriving spidertron cannot re-enter the gate it came out of for 60 ticks. It may enter other gates, another spidertron may enter that gate, and a tank is never held. The hold's end is checked in the last step.
+- A crewed tank and a piloted Spidertron cross to another surface with everyone seated. Each vehicle casts one round flash on arrival. The Spidertron walks out.
+- The character's flash and light line up inside the curved rim near a side tower. The last draw of each character, vehicle, and train splash lands on its final frame. See [render animation timing](../../docs/dev/factorio-runtime.md#tick-order-and-rendering).
+- An arriving Spidertron and tank cannot immediately re-enter their arrival gate. The Spidertron can enter another gate, and another Spidertron can enter the arrival gate. A later step checks that the hold expires.
 - Direct-mode gates cut short of power return to the adaptive request. The once-a-second check finds the shortage within 60 ticks, at a moment that depends on the tick the case starts on. From then, the factory dips for about five ticks (seen: 0.91, 0.59, 0.73, 0.89, 0.94). It must be fully fed again within 10 ticks and lose under 1.5 ticks of its draw. An average over the whole step depended on that start tick and failed when earlier steps moved it.
 - Gates off the grid, or on a network with no generation, stand unlit (body variations 13 to 16). Once power arrives the gate charges with red lights. Lamps are yellow while the gate discharges and while the veil forms, and aqua once it settles. The discharge takes 60 ticks: about half the ignition cost is spent after 30 ticks.
 - New gates are named after their planet with distinct numbers (`Nauvis gate N`). The GUI, including the station's train stop window being replaced by the Stargate window, is untested because headless runs have no player.
@@ -92,7 +94,7 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
   - A train whose next stop is not the gate its track leads into, or one driven by hand into a closed gate, jams there and its rest is wrecked. No transfer is left running and nothing is left at the first gate.
 - Supersonic modded 5-carriage trains (`max_speed = 9.0`, `braking_force = 200`, hyperfuel) enter cleanly and stay coupled across an immediate 180° curve right outside the partner gate's edge. This covers automatic trains with an empty gate wait condition across staggered 3-tick arrival phases, and trains driven by hand at 6.5 tiles/tick.
 - Carriages are taken only once behind the veil. Arrivals land behind the partner's veil.
-- The opening animation stops as the veil companions appear, so the two never draw together.
+- Both opening animations stop as the veil companions appear, so the two sets never draw together. The veil light reaches steady intensity before the last three frames.
 - A double-headed train pulls only with its forward locomotive.
 - `trains_limit = 0` holds automatic trains in `destination_full` until raised.
 - Cloning across surfaces keeps rolling-stock quality, burner progress, equipment shield and battery charge, cargo wagon bar and slot filters, quality items, spoilage, item tags, partial ammo, tool durability, `500 °C` fluid temperature, artillery shells, and temporary stops. It drops source-surface rail records.
@@ -174,6 +176,19 @@ Cybersyn 2-specific checks:
 - No taken-over record (`cybersyn_records == 0`) and no leaked volatile vehicle in Cybersyn 2 remain at the end.
 
 The provider's stock and the requester's order are cleared once each train has loaded and unloaded. Each case is therefore one delivery, after which the train goes home. LTN's slow-dispatcher case has no counterpart, because Cybersyn 2 calls its route callback immediately before dispatching a train ([logistic-trains.md](logistic-trains.md)).
+
+## Checking the sound mix
+
+The prototype suite checks the named sounds and all 18 clips in `resources/audio/`. The hum belongs to the gate's working sound. The charge zap uses a base game file. The sprite preview's **passage** uses the first character splash and whoosh on entry and the second pair on exit.
+
+Run `npm --prefix tools/html-emulator test` for event timing, replay, and train speed checks. To listen, run `npm --prefix tools/html-emulator run serve` and open the [Stargate emulator](http://127.0.0.1:8791/tools/html-emulator/stargate/). Keep **Speed** at 1× and **Volume** fixed. Use **Train speed** to change carriage spacing in time without changing pitch.
+
+1. Press **Activate**. Listen for a steady hum under the arcs, the blast, the rush, and the settling echo. Opening the gate for travel must not replay the blast. Press **Activate** again to check that replay adds neither a second hum nor a shutdown sound.
+2. After the echo fades, try **Walk** and **Drive** separately. Each crossing has a splash and a short whoosh. The second pair should coincide with the traveller's appearance, 3.2 s after departure in the emulator.
+3. Select **One track** and 12 carriages. Try **Train outgoing** and **Train incoming** at 18 and 60 tiles/s. Listen for one whoosh per carriage and continuous bubbling without a jump in volume after the first second. Check the [speed adjustment](railway.md#crossing-sounds) in both directions.
+4. Press **Shut down**. The hum stops at once. The hiss ends with the veil after 1 s. The quiet echo lasts another second.
+
+In Factorio, compare an engaged gate charging from empty with a disengaged gate set to **Keep charged when disengaged**. Only the first should hum. Engage the second once it is full and listen for the hum at discharge. Keep the camera at the same distance from each gate when comparing [playback levels](architecture.md#gate-sounds).
 
 ## Seeing what is drawn
 

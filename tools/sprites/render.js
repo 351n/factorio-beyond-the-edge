@@ -26,7 +26,8 @@
 //   `userData.mute` overrides it for that part. Parts with different amounts are rendered in
 //   separate passes (the others hiding them by depth only), muted, and composited. `blur` (pixels
 //   of the sheet), `alpha` (opacity factor), and `shade` (brightness factor) then soften the
-//   result, for contents seen through a glowing liquid.
+//   result, for contents seen through a glowing liquid. `finish(image, frame, tile)` may adjust
+//   the combined image in projected coordinates before cropping and downsampling.
 //   Meshes whose material has `userData.cutsLayers` hide these layers wherever they are drawn,
 //   regardless of depth, for parts such as lids that tagged contents must never overlap.
 //   Transparent meshes normally hide nothing in these layers; `userData.occludesLayers` makes one
@@ -36,6 +37,14 @@
 //   `unoccluded: true` draws it whole, hidden by nothing, for light a script draws over everything.
 //   With `webgl: true` the layer is always rendered by WebGL, also under --blender, for unlit
 //   parts that Blender would only reproduce.
+//   With `shadowOf: "main"` the layer also carries the shadow its parts cast on that layer: the
+//   whole model is rendered lit with the layer's variant, and wherever it is at least 5 % darker
+//   than the base layer from the same run (so with the same noise), a black pixel of that much
+//   opacity is stored under the tagged parts. The game draws the layer over the base, once or several times.
+//   `shadowOn: "<userData flag>"` keeps the shadow only on meshes with that flag, such as a floor,
+//   so a copy drawn elsewhere does not carry the darkening of walls it is no longer next to.
+// options.only (render.mjs --only=a,b): render just `main` and these extra layers, for refreshing
+// one layer without rewriting the others.
 // - shadow: the sun shadow alone, from frame 0, for `draw_as_shadow`, with the model's
 //   `shadowVariant` (default none) active. `externalShadow` removes pixels inside the main
 //   silhouette for a ground-layer building that would otherwise receive its own cast shadow.
@@ -285,6 +294,10 @@ window.renderSprite = async function (name, options = {}) {
     renderer.dispose();
     return { sheets: { [layer.name]: describeExtra(result, layer) }, model: { exportPath: model.export } };
   }
+  if (options.only) {
+    masks.clear();
+    glows.clear();
+  }
   for (const mask of masks) layers[`mask-${mask}`] = [];
   for (const glow of glows) layers[`glow-${glow}`] = [];
   // A mostly stationary hull can store one full frame plus small opaque patches.
@@ -321,7 +334,7 @@ window.renderSprite = async function (name, options = {}) {
   }
 
   for (const layer of model.layers ?? []) {
-    if (!options.reuse?.includes(layer.name)) renderExtra(layer);
+    if (options.only ? options.only.includes(layer.name) : !options.reuse?.includes(layer.name)) renderExtra(layer);
   }
   function renderExtra(layer) {
     setVariant(layer.variant ?? null);
@@ -346,10 +359,61 @@ window.renderSprite = async function (name, options = {}) {
         () => (layer.webgl ? captureAlpha() : lit("alpha", captureAlpha))));
         image = image ? over(pass, image) : pass;
       }
+      if (layer.shadowOf) {
+        const cast = castShadow(layers[layer.shadowOf][f] ?? layers[layer.shadowOf][0], layer.shadowOn, tagged);
+        image = image ? over(image, cast) : cast;
+      }
       if (image && (layer.blur || layer.alpha !== undefined || layer.shade !== undefined)) image = soften(image, layer);
+      if (image && layer.finish) layer.finish(image, f, TILE);
       layers[layer.name].push(image ? crop(image, W, H) : null);
     }
   }
+  /** The shadow the active variant's parts cast on `base`, as black of matching opacity (see shadowOf). */
+  function castShadow(base, on, own) {
+    const lit_ = lit("alpha", captureAlpha);
+    const out = new ImageData(W, H);
+    if (!base) return out;
+    // Where the flagged meshes are the visible surface of the base: they white and unlit, every other
+    // part an occluder, the layer's own parts hidden. Geometry only, so WebGL also under --blender.
+    let surface = null;
+    if (on) {
+      const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const saved = meshes.map((mesh) => [mesh, mesh.material, mesh.visible, mesh.renderOrder]);
+      for (const mesh of meshes) {
+        if (mesh.userData[on]) mesh.material = white;
+        else if (own(mesh.material)) mesh.visible = false;
+        else { mesh.material = occluderFor(mesh.material); mesh.renderOrder = -20; }
+      }
+      try { surface = read(0x000000); } finally {
+        for (const [mesh, material, visible, renderOrder] of saved) Object.assign(mesh, { material, visible, renderOrder });
+      }
+    }
+    const { x0, y0, image } = base;
+    const luminance = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    const dark = new Float32Array(W * H);
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < image.width; x++) {
+        const j = 4 * (y * image.width + x), i = 4 * ((y0 + y) * W + x0 + x);
+        if (image.data[j + 3] < 255 || lit_.data[i + 3] < 255 || (surface && surface[i] < 128)) continue;
+        dark[(y0 + y) * W + x0 + x] = 1 - luminance(lit_.data, i) / Math.max(1, luminance(image.data, j));
+      }
+    }
+    // Below 5 % the parts only change the light bounced around the whole model a little (a Stargate
+    // track: the whole gate, faintly); keep the shadow itself, where at least 13 of the 25 pixels
+    // around a pixel are darkened that much, which also drops lone specks of render noise.
+    const MIN = 0.05;
+    for (let y = 2; y < H - 2; y++) {
+      for (let x = 2; x < W - 2; x++) {
+        const a = dark[y * W + x];
+        if (a < MIN) continue;
+        let near = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dark[(y + dy) * W + x + dx] >= MIN) near++;
+        if (near >= 13) out.data[4 * (y * W + x) + 3] = Math.round(Math.min(1, a) * 255);
+      }
+    }
+    return out;
+  }
+  if (options.only) return finish();
   setVariant(model.shadowVariant ?? null);
 
   // Shadow pass: only the sun, and the model stays in the shadow map but writes no colour, so
@@ -378,20 +442,23 @@ window.renderSprite = async function (name, options = {}) {
     }
   }
   layers.shadow = [crop(solid, W, H)];
-  setVariant(null);
+  return finish();
 
-  const sheets = {};
-  for (const [layer, crops] of Object.entries(layers)) {
-    const extra = (model.layers ?? []).find((l) => l.name === layer);
-    const result = sheet(crops, W, H, extra ? extra.halfRes : layer.startsWith("glow-") && model.glowHalfRes);
-    if (result && extra) describeExtra(result, extra);
-    if (result && patches?.regions.some(r => r.name === layer)) describeExtra(result, {span: patches.span, preview: {building: true, order: 0}});
-    if (result) sheets[layer] = result;
+  function finish() {
+    setVariant(null);
+    const sheets = {};
+    for (const [layer, crops] of Object.entries(layers)) {
+      const extra = (model.layers ?? []).find((l) => l.name === layer);
+      const result = sheet(crops, W, H, extra ? extra.halfRes : layer.startsWith("glow-") && model.glowHalfRes);
+      if (result && extra) describeExtra(result, extra);
+      if (result && patches?.regions.some(r => r.name === layer)) describeExtra(result, {span: patches.span, preview: {building: true, order: 0}});
+      if (result) sheets[layer] = result;
+    }
+    renderer.dispose();
+    if (blender?.collecting) return { blenderJobs: blender.result() };
+    const { tiles, ground: groundTexture = null, references = [], export: exportPath = null, fps = 12, variants = [], variantColors = {}, loop = frameCount, labels = {}, night = true, sounds = null } = model;
+    return { sheets, model: { tiles, ground: groundTexture, references, variants, variantColors, exportPath, fps, loop, labels, night, sounds } };
   }
-  renderer.dispose();
-  if (blender?.collecting) return { blenderJobs: blender.result() };
-  const { tiles, ground: groundTexture = null, references = [], export: exportPath = null, fps = 12, variants = [], variantColors = {}, loop = frameCount, labels = {}, night = true, sounds = null } = model;
-  return { sheets, model: { tiles, ground: groundTexture, references, variants, variantColors, exportPath, fps, loop, labels, night, sounds } };
 };
 
 function describeExtra(result, extra) {
@@ -519,6 +586,8 @@ function sheet(crops, W, H, halfRes = false) {
     height: outH,
     frame_count: crops.length,
     line_length: lineLength,
+    // Half-resolution sheets are drawn at twice their pixel size (scale 1 in game, not 0.5).
+    ...(halfRes ? { halfRes: true } : {}),
     // Factorio `shift` is in tiles: the offset from the entity centre to the frame centre.
     shift: [(x0 + width / 2 - W / 2) / TILE, (y0 + height / 2 - H / 2) / TILE]
   };

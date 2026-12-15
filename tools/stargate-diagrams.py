@@ -169,8 +169,8 @@ def station_layout():
     svg.rect(ex + 12, ey2 - 6, 12, 12, HIDDEN, BG, 1.6)
     xx, xy = px(-3.5, 6.5)
     svg.circle(xx, xy, 8, HIDDEN, BG, 2.2)
-    # Arrival spot: 1.9 tiles south of the ring on foot (centre median on a double-track gate).
-    a, b = px(0, 3.9)
+    # Arrival spot: 0.5 tiles south of the ring, inside the portal (centre median on a double-track gate).
+    a, b = px(0, 2.5)
     svg.circle(a, b, 5, CYAN, CYAN, 1)
 
     # Callouts: (anchor point, label x, label y, side, title, note lines, colour).
@@ -185,7 +185,7 @@ def station_layout():
           "and braking distance for the stop."], HIDDEN),
         (px(7, 2), right, 285, "Ring plane (y +2)",
          ["A carriage is taken once its rear passes it."], CYAN),
-        (px(3, 2.2), right, 340, "Portal zone (|dx| <= 3, y +1 to +3.5)",
+        (px(3, 2.2), right, 340, "Portal zone (|dx| < 3, y +1 to +3.5)",
          ["Characters, vehicles, and units jump here."], CYAN),
         (px(2, 4), right, 395, "Departure lane (x +2, northbound)",
          ["Visible rails from the south edge to the ring."], DEPART),
@@ -198,8 +198,8 @@ def station_layout():
          ["Capacitors, towers, and cabinets beyond", "|x| = 3. Only these block travellers."], DIM),
         (px(-2, -5), left, 200, "Arrival pocket end (y -5)",
          ["Arriving carriages are created behind", "the veil and roll out southbound."], ARRIVE),
-        (px(0, 3.9), left, 285, "Arrival spot (y +3.9)",
-         ["Travellers on foot appear here", "and walk 5 tiles south."], CYAN),
+        (px(0, 2.5), left, 285, "Arrival spot (y +2.5)",
+         ["Travellers appear inside the veil", "and walk 6.5 tiles south."], CYAN),
         (px(-2, 9), left, 360, "Arrival lane (x -2, southbound)", [], ARRIVE),
         (px(-3.5, 6.5), left, 410, "Exit signal (hidden, faces north)",
          ["Reports whether the block beyond", "this gate's exit is clear. The partner's",
@@ -311,7 +311,7 @@ def portal_transit():
     x0 = 120
     svg = Svg(W, H, "A character's jump through a Stargate as a timeline",
               "Timeline of a character's jump: portal scan, 128-tick departure cutscene in limbo, "
-              "64-tick arrival cutscene, then a 5-tile walk south out of the partner gate.")
+              "64-tick arrival cutscene, then a 6.5-tile walk south out of the partner gate.")
     svg.text(30, 40, "A character's jump (timeline in ticks)", "title")
     svg.text(30, 62, "Source: scripts/transfer.lua and scripts/gate.lua. 60 ticks = 1 s.", "sub")
     lanes = [("Origin", 120), ("Limbo", 190), ("Partner", 260)]
@@ -332,11 +332,11 @@ def portal_transit():
 
     svg.line(x0, 120, x0, 120, CYAN)
     svg.text(x0, 150, "scan every 3 ticks", "sm")
-    span(0, 128, 190, CYAN, "Departure: 128 ticks", ["camera held on the origin gate; passage ripple plays"])
-    span(128, 192, 260, ARRIVE, "Arrival: 64", ["camera on partner; shimmer"])
-    span(192, 292, 260, DEPART, "Walk 5 tiles south", ["under a tracking cutscene (gives up after 150)"])
-    svg.circle(x0 + 131 * tick, 240, 4, INK, INK)
-    svg.text(x0 + 135 * tick, 236, "arrival sound +3 ticks", "sm")
+    span(0, 128, 190, CYAN, "Departure: 128 ticks", ["camera held on the origin gate; splash and glow fade"])
+    span(128, 192, 260, ARRIVE, "Arrival: 64", ["camera on partner; glow on the exit spot"])
+    span(192, 292, 260, DEPART, "Walk 6.5 tiles south", ["under a tracking cutscene (gives up after 150)"])
+    svg.circle(x0 + 192 * tick, 240, 4, INK, INK)
+    svg.text(x0 + 196 * tick, 236, "arrival sound as it appears", "sm")
     svg.lines(30, H - 52, ["Vehicles take the same path with their crew. Units are cloned into limbo instead of",
                            "teleported. Cancelling the cutscene finishes the transit at once."])
     svg.save("portal-transit.svg")

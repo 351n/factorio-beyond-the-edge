@@ -151,7 +151,7 @@
   <circle cx="709.0" cy="581.0" r="8" fill="#0d2847" stroke="#60dc60" stroke-width="2.2"/>
   <rect x="721.0" y="575.0" width="12.0" height="12.0" rx="0" fill="#0d2847" stroke="#b48cff" stroke-width="1.6"/>
   <circle cx="471.0" cy="581.0" r="8" fill="#0d2847" stroke="#b48cff" stroke-width="2.2"/>
-  <circle cx="590.0" cy="492.6" r="5" fill="#5fd3ff" stroke="#5fd3ff" stroke-width="1"/>
+  <circle cx="590.0" cy="445.0" r="5" fill="#5fd3ff" stroke="#5fd3ff" stroke-width="1"/>
   <polyline points="726.0,156.0 836.0,116.0" fill="none" stroke="#b48cff" stroke-width="1.2"/>
   <circle cx="726.0" cy="156.0" r="3" fill="#b48cff" stroke="#b48cff" stroke-width="1"/>
   <text class="t lbl" x="850.0" y="120.0" text-anchor="start" style="fill:#b48cff">Hidden train stop (bte-stargate-station)</text>
@@ -170,7 +170,7 @@
   <text class="t note" x="850.0" y="301.0" text-anchor="start">A carriage is taken once its rear passes it.</text>
   <polyline points="692.0,434.8 836.0,336.0" fill="none" stroke="#5fd3ff" stroke-width="1.2"/>
   <circle cx="692.0" cy="434.8" r="3" fill="#5fd3ff" stroke="#5fd3ff" stroke-width="1"/>
-  <text class="t lbl" x="850.0" y="340.0" text-anchor="start" style="fill:#5fd3ff">Portal zone (|dx| &lt;= 3, y +1 to +3.5)</text>
+  <text class="t lbl" x="850.0" y="340.0" text-anchor="start" style="fill:#5fd3ff">Portal zone (|dx| &lt; 3, y +1 to +3.5)</text>
   <text class="t note" x="850.0" y="356.0" text-anchor="start">Characters, vehicles, and units jump here.</text>
   <polyline points="658.0,496.0 836.0,391.0" fill="none" stroke="#60dc60" stroke-width="1.2"/>
   <circle cx="658.0" cy="496.0" r="3" fill="#60dc60" stroke="#60dc60" stroke-width="1"/>
@@ -196,11 +196,11 @@
   <text class="t lbl" x="320.0" y="200.0" text-anchor="end" style="fill:#ffb030">Arrival pocket end (y -5)</text>
   <text class="t note" x="320.0" y="216.0" text-anchor="end">Arriving carriages are created behind</text>
   <text class="t note" x="320.0" y="231.0" text-anchor="end">the veil and roll out southbound.</text>
-  <polyline points="590.0,492.6 328.0,281.0" fill="none" stroke="#5fd3ff" stroke-width="1.2"/>
-  <circle cx="590.0" cy="492.6" r="3" fill="#5fd3ff" stroke="#5fd3ff" stroke-width="1"/>
-  <text class="t lbl" x="320.0" y="285.0" text-anchor="end" style="fill:#5fd3ff">Arrival spot (y +3.9)</text>
-  <text class="t note" x="320.0" y="301.0" text-anchor="end">Travellers on foot appear here</text>
-  <text class="t note" x="320.0" y="316.0" text-anchor="end">and walk 5 tiles south.</text>
+  <polyline points="590.0,445.0 328.0,281.0" fill="none" stroke="#5fd3ff" stroke-width="1.2"/>
+  <circle cx="590.0" cy="445.0" r="3" fill="#5fd3ff" stroke="#5fd3ff" stroke-width="1"/>
+  <text class="t lbl" x="320.0" y="285.0" text-anchor="end" style="fill:#5fd3ff">Arrival spot (y +2.5)</text>
+  <text class="t note" x="320.0" y="301.0" text-anchor="end">Travellers appear inside the veil</text>
+  <text class="t note" x="320.0" y="316.0" text-anchor="end">and walk 6.5 tiles south.</text>
   <polyline points="522.0,666.0 328.0,356.0" fill="none" stroke="#ffb030" stroke-width="1.2"/>
   <circle cx="522.0" cy="666.0" r="3" fill="#ffb030" stroke="#ffb030" stroke-width="1"/>
   <text class="t lbl" x="320.0" y="360.0" text-anchor="end" style="fill:#ffb030">Arrival lane (x -2, southbound)</text>

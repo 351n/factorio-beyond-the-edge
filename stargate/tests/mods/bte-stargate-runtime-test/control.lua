@@ -50,77 +50,6 @@ local function check_arc_cooldown()
     last = serpent.line(spec.target_position)
     return {valid = false}
   end}}
-  -- Treat each peak bolt as undirected when counting partners and duplicates.
-  local original = record.surface.create_entity
-  for _, layout in ipairs({"off", "single", "left", "right"}) do
-    local source, neighbors, edges = nil, {}, {}
-    local positions, rail_links = {}, 0
-    record.railway = layout ~= "off" and layout or nil
-    record.surface.create_entity = function(spec)
-      if segments % 4 == 0 then
-        source = serpent.line(spec.source_position)
-        positions[source] = spec.source_position
-      end
-      if segments % 4 == 3 then
-        local target = serpent.line(spec.target_position)
-        local a, b = positions[source], spec.target_position
-        if a[2] > 2 and b[2] > 2 and a[1] * b[1] < 0 then rail_links = rail_links + 1 end
-        local key = source < target and source .. target or target .. source
-        expect("peak bolt has distinct tips", source ~= target, true)
-        expect("no duplicate peak bolt in either direction", edges[key], nil)
-        edges[key] = true
-        neighbors[source] = (neighbors[source] or 0) + 1
-        neighbors[target] = (neighbors[target] or 0) + 1
-      end
-      return original(spec)
-    end
-    segments, sounds = 0, 0
-    arcs.stop(record)
-    local n = (layout == "left" or layout == "right") and 7 or 9
-    local previous, degrees = {}, {}
-    for stage = 1, 3 do
-      arcs.discharge(record, stage * 15, 60 - stage * 15, 120)
-      for edge in pairs(previous) do expect("earlier triangles stay lit", edges[edge], true) end
-      expect("each stage adds three edges", table_size(edges), 3 * stage)
-      expect("triangle vertices use the available tips", table_size(neighbors), n == 7 and 2 * stage + 1 or 3 * stage)
-      for tip, degree in pairs(neighbors) do
-        local delta = degree - (degrees[tip] or 0)
-        expect("new edges form a closed triangle", delta == 0 or delta == 2, true)
-      end
-      previous, degrees = edges, neighbors
-      edges, neighbors, rail_links = {}, {}, 0
-    end
-    sounds = 0
-    arcs.forming(record, 60, 0)
-    for tip in pairs(degrees) do expect("triangle corners are exposed star tips", neighbors[tip] ~= nil, true) end
-    expect("distinct peak chevrons in " .. layout, table_size(neighbors), n)
-    expect("distinct peak chords", table_size(edges), n == 7 and 10 or 9)
-    if n == 7 then
-      expect("one chord spans the rail opening", rail_links, 1)
-      for _, side in ipairs({-1, 1}) do
-        local outer, foot
-        for tip in pairs(neighbors) do
-          local x, y = positions[tip][1] * side, positions[tip][2]
-          if not outer or x > positions[outer][1] * side then outer = tip end
-          if x < 0 and y > 2 then foot = tip end
-        end
-        expect("outer tip connects to opposite foot", edges[outer < foot and outer .. foot or foot .. outer], true)
-      end
-    else
-      for _, count in pairs(neighbors) do expect("two partners per chevron", count, 2) end
-    end
-    expect("one peak zap", sounds, 1)
-    local glow = record.charge_segments[#record.charge_segments]
-    expect("star has a live pooled light", glow.valid and glow.type, "light")
-    edges = {}
-    arcs.forming(record, 69, 9)
-    expect("redraw releases the previous star light", glow.valid, false)
-    expect("redraw does not replay the peak zap", sounds, 1)
-    glow = record.charge_segments[#record.charge_segments]
-    arcs.stop(record)
-    expect("cancelling releases the current star light", glow.valid, false)
-  end
-  record.surface.create_entity = original
   local used = {}
   for strike = 1, 150 do
     first, last, segments, sounds = nil, nil, 0, 0
@@ -189,6 +118,13 @@ local function drawn(kind)
     end
   end
   return count
+end
+
+-- on_tick reads the animation before the game advances it for display. The last advance
+-- before expiry must leave it on the dim final frame, not back on the bright first one.
+local function check_splash_end(object, frames)
+  local last = object.animation_frame + object.animation_speed * object.time_to_live
+  expect(object.animation .. " fades without looping", math.floor(last + 1e-6), frames - 1)
 end
 
 local function entities(name)
@@ -591,7 +527,7 @@ local steps = {
     local b_name = remote.call("bte-stargate-test", "state", b.unit_number).name
     expect("it is named after its planet (" .. names.name .. ")", names.name:match("^Nauvis gate %d+$") ~= nil, true)
     expect("gates on one planet get different numbers", b_name ~= names.name and b_name:match("^Nauvis gate %d+$") ~= nil, true)
-    expect("an unpaired gate is disabled by script", a.disabled_by_script, true)
+    expect("an unpowered gate is silent", a.disabled_by_script, true)
     local function barriers(gate, name)
       local c = {x = gate.position.x + 1, y = gate.position.y + 1}
       return #surface().find_entities_filtered({name = name, area = {{c.x - 7, c.y - 7}, {c.x + 7, c.y + 7}}})
@@ -634,8 +570,9 @@ local steps = {
   end},
 
   {9, function()
-    storage.opening_arc_probe = {early = 0, late = 0}
+    storage.opening_arc_probe = {early = 0, late = 0, discharge = 0}
     check_arc_cooldown()
+    expect("the gate starts humming while it charges", storage.a.disabled_by_script, false)
     expect("the powered gate arcs across its closed ring while charging",
       surface().count_entities_filtered({type = "beam", area = {{-6,-6},{8,10}}}) > 0, true)
     expect("the unpowered partner does not arc",
@@ -655,8 +592,8 @@ local steps = {
 
   {220, function()
     local probe = storage.opening_arc_probe
-    expect("nine four-segment chords persist for the first second", probe.early, 60 * 36)
-    expect("no discharges after the first second of formation", probe.late, 0)
+    expect("the discharge strikes across the ring (" .. probe.discharge .. " arc segment ticks)", probe.discharge > 0, true)
+    expect("no arcs while the veil forms", probe.early + probe.late, 0)
     expect("the settled veil has no arcs", surface().count_entities_filtered({name = "bte-stargate-charge-arc"}), 0)
     storage.opening_arc_probe = nil
     expect("an enemy jump does not open controlled jumps to research",
@@ -700,7 +637,7 @@ local steps = {
     remote.call("bte-stargate-test", "set_enabled", a.unit_number, true)
     expect("pair() succeeds once unlocked", remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number), true)
     expect("pairing is mutual", remote.call("bte-stargate-test", "state", b.unit_number).partner, a.unit_number)
-    expect("a paired gate stays closed until charged", a.disabled_by_script, true)
+    expect("a paired gate stays closed until charged", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
     expect("a powered gate short of charge shows red lights, its partner off the grid stands unlit",
       dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 1 red")
     expect("each gate has a capacitor", #surface().find_entities_filtered({name = "bte-stargate-capacitor"}), 2)
@@ -715,16 +652,17 @@ local steps = {
     expect("an unpowered gate does not charge", remote.call("bte-stargate-test", "charge", b.unit_number), 0)
     expect("the unpowered partner is not", b.status ~= defines.entity_status.working, true)
     expect("the open gate reports open", remote.call("bte-stargate-test", "is_open", a.unit_number), true)
-    -- The veil forms over 120 ticks before its companions take over.
+    -- The veil forms over 192 ticks before its companions take over.
     local veils = #surface().find_entities_filtered({name = {"bte-stargate-veil", "bte-stargate-veil-top"}})
-    expect("the open gate shows its veil or its opening", veils >= 2 or drawn("bte-stargate-opening") == 1, true)
+    expect("the open gate shows its veil or its kawoosh", veils >= 2 or drawn("bte-stargate-kawoosh") == 1, true)
     -- The opening stops as the veil companions take over, so the two never draw together.
-    expect("the veil and the opening never overlap", veils >= 2 and drawn("bte-stargate-opening") > 0, false)
+    expect("the veil and the kawoosh never overlap", veils >= 2 and drawn("bte-stargate-kawoosh") > 0, false)
+    expect("both halves finish together", drawn("bte-stargate-kawoosh-back"), drawn("bte-stargate-kawoosh"))
     -- Headless runs have no player, so check where the portal sends a character rather than moving one.
     -- A's centre is (1, 1) and its ring two tiles south; B's centre is (21, 1).
     local to = remote.call("bte-stargate-test", "destination", a.unit_number, 1, 3)
     expect("the portal sends to the partner's surface", to and to.surface, "nauvis")
-    expect("the portal sends in front of the partner (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and to.y > 3.5 and to.y < 7, true)
+    expect("the portal sends to the partner's arrival line (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and math.abs(to.y - 3.5) < 0.2, true)
     expect("beside the portal sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 5), nil)
     expect("well behind the ring sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 1.9), nil)
     expect("just behind the ring sends too", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 2.1) ~= nil, true)
@@ -752,7 +690,14 @@ local steps = {
   {30, function()
     local a = storage.a
     expect("a false condition closes the gate", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
-    expect("the closing gate plays its collapse", drawn("bte-stargate-closing") >= 1, true)
+    -- The veil dissolves: its own layers, still rippling, fade out with its light over 60 ticks.
+    expect("the closing gate fades its veil's back", drawn("bte-stargate-veil-fade-back"), 1)
+    expect("the closing gate fades its veil's front", drawn("bte-stargate-veil-fade-front"), 1)
+    local tint = 1
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-veil-fade-front" then tint = object.color.a end
+    end
+    expect("the fading veil is partly faded (" .. tint .. ")", tint < 1 and tint > 0, true)
     expect("the closed gate's veil is gone", #surface().find_entities_filtered({name = "bte-stargate-veil", position = {a.position.x + 1, a.position.y + 3}, radius = 0.5}), 0)
     storage.closed_charge = remote.call("bte-stargate-test", "charge", a.unit_number)
   end},
@@ -771,6 +716,8 @@ local steps = {
     local a = storage.a
     local charge = remote.call("bte-stargate-test", "charge", a.unit_number)
     expect("a closed gate set to keep charged tops up (" .. charge .. ")", charge > 0.99, true)
+    expect("keeping a disengaged gate charged is silent", a.disabled_by_script, true)
+    expect("the faded veil is gone", drawn("bte-stargate-veil-fade-back") + drawn("bte-stargate-veil-fade-front"), 0)
     remote.call("bte-stargate-test", "set_keep_charged", a.unit_number, false)
     local section = storage.combinator.get_or_create_control_behavior().get_section(1)
     section.set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
@@ -779,35 +726,60 @@ local steps = {
   {30, function()
     local a, b = storage.a, storage.b
     expect("re-enabling a precharged gate still delays transit", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
+    expect("a precharged gate hums during discharge", a.status, defines.entity_status.working)
     local charge = remote.call("bte-stargate-test", "charge", a.unit_number)
     expect("precharged gate spends about half its ignition cost in half a second (" .. charge .. ")", charge > 0.55 and charge < 0.75, true)
-    -- A character stepping into the portal leaves the world, then arrives in front of B (y 4.9, just
-    -- clear of its portal zone) and runs south five tiles.
-    storage.traveller = surface().create_entity({name = "character", position = {1, 3}, force = "player"})
-    expect("a character stands in the portal", storage.traveller ~= nil, true)
+    -- The veil reaches y 5 over the middle of the apron. Check actual entry, not just the
+    -- destination helper: the scan can reject a character inside the search area.
+    storage.traveller = surface().create_entity({name = "character", position = {3.7, 4.1}, force = "player"})
+    storage.bystander = surface().create_entity({name = "character", position = {2, 4.6}, force = "player"})
   end},
 
   {100, function()
     expect("waiting traveller stays on the apron during formation", storage.traveller.surface.name, "nauvis")
-    expect("forming veil plays before passage", drawn("bte-stargate-opening"), 1)
+    expect("forming veil plays before passage", drawn("bte-stargate-kawoosh"), 1)
+    expect("the back of the forming veil plays with the burst", drawn("bte-stargate-kawoosh-back"), 1)
   end},
-  {60, function()
+  -- The kawoosh forms the veil over 192 ticks.
+  {132, function()
     local traveller = storage.traveller
-    expect("the traveller is in transit, out of the world", traveller.surface.name, "bte-stargate-limbo")
-    expect("the veil plays its passage animation", drawn("bte-stargate-passage"), 1)
+    expect("the front of the portal takes a character even near the side", traveller.surface.name, "bte-stargate-limbo")
+    expect("a character just outside the portal stays on the apron", storage.bystander.surface.name, "nauvis")
+    storage.bystander.destroy()
+    expect("no ripple animation plays over the veil", drawn("bte-stargate-passage"), 0)
+    -- Beside the eastern tower the rim curves up to y 4.25. The flash and light should sit
+    -- inside that arc, rather than spilling over the bottom edge at the character's feet.
+    local flash, light
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-traveller-splash" then
+        check_splash_end(object, 12)
+        flash = object.target.position
+      end
+      if object.type == "light" and object.sprite == "bte-stargate-traveller-tall" then light = object.target.position end
+    end
+    expect("the flash follows the curved rim at the side (" .. serpent.line(flash) .. ")",
+      flash and math.abs(flash.x - 3.7) < 0.01 and flash.y > 2.5 and flash.y < 2.9, true)
+    expect("the light and flash coincide", light and light.x == flash.x and light.y == flash.y, true)
   end},
 
   {125, function()
     local traveller = storage.traveller
     expect("arriving, the traveller is still out of the world", traveller.surface.name, "bte-stargate-limbo")
-    expect("the partner plays the reversed ripples", drawn("bte-stargate-arrival"), 1)
+    local tall = 0
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "light" and object.sprite == "bte-stargate-traveller-tall" then
+        expect("the character's oval light is about 6.4 tiles tall", math.abs(4 * object.scale - 6.4) < 0.1, true)
+        tall = tall + 1
+      end
+    end
+    expect("a tall glow the shape of a person shines where the traveller steps out", tall, 1)
   end},
 
   {69, function()
     local traveller = storage.traveller
     expect("the traveller arrives on the partner's surface", traveller.surface.name, "nauvis")
     local p = traveller.position
-    expect("the traveller arrives in front of the partner (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 3.5 and p.y < 9, true)
+    expect("the traveller arrives in front of the partner (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 3.2 and p.y < 9, true)
   end},
 
   {80, function()
@@ -849,7 +821,7 @@ local steps = {
     local car = storage.car
     local p = car.position
     -- B's ring is at y 3; the car's box (1 tile from its centre) arrives clear of the zone's front, 4.5.
-    expect("the car arrives in front of the partner (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 5.4 and p.y < 12, true)
+    expect("the car arrives in the partner's portal (" .. serpent.line(p) .. ")", math.abs(p.x - 21) < 2 and p.y > 2 and p.y < 12, true)
     expect("the car faces south", car.orientation, 0.5)
     expect("the car is active again", car.active, true)
     expect("the car keeps its fuel", car.get_item_count("coal"), 7)
@@ -922,13 +894,22 @@ local steps = {
     expect("its passenger stays seated", tank.get_passenger(), storage.passenger)
     expect("the crew is on the new surface", storage.driver.surface.name .. storage.passenger.surface.name, "bte-test-farbte-test-far")
     expect("the tank keeps its fuel", tank.get_item_count("coal"), 9)
-    expect("the tank arrives in front of C (" .. serpent.line(tank.position) .. ")", math.abs(tank.position.x - 1) < 2.5 and tank.position.y > 5.7, true)
+    expect("the tank arrives in C's portal (" .. serpent.line(tank.position) .. ")", math.abs(tank.position.x - 1) < 2.5 and tank.position.y > 2, true)
     expect("the spidertron crosses too", spider.surface.name, "bte-test-far")
     expect("its driver stays seated", spider.get_driver(), storage.pilot)
+    local flashes = 0
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-traveller-splash" then
+        expect("a vehicle casts a round flash", object.x_scale, object.y_scale)
+        check_splash_end(object, 12)
+        flashes = flashes + 1
+      end
+    end
+    expect("one flash each for the tank and Spidertron, including their crew", flashes, 2)
     local goal = spider.autopilot_destinations[1]
-    expect("the spidertron walks five tiles south (" .. serpent.line(goal) .. ")",
-      goal ~= nil and math.abs(goal.y - spider.position.y) <= 5.01 and goal.y > spider.position.y + 3, true)
-    -- The hold after arriving covers only that spidertron at that gate, for one second.
+    expect("the spidertron walks 6.5 tiles south (" .. serpent.line(goal) .. ")",
+      goal ~= nil and math.abs(goal.y - spider.position.y) <= 6.51 and goal.y > spider.position.y + 3, true)
+    -- The hold after arriving covers only that traveller at that gate, until a second after it leaves the portal.
     local c_id = storage.c.unit_number
     local held = storage.c.surface.create_entity({name = "spidertron", position = {20, 20}, force = "player"})
     remote.call("bte-stargate-test", "mark_arrived", held, c_id)
@@ -938,7 +919,7 @@ local steps = {
     local other = storage.c.surface.create_entity({name = "spidertron", position = {30, 20}, force = "player"})
     expect("another spidertron may enter that gate", remote.call("bte-stargate-test", "can_enter", other, c_id), true)
     other.destroy()
-    expect("other vehicles are never held", remote.call("bte-stargate-test", "can_enter", tank, c_id), true)
+    expect("an arriving tank is held at that gate too", remote.call("bte-stargate-test", "can_enter", tank, c_id), false)
     storage.held_spider, storage.held_gate = held, c_id
     -- Any surface with a gate counts as visited, planet or not; the transit limbo never does.
     local listed = table.concat(remote.call("bte-stargate-test", "destinations", "player"), " ")
@@ -1006,7 +987,14 @@ local steps = {
   end},
 
   {31, function()
-    expect("gone gates leave no lights", #rendering.get_all_objects("bte-stargate"), 0)
+    -- A traveller's glow and splash fade on their own, whatever happens to the gate.
+    local left = {}
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      local glow = (object.type == "light" and object.sprite:find("^bte%-stargate%-traveller"))
+        or (object.type == "animation" and object.animation == "bte-stargate-traveller-splash")
+      if not glow then left[#left + 1] = object.type end
+    end
+    expect("gone gates leave no lights (" .. table.concat(left, " ") .. ")", #left, 0)
     expect("gone gates leave no barriers", #surface().find_entities_filtered({name = {"bte-stargate-capacitor", "bte-stargate-body", "bte-stargate-top", "bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block"}}), 0)
   end},
 
@@ -2505,8 +2493,10 @@ local steps = {
     pp2.power_production, pp2.electric_buffer_size, pp2.energy = 10e9, 10e9, 10e9
     remote.call("bte-stargate-test", "pair", pa.unit_number, pb.unit_number)
     remote.call("bte-stargate-test", "pair", pc.unit_number, pd.unit_number)
+    -- The walls reach y 9.3, so the arrival (y 2.5) is pushed south to about 9.5 and the 6.5-tile run
+    -- out ends in pc's portal (y 15 to 17.5).
     for x = -60, -10, 3 do
-      for y = -6, 6, 6 do
+      for y = -8, 4, 6 do
         local blk = s2.create_entity({name = "bte-stargate-side-block", position = {x, y}, force = "player"})
         if blk then blk.destructible = false end
       end
@@ -2515,7 +2505,7 @@ local steps = {
     reg.s1, reg.s2, reg.ga, reg.gb, reg.pa, reg.pb, reg.pc, reg.pd = s1, s2, ga, gb, pa, pb, pc, pd
   end},
 
-  {420, function()
+  {492, function()
     local reg = storage.reg
     local arrived = reg.s2.find_entities_filtered({type = "locomotive", area = {{-5, 0}, {10, 95}}})[1]
     expect("grouped interrupt train arrived coupled", arrived ~= nil and #arrived.train.carriages, 4)
@@ -2573,7 +2563,7 @@ local steps = {
   {210, function()
     local reg = storage.reg
     local w = reg.chain_walker
-    expect("chained walker entered second limbo transit from run_out", w.valid and w.surface.name, "bte-stargate-limbo")
+    expect("chained walker entered second limbo transit from run_out (" .. serpent.line(w.valid and w.position) .. ")", w.valid and w.surface.name, "bte-stargate-limbo")
     expect("active run_out exit was cleared when entering second gate", remote.call("bte-stargate-test", "exits"), 0)
     expect("chained walker stays stationary at limbo origin (" .. serpent.line(w.position) .. ")",
       math.abs(w.position.x) < 0.01 and math.abs(w.position.y) < 0.01, true)
@@ -2601,28 +2591,37 @@ local steps = {
 
 script.on_event(defines.events.on_tick, function()
   local probe = storage.opening_arc_probe
-  if probe and probe.start and game.tick - probe.start < 190 then
+  if probe then
+    -- Headless runs have no audio. The machine must work without a break to keep its loop playing.
+    expect("the hum continues from charge through the open veil", storage.a.status, defines.entity_status.working)
+  end
+  if probe and probe.start and game.tick - probe.start < 201 then
     expect("the open gate shows no red from formation through settled upkeep, its partner off the grid stands unlit",
       dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 0 red")
     local elapsed = game.tick - probe.start
     -- Yellow while the veil forms; aqua once it settles (the gate is polled every 3 ticks).
-    if elapsed < 115 then
+    -- The kawoosh forms the veil over 192 ticks.
+    if elapsed < 187 then
       expect("a starting gate shows yellow lamps at tick " .. elapsed, yellow_bodies(), 1)
-    elseif elapsed > 126 then
+    elseif elapsed > 198 then
       expect("a settled gate shows aqua lamps at tick " .. elapsed, yellow_bodies(), 0)
     end
-    if elapsed == 30 or elapsed == 96 or elapsed == 123 then
+    if elapsed == 48 or elapsed == 154 or elapsed == 183 or elapsed == 197 then
       local intensity
       for _, light in pairs(rendering.get_all_objects("bte-stargate")) do
         -- The veil's own light, not a traveller's passage light (also scale 5).
         if light.type == "light" and light.scale == 5 and math.abs(light.color.r - 0.2) < 0.01 then intensity = light.intensity end
       end
       expect("veil glow builds, crests and settles at tick " .. elapsed .. " (" .. tostring(intensity) .. ")", intensity ~= nil and
-        (elapsed == 30 and intensity > 0 and intensity < 0.3 or elapsed == 96 and intensity > 0.65
-          or elapsed == 123 and math.abs(intensity - 0.55) < 0.01), true)
+        (elapsed == 48 and intensity > 0 and intensity < 0.3 or elapsed == 154 and intensity > 0.65
+          or elapsed >= 183 and math.abs(intensity - 0.55) < 0.001), true)
     end
   end
-  if probe and drawn("bte-stargate-opening") > 0 then
+  -- Before the kawoosh, while the lamps are yellow: the discharge.
+  if probe and not probe.start and yellow_bodies() == 1 then
+    probe.discharge = probe.discharge + surface().count_entities_filtered({name = "bte-stargate-charge-arc", area = {{-6,-6},{8,10}}})
+  end
+  if probe and drawn("bte-stargate-kawoosh") > 0 then
     probe.start = probe.start or game.tick
     local elapsed = game.tick - probe.start
     local window = elapsed < 60 and "early" or elapsed < 120 and "late"
@@ -2761,7 +2760,14 @@ script.on_event(defines.events.on_tick, function()
     for _, car in pairs(storage.ra.find_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{2, -10}, {4, 80}}})) do
       watch.deepest = math.min(watch.deepest, car.bounding_box.left_top.y)
     end
-    watch.splashes = math.max(watch.splashes or 0, drawn("bte-stargate-splash"))
+    local splashes = 0
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-splash" then
+        if object.time_to_live == 1 then check_splash_end(object, 16) end
+        splashes = splashes + 1
+      end
+    end
+    watch.splashes = math.max(watch.splashes or 0, splashes)
     if not watch.first_arrival_rear then
       local arrived = storage.rb.find_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{2, -10}, {4, 80}}})[1]
       watch.first_arrival_rear = arrived and arrived.bounding_box.right_bottom.y

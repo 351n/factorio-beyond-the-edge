@@ -2,11 +2,11 @@
 // the traveller layer; opening and closing never change the building or its inner walls.
 import * as THREE from "three";
 import { frostMaterial, FLOOR, MACHINE } from "../lib/frost.js";
-import { build, drawPassage, drawSplash, drawVeil, drawVeilTransition, RING, TRACK_LANES } from "../lib/stargate-parts.js";
+import { build, drawPassage, drawSplash, drawVeil, RING, TRACK_LANES } from "../lib/stargate-parts.js";
 
 const topClip = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -RING.cy)];
 const lowClip = [new THREE.Plane(new THREE.Vector3(0, -1, 0), RING.cy)];
-const VEIL_FRAMES = 48, OPENING_FRAMES = 15, PASSAGE_FRAMES = 32, SPLASH_FRAMES = 16;
+const VEIL_FRAMES = 48, PASSAGE_FRAMES = 32, SPLASH_FRAMES = 16;
 const VEILS = ["back", "front"];
 const materials = new WeakMap();
 function tagged(source, tag, clip = null) {
@@ -40,8 +40,8 @@ function setBase(root, name) {
       mesh.visible = (TRACK_LANES[mode] ?? []).includes(track);
       if (pass === "base" || ramp) mesh.material = tagged(source, pass);
     } else if (source.userData.tag === "veil") {
-      mesh.visible = VEILS.includes(name) || name === "opening" || name === "passage" || name === "splash";
-      mesh.material = name === "opening" ? root.userData.veil.bakedMaterial : source;
+      mesh.visible = VEILS.includes(name) || name === "passage" || name === "splash";
+      mesh.material = source;
     } else if (source.userData.tag?.startsWith("veil-")) {
       // The cover and forming wave have their own visibility below.
     } else {
@@ -56,7 +56,6 @@ function setBase(root, name) {
     }
   });
   root.userData.veil.part = VEILS.includes(name) ? name : null;
-  root.userData.veil.baked = name === "opening";
   root.userData.veil.depth.visible = VEILS.includes(name);
 }
 
@@ -73,8 +72,6 @@ export default {
     [state, state === "frozen" ? [0, 0, 0] : state === "alarm" ? [1, 0.165, 0.102] : [0.184, 0.824, 1]])),
   labels: { variant: "State", idle: "Idle" },
   layers: [
-    { name: "main-single", tag: "base", variant: "base-single", frames: 1, preview: {variant: "single"} },
-    { name: "main-double", tag: "base", variant: "base-double", frames: 1, preview: {variant: "double"} },
     { name: "top", tag: "top", variant: "top", frames: 1, preview: { building: true } },
     { name: "glow-lights", tag: "lamps", variant: "lamps", glow: true, frames: 1, preview: {tint: "variant"} },
     // The ramps hide different sections of the lower lamp circle. Each mask still serves
@@ -89,10 +86,11 @@ export default {
         ? suffix.slice(1) : ["active", "opening", "closing", "passage", "alarm"]}})),
     { name: "chevrons-left", tag: "chevrons", variant: "chevrons-left", frames: 1, preview: {variant: "left"} },
     { name: "chevrons-right", tag: "chevrons", variant: "chevrons-right", frames: 1, preview: {variant: "right"} },
-    // Frozen: one complete icy deck for every layout. Draw just the visible rail pixels
-    // over it, instead of storing two more full-size frozen buildings.
-    ...["single", "double"].map(mode => ({name: `frozen-ramp-${mode}`, tag: "ramp",
-      variant: `ramp-${mode}`, frames: 1, preview: {variant: `frozen-${mode}`}})),
+    // One track strip for every layout, frozen or not: the game draws it over `main` or `frost` on
+    // each lane (the centre one, or 2 tiles either side for two tracks). Rails do not freeze.
+    // It carries the shadow the track throws on the floor (render.js shadowOf, shadowOn); not on the
+    // ring, whose darkening would land in the wrong place on a lane 2 tiles off centre.
+    { name: "track", tag: "ramp", variant: "ramp-single", frames: 1, shadowOf: "main", shadowOn: "floor", preview: {variant: "frozen-single"} },
     { name: "frost", tag: "frost", variant: "frost", frames: 1, preview: {variant: "frozen", building: true} },
     { name: "top-frozen", tag: "top-frozen", variant: "top-frozen", frames: 1, preview: {variant: "frozen", building: true} },
     // The veil, open, forming, and collapsing, each drawn twice in game: a back veil under every
@@ -102,25 +100,21 @@ export default {
     { name: "glow-veil-back", tag: "veil", glow: true, variant: "back", frames: VEIL_FRAMES, halfRes: true, preview: { variant: "active", order: 999 } },
     { name: "cover-veil-front", tag: "veil-depth", variant: "front", frames: 1, webgl: true, preview: { variant: "active", order: 1001 } },
     { name: "glow-veil-front", tag: "veil", glow: true, variant: "front", frames: VEIL_FRAMES, halfRes: true, preview: { variant: "active", order: 1002 } },
-    // Single half-resolution baked transition (cover + glow, whole veil): played forward when
-    // opening and reversed via frame_sequence when closing.
-    { name: "opening", tag: "veil", variant: "opening", frames: OPENING_FRAMES, webgl: true, halfRes: true, preview: { variant: "opening", order: 1000 } },
     // One train carriage passing the veil, drawn by scripts/railway.lua at its lane, 16 frames at 4 ticks (half-res).
     { name: "glow-splash", tag: "veil", glow: true, variant: "splash", frames: SPLASH_FRAMES, span: 0.5, halfRes: true },
-    // Drawn over the veil by script while someone passes through (half-res, drawn at scale 1).
-    { name: "glow-passage", tag: "veil", glow: true, variant: "passage", frames: PASSAGE_FRAMES, span: 2, halfRes: true, preview: { variant: "passage" } },
   ],
   export: "stargate/graphics/entity/stargate/stargate",
   // The portal surface is a separate asset. Hull-only renders retain its shipped
-  // crop and alignment, including the shared forward/reverse transition.
-  reuseEffects: ["cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "opening", "glow-splash", "glow-passage"],
-  // The gate's sounds in the preview: opening and closing as the veil comes and goes, and a trip
-  // during the passage, leaving at its start and arriving (at the partner, in game) halfway.
+  // crop and alignment.
+  reuseEffects: ["cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "glow-splash"],
+  // The passage preview uses a fixed character splash and whoosh at each end of the trip.
   sounds: {
     states: [{ variants: ["active", "opening", "passage"], enter: "repo:stargate/resources/audio/stargate-open.ogg", leave: "repo:stargate/resources/audio/stargate-close.ogg" }],
     cues: [
-      { variant: "passage", at: 0, file: "repo:stargate/resources/audio/stargate-depart.ogg" },
-      { variant: "passage", at: 0.5, file: "repo:stargate/resources/audio/stargate-arrive.ogg" }
+      { variant: "passage", at: 0, file: "repo:stargate/resources/audio/stargate-person-1.ogg" },
+      { variant: "passage", at: 0, file: "repo:stargate/resources/audio/stargate-wagon-1.ogg" },
+      { variant: "passage", at: 0.5, file: "repo:stargate/resources/audio/stargate-person-2.ogg" },
+      { variant: "passage", at: 0.5, file: "repo:stargate/resources/audio/stargate-wagon-2.ogg" }
     ]
   },
   // Nauvis grass around the gate in the preview, with the construction stages beside it; render
@@ -159,7 +153,6 @@ export default {
     const variant = String(root.userData.variant);
     if (variant === "passage") drawPassage(root, t / 2);
     else if (variant === "splash") drawSplash(root, t * 2);
-    else if (variant === "opening") drawVeilTransition(root, t * OPENING_FRAMES / (OPENING_FRAMES - 1), false);
     else drawVeil(root, t % 1);
   }
 };

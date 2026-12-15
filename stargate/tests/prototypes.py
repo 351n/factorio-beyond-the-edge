@@ -3,7 +3,7 @@
 import math
 import re
 
-from prototype_checks import KG
+from prototype_checks import KG, png_size
 
 # The bulk materials delivered to the construction site, each a whole number of stacks, the kit, and
 # the technology, with Space Age and in the base game alone (BTE_VANILLA=1).
@@ -53,10 +53,30 @@ def check(t):
     check_kit(t)
     check_construction_plan(t)
     check_buildings(t)
+    check_sounds(t)
     check_graphics(t)
     check_gui_sprites(t)
     check_technology(t)
     t.locale("bte-")
+
+
+def check_sounds(t):
+    """All shipped clips belong to the gate's hum or an active playback cue."""
+    singles = ("open", "close", "vehicle", "train-body", "train-body-loop")
+    varied = ("person", "wagon")
+    t.check("gate sound prototypes", t.names("sound", "bte-stargate-"),
+            sorted(f"bte-stargate-{name}" for name in (*singles, *varied, "charge-zap")))
+    # The gate's working sound supplies the hum. The charge zap uses a base game file.
+    files = ["stargate-hum.ogg"]
+    for name in (*singles, *varied):
+        sound = t.prototype("sound", f"bte-stargate-{name}")
+        clips = [f"stargate-{name}-{i}.ogg" for i in range(1, 7)] if name in varied else [f"stargate-{name}.ogg"]
+        files.extend(clips)
+        if sound:
+            t.check(f"{name} playback clips", [v.get("filename") for v in sound.get("variations", [sound])],
+                    [f"__bte-stargate__/resources/audio/{clip}" for clip in clips])
+    audio = t.mods["bte-stargate"] / "resources/audio"
+    t.check("only active gate sounds are shipped", sorted(p.name for p in audio.glob("*.ogg")), sorted(files))
 
 
 def check_gui_sprites(t):
@@ -150,9 +170,13 @@ def check_buildings(t):
     if assembling:
         t.check("assembling gate starts on its first picture", assembling.get("random_variation_on_create"), False)
     if gate:
-        # The gate is an assembling machine on a hidden no-op recipe, for its power, circuit condition, and veil.
+        # A hidden no-op recipe lets the engine handle the circuit condition and hum.
         t.check("gate is powered through its capacitor", gate.get("energy_source", {}).get("type"), "void")
         t.check("gate runs the portal recipe", gate.get("fixed_recipe"), "bte-stargate-portal")
+        hum = gate["working_sound"]
+        t.check("gate loops the base hum at a fixed volume",
+                (hum["sound"]["filename"], hum["sound"]["volume"], hum["fade_in_ticks"], hum["fade_out_ticks"]),
+                ("__bte-stargate__/resources/audio/stargate-hum.ogg", 0.8, 0, 0))
         t.check("gate takes no modules", gate.get("module_slots", 0), 0)
         t.check("gate has a circuit connection", "circuit_connector" in gate and gate.get("circuit_wire_max_distance", 0) > 0, True)
         t.check("characters can walk into the gate",
@@ -180,13 +204,6 @@ def check_buildings(t):
     t.check("gate discharges for one second before veil formation", power and power["data"]["discharge_ticks"], 60)
     t.check("a gate stores 10 GJ, upkeep 1 GW, charges at 1 GW, refills at 200 MW",
             power and [power.get("data", {}).get(k) for k in ("capacity", "upkeep", "charge_rate", "refill")], [10e9, 1e9, 1e9, 200e6])
-    for name in ("bte-stargate-open", "bte-stargate-close", "bte-stargate-depart", "bte-stargate-arrive",
-                 "bte-stargate-car-in", "bte-stargate-car-out"):
-        sound = t.raw.get("sound", {}).get(name)
-        t.check(f"{name} sound exists", sound is not None, True)
-        if sound:
-            file = re.fullmatch(r"__bte-stargate__/(.+)", sound.get("filename", ""))
-            t.check(f"{name} file exists", bool(file) and (t.mods["bte-stargate"] / file[1]).is_file(), True)
     # Opening and shutdown never swap walls. Every power/frost state keeps the selected base,
     # below the back veil, with only the upper arch above travellers.
     for label, layer in (("body", "floor-mechanics"), ("top", "elevated-object")):
@@ -211,27 +228,46 @@ def check_buildings(t):
             base, arrows = layouts[n - lit - len(layouts)] if starting else layouts[n - lit] if unlit else layouts[n // 3]
             sprites = variation["layers"]
             suffix = base.removeprefix("main") if label == "body" else ""
+            # Every layout is the plain gate with the one track strip on each lane, frozen or not.
+            strips = ["track"] * {"": 0, "-single": 1, "-double": 2}[suffix]
+            ground = ["main"] + strips if label == "body" else [base]
             if unlit:
-                parts = [base]
+                parts = ground
             elif starting or n % 3 < 2:
-                parts = [base, glow + suffix, "glow-locks" + (suffix if label == "body" else "-high")]
+                # The lamps every layout shows, the lamp pieces its tracks leave in view, then the locks.
+                pieces = {"": 3, "-single": 1, "-double": 1}[suffix] if label == "body" else 0
+                lights = glow if label == "body" else glow + suffix
+                parts = ground + [lights] + ["glow-lights-lanes"] * pieces + ["glow-locks" + ("" if label == "body" else "-high")]
             elif label == "body":
-                parts = ["frost"] + (["frozen-ramp" + suffix] if suffix else [])
+                parts = ["frost"] + strips
             else:
                 parts = ["top-frozen"]
             t.check(f"{label} variation {n + 1} sheets", [s["filename"].rsplit("stargate-", 1)[-1] for s in sprites],
                     [f"{name}.png" for name in parts + arrows])
             if starting or (not unlit and n % 3 < 2):
-                lamp = sprites[1]
+                lamp = sprites[len(ground)]
                 t.check(f"{label} lamps glow", (lamp.get("blend_mode"), lamp.get("draw_as_glow")), ("additive", True))
-                ready = variations[0 if starting else (n // 3) * 3]["layers"][1].get("tint")
+                ready = variations[(n - lit - len(layouts)) * 3 if starting else (n // 3) * 3]["layers"][len(ground)].get("tint")
                 t.check(f"{label} alarm and start-up change tint", lamp.get("tint") != ready, starting or n % 3 == 1)
+            lanes = iter([-2, 2] if suffix == "-double" else [0])
             for sprite in sprites:
                 name = sprite["filename"].rsplit("/", 1)[-1]
                 t.sprite_sheet(f"{label} {name}", sprite)
-                shift = exported_shift(t, sprite["filename"])
+                if name == "stargate-glow-lights-lanes.png":
+                    # A piece of the lanes sheet, found by where it starts; its own shift is in that .lua.
+                    piece = lane_pieces(t)[sprite.get("x", 0)]
+                    t.check(f"{label} lamp piece fits its sheet", sprite["x"] + sprite["width"] <= png_size(
+                        t.mods["bte-stargate"] / "graphics/entity/stargate/stargate-glow-lights-lanes.png")[0], True)
+                    t.check(f"{label} lamp piece {piece['name']} size", (sprite["width"], sprite["height"]), (piece["width"], piece["height"]))
+                    shift = piece["shift"]
+                else:
+                    shift = exported_shift(t, sprite["filename"])
+                lane = next(lanes) if name == "stargate-track.png" else 0
+                # Two tracks keep only the upper locks: the top rows of the sheet, centred that much higher.
+                crop = (sprite["height"] - png_size(t.mods["bte-stargate"] / "graphics/entity/stargate/stargate-glow-locks.png")[1]) / 2 / 64 \
+                    if name == "stargate-glow-locks.png" else 0
                 t.check(f"{label} {name} shift puts the picture on the gate", [round(v, 4) for v in sprite["shift"]],
-                        [round(shift[0], 4), round(shift[1] - 2, 4)])
+                        [round(shift[0] + lane, 4), round(shift[1] - 2 + crop, 4)])
     # Station mode (scripts/railway.lua): vanilla rails only the script places, on the rail layer alone so
     # they fit inside the gate yet still block and join player rails, and an invisible station.
     rail = t.prototype("straight-rail", "bte-stargate-rail")
@@ -273,6 +309,14 @@ def check_buildings(t):
                 (portal.get("ingredients") or [], portal.get("results") or []), ([], []))
         t.check("portal recipe category", portal.get("categories"), ["bte-stargate-portal"])
     t.check("gate is sturdier than the site", (gate or {}).get("max_health", 0) > (site or {}).get("max_health", 0), True)
+
+
+def lane_pieces(t):
+    """The lamp pieces tools/sprites/stargate-lamps-bake.mjs cut out, keyed by where each starts in its sheet."""
+    text = (t.mods["bte-stargate"] / "graphics/entity/stargate/stargate-glow-lights-lanes.lua").read_text()
+    pattern = r"(\w+) = \{x = (\d+), y = \d+, width = (\d+), height = (\d+), shift = \{(-?[\d.e-]+), (-?[\d.e-]+)\}\}"
+    return {int(m[2]): {"name": m[1], "width": int(m[3]), "height": int(m[4]), "shift": [float(m[5]), float(m[6])]}
+            for m in re.finditer(pattern, text)}
 
 
 def exported_shift(t, filename):
@@ -363,20 +407,54 @@ def check_graphics(t):
             t.check(f"{label} {sprite['filename'].rsplit('/', 1)[-1]} shift follows the box",
                     [round(v, 4) for v in sprite["shift"]], expected)
     passage = t.raw.get("animation", {}).get("bte-stargate-passage")
-    t.check("passage animation exists", passage is not None, True)
-    if passage:
-        t.check("passage is an additive glow of 32 frames",
-                (passage.get("blend_mode"), passage.get("draw_as_glow"), passage.get("frame_count")), ("additive", True, 32))
-        t.sprite_sheet("passage glow-passage.png", passage)
-    # Opening and closing share one baked half-res sheet (closing plays opening in reverse).
-    for name, seq_len in (("opening", 16), ("closing", 15)):
+    t.check("no ripple animation over the veil for travellers", passage, None)
+    flash = t.prototype("animation", "bte-stargate-traveller-splash")
+    if flash:
+        t.sprite_sheet("traveller flash", flash)
+        t.check("traveller flash is centred on the body", flash.get("shift", [0, 0]), [0, 0])
+        t.check("traveller flash has 12 square frames", (flash["width"], flash["height"], flash["frame_count"]), (128, 128, 12))
+        t.check("traveller flash adds light over the veil", (flash.get("blend_mode"), flash.get("draw_as_glow")), ("additive", True))
+    for shape in ("tall", "round"):
+        glow = t.raw.get("sprite", {}).get(f"bte-stargate-traveller-{shape}")
+        t.check(f"traveller {shape} glow is a light sprite", glow and glow.get("flags"), ["light"])
+        if glow:
+            file = re.fullmatch(r"__bte-stargate__/(.+)", glow.get("filename", ""))
+            t.check(f"traveller {shape} glow file exists", bool(file) and (t.mods["bte-stargate"] / file[1]).is_file(), True)
+    # The two lights must stay additive through the handover. Flattening them into normal
+    # pixels hides the tracks until the open veil takes over.
+    t.check("the old forming animation is gone", t.raw.get("animation", {}).get("bte-stargate-opening"), None)
+    for name, sheet, seq_len, modes in (
+            ("kawoosh", "stargate-kawoosh.png", 49, ["normal", "additive"] * 2),
+            ("kawoosh-back", "stargate-kawoosh-cover-veil-back.png", 49, ["normal", "additive"])):
         transition = t.raw.get("animation", {}).get(f"bte-stargate-{name}")
         t.check(f"{name} animation exists", transition is not None, True)
-        if transition:
-            t.check(f"{name} uses stargate-opening.png", transition.get("filename", "").endswith("stargate-opening.png"), True)
-            t.check(f"{name} blending and glow", (transition.get("blend_mode", "normal"), transition.get("draw_as_glow")), ("normal", True))
-            t.check(f"{name} sequence length", len(transition.get("frame_sequence", [])), seq_len)
-            t.sprite_sheet(f"{name} stargate-opening.png", transition)
+        if not transition:
+            continue
+        layers = transition.get("layers", [transition])
+        t.check(f"{name} uses {sheet}", layers[0].get("filename", "").endswith(sheet), True)
+        t.check(f"{name} blending", [layer.get("blend_mode", "normal") for layer in layers], modes)
+        for i, layer in enumerate(layers):
+            label = f"{name} layer {i}"
+            t.check(f"{label} glow", layer.get("draw_as_glow"), True)
+            sequence = layer.get("frame_sequence", [])
+            t.check(f"{label} sequence length", len(sequence), seq_len)
+            if name.startswith("kawoosh"):
+                t.check(f"{label} leads into loop frame zero", sequence[-4:],
+                        [layer["frame_count"] - n for n in (2, 1, 0, 0)])
+            t.sprite_sheet(label, layer)
+    # Closing fades the open veil itself: the same sheets, placement, and blending as its companions.
+    t.check("the reversed forming sheet is gone", t.raw.get("animation", {}).get("bte-stargate-closing"), None)
+    for part, companion in (("back", "bte-stargate-veil"), ("front", "bte-stargate-veil-top")):
+        fade = t.raw.get("animation", {}).get(f"bte-stargate-veil-fade-{part}")
+        t.check(f"veil fade {part} exists", fade is not None, True)
+        source = t.raw.get("simple-entity-with-owner", {}).get(companion)
+        if not (fade and source):
+            continue
+        keys = ("filename", "width", "height", "shift", "scale", "blend_mode", "draw_as_glow", "frame_count")
+        t.check(f"veil fade {part} draws the companion's layers",
+                [{k: layer.get(k) for k in keys} for layer in fade["layers"]],
+                [{k: layer.get(k) for k in keys} for layer in source["animations"][0]["layers"]])
+        t.check(f"veil fade {part} plays the loop in order", fade["layers"][1].get("frame_sequence"), None)
     for name, icon in (("bte-stargate-construction-kit", "construction-kit"), ("bte-stargate", "stargate")):
         prototype = t.raw["item" if "kit" in name else "assembling-machine"].get(name)
         if prototype:

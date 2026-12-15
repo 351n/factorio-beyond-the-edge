@@ -1,4 +1,23 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.2.0
+Date: 2026-12-14
+  Graphics:
+    - New gate opening: a white crest draws mist in from the rim. A column of water (the kawoosh) surges out, pulls back, and settles into the rippling veil. Veil formation now takes 3.2 s instead of 2 s.
+    - A closing gate's veil now dissolves over 1 s, still rippling, instead of shrinking back.
+    - A soft cyan halo marks each crossing instead of ripples across the whole veil. It forms a tall oval around a character and a larger circle around a vehicle.
+    - The halo follows the curve of the ring when a character enters near either side. Character, vehicle, and train splashes fade without a second flash.
+  Sounds:
+    - The gate now starts humming as it charges and keeps the same volume until shutdown.
+    - A short blast accompanies ignition. The whoosh follows the column out and back, then echoes as the veil settles.
+    - On shutdown, a low rush rises to a hiss and cuts off as the veil disappears. A soft echo replaces the final thump.
+    - Each character, vehicle, and train carriage plays one of six short whooshes on entry and exit. Characters and vehicles also make a splash. The whooshes start more sharply and play at a more consistent volume.
+    - Above 108 km/h, the volume of each carriage's whoosh decreases as more carriages pass per second.
+    - The arrival sound plays as the traveller appears, not when the camera reaches the gate.
+    - A train's bubbling now continues while carriages are passing and fades after the last one. Previously it played for a fixed 6 s.
+  Changes:
+    - Characters approaching from the front jump about one tile into the visible veil. Vehicles jump when their center reaches the ring.
+    - Travellers appear half a tile in front of the destination ring, then walk or drive 6.5 tiles clear. The gate they came out of does not send them back until they have left its portal.
+---------------------------------------------------------------------------------------------------
 Version: 0.1.2
 Date: 2026-12-12
   Bugfixes:

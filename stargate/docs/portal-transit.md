@@ -13,11 +13,11 @@ Factorio handles players, vehicles, and AI units differently when they move betw
 
 - **Characters (`character`):**
   - The character waits on the hidden `bte-stargate-limbo` surface during a two-stage camera cutscene (`128` departure ticks, then `64` arrival ticks).
-  - It then walks `5` tiles south of the destination ring.
+  - It then walks `6.5` tiles south from where it appears, inside the destination portal.
 - **Vehicles (`car`, `spider-vehicle`):**
   - The whole vehicle is teleported across surfaces. `LuaControl.teleport` keeps seated drivers, passengers, fuel, inventories, and equipment grids.
   - The vehicle waits in limbo with `disabled_by_script` while seated players watch the same gate cutscenes.
-  - On arrival it drives or walks `5` tiles south. Spidertron autopilot queues are cleared.
+  - On arrival it drives or walks `6.5` tiles south. Spidertron autopilot queues are cleared.
 - **Units (`unit`, `spider-unit`):**
   - Factorio's `teleport` rejects cross-surface moves for AI unit types, so biters, spitters, and pentapods are cloned instead.
   - The clone goes into limbo (`disabled_by_script`) and the original is destroyed at the origin.
@@ -25,7 +25,7 @@ Factorio handles players, vehicles, and AI units differently when they move betw
 
 Before any transfer, `Transfer` checks that the traveller's prototype meets the destination surface's `surface_conditions`. For example, it refuses a combustion car into zero pressure.
 
-An arriving Spidertron is recorded in `storage.arrived` with the gate it came out of, for `60` ticks (`1 s`). Its body can come down inside the ring while its legs settle, which would send it straight back. Only that Spidertron at that gate is held. Other gates, other Spidertrons, characters, cars, tanks, and units are never held.
+Travellers appear inside the receiving gate's portal. `Transfer.mark_arrived` records the gate and traveller in `storage.arrived` to prevent an immediate return. Each scan that finds the traveller in that portal renews the hold for `60` ticks (`1 s`). This also covers a Spidertron whose body settles back inside the ring. The hold applies only to that traveller at that gate.
 
 ### Remote-controlled vehicles
 
@@ -44,15 +44,31 @@ A character's trip has three steps:
 1. **Departure (`128` ticks, about `2.1 s`):**
    - The character moves to `bte-stargate-limbo`.
    - A `cutscene` controller holds the camera on the origin gate and blocks `WASD` camera drift.
-   - The `32`-frame additive `bte-stargate-passage` ripple and a cyan flash play over the veil.
+   - A fading cyan halo marks the [entry point](architecture.md#collision-barriers-and-portal-trigger-zone). It forms a tall oval on foot and a circle around a vehicle.
 2. **Arrival (`64` ticks, about `1.1 s`):**
    - A cutscene camera cannot move to another surface directly. The character is briefly teleported to the destination surface, and a second `cutscene` controller starts on the arrival gate (or the raw landing coordinates).
    - The character returns to limbo in the same tick.
-   - The reversed `bte-stargate-arrival` shimmer converges on the exit spot.
-   - Arrival audio (`bte-stargate-arrive`) plays a few ticks after the camera switch, once Factorio's audio listener has settled on the new surface.
-3. **Run-out (`5` tiles south):**
-   - The character appears in front of the arrival gate.
+   - The same glow shines on the exit spot, then fades on the traveller as it steps out.
+   - The [crossing sounds](#crossing-sounds) play when the traveller appears, `64` ticks after the camera switch.
+3. **Run-out (`6.5` tiles south):**
+   - The character appears half a tile south of the ring plane. That gate does not send it back until it has been out of the portal for `60` ticks.
    - It walks south through per-tick `walking_state` updates under a tracking cutscene, so held movement keys cannot cut the walk short.
+
+### Crossing halo
+
+The entry trigger is straight across the gate. The lower edge of the veil curves up at the sides. On foot, `Gate.entry_glow_y` lifts the departure flash and light to follow that edge. The projected veil measures `588` by `499` pixels at `64` pixels per tile. At `2.7` tiles from center the lower edge is about `0.75` tiles higher. A character already farther inside the ring casts the halo at its own position.
+
+`graphics/glow/generate.py` draws the light masks and a separate radial flash. The flash adds light over the veil even in daylight. It starts at full strength and fades over `12` frames of `6` ticks each. The square frames have no offset, so scaling only the width produces a centered oval. The train splash has its own sheet shaped to the ring.
+
+`glow_shape` sizes both effects from the traveller's selection box. The character's `bte-stargate-traveller-tall` light spans about `3.2` by `6.4` tiles. Its flash is `25%` wider and taller to allow for the soft border. Vehicles use `bte-stargate-traveller-round` and scale both axes equally. The flash stays at the crossing point while the light follows the traveller out.
+
+Both `transfer.lua` and `railway.lua` start their animations [half a tick early](../../docs/dev/factorio-runtime.md#tick-order-and-rendering). Factorio advances the animation before it draws the first frame. The offset keeps the last draw on the dim final frame. Without it, the first frame flashes again after `72` ticks for travellers or `64` ticks for train carriages.
+
+### Crossing sounds
+
+`play_crossing` in `scripts/transfer.lua` selects two layers from the traveller's type at each end of the trip. Characters use a random `bte-stargate-person` splash. Vehicles and units use `bte-stargate-vehicle`. Both add the same `bte-stargate-wagon` whoosh as a [train carriage](railway.md#crossing-sounds). Factorio picks a fresh variation at each end. See [gate sounds](architecture.md#gate-sounds) for the mix.
+
+Departure plays at the sending gate. On arrival, `sound_arrival` plays both layers directly to the travellers so camera distance does not reduce their volume. Other players on the destination surface hear them at the landing point. A trip already in progress in an older save uses the same mix. Only the pending arrival's surface and position need to be saved for playback.
 
 ### Cutscene safety invariants
 

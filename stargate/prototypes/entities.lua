@@ -8,7 +8,7 @@
 --
 -- The finished gate is an assembling machine running a hidden recipe with no ingredients or results
 -- (prototypes/recipes.lua) on a void energy source. That gives it a circuit connection with the
--- standard enable condition, and scripts/gate.lua stops it working while the portal is closed. Its power is a hidden
+-- standard enable condition. scripts/gate.lua runs it from charging through travel. Its power is a hidden
 -- companion, bte-stargate-capacitor: an electric energy interface over the same footprint whose
 -- buffer must be full before the gate opens and which draws the open portal's upkeep. Its building
 -- and status lights are another companion, bte-stargate-body (cyan, or red while short of power),
@@ -198,12 +198,11 @@ data:extend({
     circuit_wire_max_distance = 9,
     open_sound = {filename = "__base__/sound/machine-open.ogg", volume = 0.5},
     close_sound = {filename = "__base__/sound/machine-close.ogg", volume = 0.5},
-    -- The open gate's hum (resources/audio/generate.py); the machine works exactly while the portal
-    -- is open, so the engine loops it then. It fades in under the end of bte-stargate-open.
+    -- One steady loop from charging through the open veil. Ignition plays over it.
     working_sound = {
       sound = {filename = "__bte-stargate__/resources/audio/stargate-hum.ogg", volume = 0.8},
-      fade_in_ticks = 90,
-      fade_out_ticks = 30,
+      fade_in_ticks = 0,
+      fade_out_ticks = 0,
       audible_distance_modifier = 1.5,
       max_sounds_per_prototype = 3
     },
@@ -261,6 +260,32 @@ local function lamps(name, alarm)
     tint = LAMP_TINTS[alarm == true and "red" or alarm or "cyan"]})
 end
 
+-- A layout's lamp and lock light (tools/sprites/stargate-lamps-bake.mjs): the lamps every layout
+-- shows, plus the pieces its tracks leave uncovered, and the locks, the lower ones hidden under two
+-- tracks. Each is one additive layer, the lamps tinted as `lamps`.
+local lanes = require(gate_sprites .. "glow-lights-lanes")
+local LANE_PIECES = {[""] = {"centre", "sides", "both"}, ["-single"] = {"sides"}, ["-double"] = {"centre"}}
+-- The upper pair of locks: the top rows of glow-locks.png, all two tracks leave in view.
+local UPPER_LOCKS = 30
+local function glows(suffix, alarm)
+  local layers = {lamps("glow-lights", alarm)}
+  for _, name in ipairs(LANE_PIECES[suffix]) do
+    local piece = lanes[name]
+    layers[#layers + 1] = {
+      filename = gate_sprites .. "glow-lights-lanes.png", x = piece.x, y = piece.y, width = piece.width,
+      height = piece.height, shift = {piece.shift[1], piece.shift[2] - BODY}, scale = 0.5, priority = "high",
+      blend_mode = "additive", draw_as_glow = true, tint = layers[1].tint
+    }
+  end
+  local locks = part("glow-locks", {blend_mode = "additive", draw_as_glow = true})
+  if suffix == "-double" then
+    locks.shift[2] = locks.shift[2] + (UPPER_LOCKS - locks.height) / 2 / 64
+    locks.height = UPPER_LOCKS
+  end
+  layers[#layers + 1] = locks
+  return layers
+end
+
 local function companion(name, render_layer, picture)
   local entity = {
     type = "simple-entity-with-owner",
@@ -282,8 +307,24 @@ local function companion(name, render_layer, picture)
     random_variation_on_create = false
   }
   if picture == "main" then
-    -- Three states share one ground image per layout. Both double-track layouts use
-    -- the same base and add only their small direction arrows, including while frozen.
+    -- Both double-track layouts add only their small direction arrows, including while frozen.
+    -- Every layout is the plain gate with the one track strip drawn on each lane: the centre one,
+    -- or 2 tiles either side for two tracks. Rails do not freeze, so the frozen gate uses it too.
+    local function tracks(suffix)
+      local layers = {}
+      for _, dx in ipairs(suffix == "-single" and {0} or suffix == "-double" and {-2, 2} or {}) do
+        local track = part("track")
+        track.shift[1] = track.shift[1] + dx
+        layers[#layers + 1] = track
+      end
+      return layers
+    end
+    local function ground(name, ...)
+      local layers = {part("main")}
+      for _, layer in ipairs(tracks(name:sub(5))) do layers[#layers + 1] = layer end
+      for _, layer in ipairs({...}) do layers[#layers + 1] = layer end
+      return layers
+    end
     entity.pictures = {}
     for _, layout in ipairs({{"main"}, {"main-single"}, {"main-double", "chevrons-right"}, {"main-double", "chevrons-left"}}) do
       for state = 1, 3 do
@@ -291,10 +332,9 @@ local function companion(name, render_layer, picture)
         local layers
         if state == 3 then
           layers = {part("frost")}
-          if suffix ~= "" then layers[2] = part("frozen-ramp" .. suffix) end
+          for _, layer in ipairs(tracks(suffix)) do layers[#layers + 1] = layer end
         else
-          layers = {part(layout[1]), lamps("glow-lights" .. suffix, state == 2),
-            part("glow-locks" .. suffix, {blend_mode = "additive", draw_as_glow = true})}
+          layers = ground(layout[1], table.unpack(glows(suffix, state == 2)))
         end
         if layout[2] then layers[#layers + 1] = part(layout[2]) end
         entity.pictures[#entity.pictures + 1] = {layers = layers}
@@ -303,15 +343,14 @@ local function companion(name, render_layer, picture)
     -- Unlit (no power reaches the gate): the base sheets alone, whose lenses are already dark and
     -- matte, as variations 13 to 16, one per layout, after the twelve above.
     for _, layout in ipairs({{"main"}, {"main-single"}, {"main-double", "chevrons-right"}, {"main-double", "chevrons-left"}}) do
-      local layers = {part(layout[1])}
-      if layout[2] then layers[2] = part(layout[2]) end
+      local layers = ground(layout[1])
+      if layout[2] then layers[#layers + 1] = part(layout[2]) end
       entity.pictures[#entity.pictures + 1] = {layers = layers}
     end
     -- Starting up (discharge and veil formation): yellow lamps, as variations 17 to 20, one per layout.
     for _, layout in ipairs({{"main"}, {"main-single"}, {"main-double", "chevrons-right"}, {"main-double", "chevrons-left"}}) do
       local suffix = layout[1]:sub(5)
-      local layers = {part(layout[1]), lamps("glow-lights" .. suffix, "yellow"),
-        part("glow-locks" .. suffix, {blend_mode = "additive", draw_as_glow = true})}
+      local layers = ground(layout[1], table.unpack(glows(suffix, "yellow")))
       if layout[2] then layers[#layers + 1] = part(layout[2]) end
       entity.pictures[#entity.pictures + 1] = {layers = layers}
     end
@@ -407,49 +446,75 @@ data:extend({{
   show_recipe_icon_on_map = false
 }})
 
--- The portal forming and collapsing (models/stargate.js, half-res baked cover+glow), played once
--- by scripts/gate.lua. Opening plays the 15 frames forward (holding the last frame one extra slot
--- to cover the 3-tick wait for the veil companions); closing plays the same 15 frames in reverse.
-local OPENING_FRAMES = 15
-local opening_sequence, closing_sequence = {}, {}
-for frame = 1, OPENING_FRAMES + 1 do
-  opening_sequence[frame] = math.min(frame, OPENING_FRAMES)
+-- The open veil as two plain animations, its light additive over its cover as in the companions
+-- above, for scripts/gate.lua to fade out as the gate closes. They use the same sheets, so the closing
+-- adds no pictures. The script syncs their frame with the companion they replace.
+local function veil_fade(side)
+  local still = {}
+  for frame = 1, VEIL_FRAMES do still[frame] = 1 end
+  local options = {scale = 0.5, priority = "high", shift = {0, -BODY + VEIL_DY}, draw_as_glow = true}
+  return {type = "animation", name = "bte-stargate-veil-fade-" .. side, layers = {
+    util.sprite_load(gate_sprites .. "cover-veil-" .. side, util.merge({options, {frame_count = 1, frame_sequence = still}})),
+    util.sprite_load(gate_sprites .. "glow-veil-" .. side,
+      util.merge({options, {scale = 1, frame_count = VEIL_FRAMES, blend_mode = "additive"}}))
+  }}
 end
-for frame = OPENING_FRAMES, 1, -1 do
-  closing_sequence[#closing_sequence + 1] = frame
-end
-local opening_anim = sprite(gate_sprites .. "opening", {
-  scale = 1,
-  frame_count = OPENING_FRAMES,
-  frame_sequence = opening_sequence,
-  draw_as_glow = true
-}, VEIL_DY)
-opening_anim.type = "animation"
-opening_anim.name = "bte-stargate-opening"
-local closing_anim = table.deepcopy(opening_anim)
-closing_anim.name = "bte-stargate-closing"
-closing_anim.frame_sequence = closing_sequence
-data:extend({opening_anim, closing_anim})
 
--- The veil's reaction to a traveller: PASSAGE_FRAMES frames over TRANSIT_TICKS (half-res, drawn at
--- scale 1), drawn once over the open gate by scripts/transfer.lua (models/stargate.js, glow-passage).
-local PASSAGE_FRAMES = 32
-local passage = sprite(gate_sprites .. "glow-passage", {
-  scale = 1,
-  frame_count = PASSAGE_FRAMES,
-  blend_mode = "additive",
-  draw_as_glow = true
-}, VEIL_DY)
-passage.type = "animation"
-passage.name = "bte-stargate-passage"
--- The same ripples converging, for a traveller stepping out of the partner gate.
-local arrival = table.deepcopy(passage)
-arrival.name = "bte-stargate-arrival"
-arrival.frame_sequence = {}
-for frame = PASSAGE_FRAMES, 1, -1 do
-  arrival.frame_sequence[#arrival.frame_sequence + 1] = frame
+-- The burst lasts one veil loop at 4 ticks per frame. Hold the last frame one extra slot
+-- to cover the gate's 3-tick update. The shorter veil sheets start with a blank frame
+-- that repeats until the mist begins to clear (tools/sprites/kawoosh-bake.mjs).
+local function opening_sequence(count)
+  local sequence = {}
+  for frame = 1, VEIL_FRAMES + 1 do
+    sequence[frame] = math.max(1, math.min(frame, VEIL_FRAMES) - (VEIL_FRAMES - count))
+  end
+  return sequence
 end
-data:extend({passage, arrival})
+local burst = require(gate_sprites .. "kawoosh")
+local back, front = {}, {}
+-- Keep the mist in front of the arch so its steam can drift over the rim. It stores half
+-- its light. Reuse the texture to add the rest without hiding the track.
+for _, blend in ipairs({"normal", "additive"}) do
+  front[#front + 1] = sprite(gate_sprites .. "kawoosh", {
+    scale = burst.scale, frame_count = VEIL_FRAMES, frame_sequence = opening_sequence(VEIL_FRAMES),
+    blend_mode = blend, draw_as_glow = true
+  }, VEIL_DY)
+end
+-- Preserve the live veil's order, resolution and registration. Baking the lights into
+-- a normal sprite would make the track disappear, then pop back when the gate opens.
+for _, side in ipairs({"back", "front"}) do
+  local layers = side == "back" and back or front
+  for _, kind in ipairs({"cover", "glow"}) do
+    local sheet = kind .. "-veil-" .. side
+    local layer = sprite(gate_sprites .. sheet, {
+      scale = kind == "glow" and 1 or burst.cover_scale, blend_mode = kind == "glow" and "additive" or "normal",
+      frame_count = burst.veil_frames, frame_sequence = opening_sequence(burst.veil_frames), draw_as_glow = true
+    }, VEIL_DY)
+    layer.filename = gate_sprites .. "kawoosh-" .. sheet .. ".png"
+    layer.line_length = burst.veil_columns
+    -- The covers are baked smaller than the live ones (kawoosh-bake.mjs), so they need their own size.
+    local size = burst["cover_veil_" .. side]
+    if kind == "cover" then layer.width, layer.height = size[1], size[2] end
+    layers[#layers + 1] = layer
+  end
+end
+data:extend({veil_fade("back"), veil_fade("front"),
+  {type = "animation", name = "bte-stargate-kawoosh-back", layers = back},
+  {type = "animation", name = "bte-stargate-kawoosh", layers = front}
+})
+
+-- The light a traveller casts as it crosses the veil, drawn by scripts/transfer.lua at the size of the
+-- traveller (graphics/glow/generate.py, 32 pixels a tile): tall for a person, round for the rest.
+for _, shape in pairs({{"tall", 64, 128}, {"round", 128, 128}}) do
+  data:extend({{
+    type = "sprite",
+    name = "bte-stargate-traveller-" .. shape[1],
+    filename = "__bte-stargate__/graphics/glow/traveller-" .. shape[1] .. ".png",
+    width = shape[2],
+    height = shape[3],
+    flags = {"light"}
+  }})
+end
 
 -- One train carriage passing the veil (models/stargate.js, glow-splash): SPLASH_FRAMES frames at four
 -- ticks each (half-res, drawn at scale 1), drawn once at the carriage's lane by scripts/railway.lua.
@@ -462,7 +527,18 @@ local splash = sprite(gate_sprites .. "glow-splash", {
 }, VEIL_DY)
 splash.type = "animation"
 splash.name = "bte-stargate-splash"
-data:extend({splash})
+-- The train's column is clipped to the veil. Travellers need a centred radial flash that can
+-- follow the outline of their light even at the edge of the portal (graphics/glow/generate.py).
+data:extend({splash, {
+  type = "animation",
+  name = "bte-stargate-traveller-splash",
+  filename = "__bte-stargate__/graphics/glow/traveller-splash.png",
+  width = 128,
+  height = 128,
+  frame_count = 12,
+  blend_mode = "additive",
+  draw_as_glow = true
+}})
 
 -- The gate's power: a hidden electric energy interface over the whole footprint, so any pole whose
 -- supply area reaches the gate powers it. The gate's store (the `bte-stargate-power` mod-data
@@ -524,13 +600,37 @@ local zap = table.deepcopy(data.raw.accumulator.accumulator.close_sound)
 zap.type, zap.name, zap.volume = "sound", "bte-stargate-charge-zap", 1.0
 data:extend({zap})
 
--- Positional sounds, from resources/audio/generate.py.
-for _, name in pairs({"open", "close", "depart", "arrive", "car-in", "car-out"}) do
+-- Gate activation and shutdown, from resources/audio/generate.py.
+for _, name in pairs({"open", "close"}) do
   data:extend({{
     type = "sound",
     name = "bte-stargate-" .. name,
     filename = "__bte-stargate__/resources/audio/stargate-" .. name .. ".ogg",
-    volume = 0.8,
+    -- The short closing hiss stands out more than the opening rush at equal gain.
+    volume = name == "close" and 0.64 or 0.8,
     audible_distance_modifier = 1.5
   }})
 end
+
+-- Crossing sounds, processed from CC0 Freesound recordings (docs/dev/generated-assets.md).
+-- The engine picks one variation at random each time it plays.
+local function variations(prefix, count, volume)
+  local list = {}
+  for i = 1, count do
+    list[i] = {filename = "__bte-stargate__/resources/audio/" .. prefix .. "-" .. i .. ".ogg", volume = volume}
+  end
+  return list
+end
+data:extend({
+  {type = "sound", name = "bte-stargate-person", variations = variations("stargate-person", 6, 0.8), audible_distance_modifier = 1.5},
+  -- The same whoosh accompanies characters, vehicles, and each train carriage.
+  {type = "sound", name = "bte-stargate-wagon", variations = variations("stargate-wagon", 6, 0.56), audible_distance_modifier = 1.5},
+  {type = "sound", name = "bte-stargate-vehicle", filename = "__bte-stargate__/resources/audio/stargate-vehicle.ogg",
+    volume = 0.8, audible_distance_modifier = 1.5},
+  {type = "sound", name = "bte-stargate-train-body", filename = "__bte-stargate__/resources/audio/stargate-train-body.ogg",
+    volume = 0.8, audible_distance_modifier = 1.5},
+  -- The first loop fades in over the body's last 0.4 s. It replays every second while carriages
+  -- are still passing (scripts/railway.lua), so the last loop fades as the train clears the gate.
+  {type = "sound", name = "bte-stargate-train-body-loop", filename = "__bte-stargate__/resources/audio/stargate-train-body-loop.ogg",
+    volume = 0.8, audible_distance_modifier = 1.5},
+})

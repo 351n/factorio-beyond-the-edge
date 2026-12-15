@@ -592,17 +592,23 @@ end
 -- column of the veil the carriage fills on screen as it vanishes or appears, and a short sound there.
 local SPLASH_FRAMES = 16
 local SPLASH_TICKS = 64
-local function splash(record, dx, sound)
+-- Above 30 tiles/s, several whooshes overlap. The number per second grows with speed, so
+-- reduce each one's amplitude by the square root of the rate to keep their combined power steady.
+local WHOOSH_SPEED = 0.5 -- tiles per tick
+local function splash(record, dx, train_speed)
   local gate = record.entity
   local speed = SPLASH_FRAMES / SPLASH_TICKS
   rendering.draw_animation({
     animation = "bte-stargate-splash", target = {gate.position.x + dx, gate.position.y}, surface = gate.surface,
     -- Over the veil's front part (elevated-higher-object), which would dim it.
     render_layer = "explosion", animation_speed = speed,
-    animation_offset = (SPLASH_FRAMES - (game.tick * speed) % SPLASH_FRAMES) % SPLASH_FRAMES, time_to_live = SPLASH_TICKS
+    -- Factorio advances before drawing. Offset by half a tick so draw 64 still shows the
+    -- final frame instead of looping to the first (as for the traveller in transfer.lua).
+    animation_frame = -speed / 2, time_to_live = SPLASH_TICKS
   })
   local c = center(record)
-  gate.surface.play_sound({path = sound, position = {c.x + dx, c.y + RING_PLANE}})
+  gate.surface.play_sound({path = "bte-stargate-wagon", position = {c.x + dx, c.y + RING_PLANE},
+    volume_modifier = train_speed > WHOOSH_SPEED and math.sqrt(WHOOSH_SPEED / train_speed) or 1})
   -- A short bright cyan light on the surroundings while the splash plays (scripts/gate.lua VEIL_LIGHT).
   rendering.draw_light({sprite = "utility/light_medium", scale = 3.5, intensity = 0.9, color = {0.3, 0.85, 1},
     surface = gate.surface, target = {c.x + dx, c.y + RING_PLANE - 1.6}, time_to_live = 48})
@@ -613,6 +619,8 @@ end
 -- vanishing, which on screen happens earlier, once its centre passes the ring's line and it is drawn
 -- behind the ring and the veil.
 local SPLASH_PEAK_TICKS = 16
+-- How often the train body's loop is replayed while a train passes (prototypes/entities.lua).
+local BODY_TICKS = 60
 -- The departing carriage is seen to vanish a little after its centre passes the line, so its splash
 -- starts later than the peak alone would say (tuned in game).
 local DEPART_LEAD_TICKS = 11
@@ -1463,11 +1471,34 @@ function Railway.update()
         local flashed = transfer.flashed[front.unit_number] or 0
         if flashed < 1 and (front_y + rear) / 2 <= c.y + RING_PLANE + speed * DEPART_LEAD_TICKS then
           flashed = 1
-          splash(record, layout(record).depart, "bte-stargate-car-in")
+          splash(record, layout(record).depart, speed)
+          -- One quiet liquid body under the whole train on each side: it starts with the first
+          -- carriage, and its loop is replayed below while the rest pass.
+          if not transfer.body_in then
+            transfer.body_in = game.tick
+            record.entity.surface.play_sound({path = "bte-stargate-train-body", position = {c.x, c.y + RING_PLANE}})
+          end
         end
         if flashed < 2 and rear <= c.y + RING_PLANE + lead then
           flashed = 2
-          splash(target, layout(target).arrive, "bte-stargate-car-out")
+          splash(target, layout(target).arrive, speed)
+          if not transfer.body_out then
+            transfer.body_out = game.tick
+            local t = center(target)
+            target.entity.surface.play_sound({path = "bte-stargate-train-body", position = {t.x, t.y + RING_PLANE}})
+          end
+        end
+        -- Sounds cannot be stopped, so the body is kept going in BODY_TICKS steps, each a short piece
+        -- that fades out on its own: it stops a second or so after the last carriage has passed.
+        -- Transfers saved before this hold `true` and are not continued.
+        for _, side in pairs({"body_in", "body_out"}) do
+          local at = transfer[side]
+          if type(at) == "number" and game.tick - at >= BODY_TICKS then
+            transfer[side] = game.tick
+            local gate = side == "body_in" and record or target
+            local g = center(gate)
+            gate.entity.surface.play_sound({path = "bte-stargate-train-body-loop", position = {g.x, g.y + RING_PLANE}})
+          end
         end
         transfer.flashed[front.unit_number] = flashed
         local ready = rear <= c.y + RING_PLANE
