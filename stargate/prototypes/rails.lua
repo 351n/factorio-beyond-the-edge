@@ -142,5 +142,10 @@ local tug = {
   allow_manual_color = false
 }
 
-data:extend({rail, hidden, stop, hidden_signal("rail-signal", "bte-stargate-exit-signal"),
+-- The fire around an uncontrolled landing is visual. A real fire entity could damage the
+-- survivors or ignite a forest beside an otherwise safe landing site.
+local flame = require("__base__.prototypes.fire-util").create_fire_pictures({})[1]
+flame.type, flame.name = "animation", "bte-stargate-wreck-flame"
+
+data:extend({flame, rail, hidden, stop, hidden_signal("rail-signal", "bte-stargate-exit-signal"),
   hidden_signal("rail-signal", "bte-stargate-entry-signal", true), control, tug})

@@ -513,8 +513,13 @@ script.on_event(defines.events.on_tick, function(event)
   -- The lost train, once it is half through the gate: every carriage is destroyed.
   if not lost.destroyed then
     local home = #lost.home.find_entities_filtered({type = {"locomotive", "cargo-wagon"}})
-    local away = #game.surfaces[lost.surfaces[2]].find_entities_filtered({type = {"locomotive", "cargo-wagon"}})
+    -- Carriages wait in limbo between the gates, so "half through" counts those there as well.
+    local parked = remote.call("bte-stargate-test", "parked", lost.home.name)
+    local away = #game.surfaces[lost.surfaces[2]].find_entities_filtered({type = {"locomotive", "cargo-wagon"}}) + #parked
     if home > 0 and away > 0 then
+      for _, car in pairs(parked) do
+        car.destroy({raise_destroy = true})
+      end
       for _, name in pairs(lost.surfaces) do
         for _, car in pairs(game.surfaces[name].find_entities_filtered({type = {"locomotive", "cargo-wagon"}})) do
           car.destroy({raise_destroy = true})

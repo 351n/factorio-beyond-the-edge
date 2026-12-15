@@ -57,6 +57,7 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - A character at the front of the portal near the eastern tower enters limbo. A character just outside the portal stays on the apron. The first character casts a tall light at the partner and runs out of the ring. The test uses bare character entities, since headless runs have no player. The spectator view is untested.
 - The character keeps partial health, armor equipment shield and battery charge, rare quality items, spoilage, item tags, partial ammo magazines, and tool durability.
 - Deleting an origin surface while a traveller is in limbo recovers cleanly onto a valid surface.
+- The first traveller expands an old `512 × 512` limbo to `2048 × 2048`. The surface stays hidden for existing forces and a force created during the trip.
 - A completely blocked partner arrival falls back to the sending gate. It never forces placement onto water or obstacles.
 - A car, a biter, and a pentapod strafer travel A to B and are inactive in limbo. The car triggers by its centre, even when hugging the side barrier. A car whose centre sits just outside stays. The car arrives facing south with its fuel and drives out.
 - A crewed tank and a piloted Spidertron cross to another surface with everyone seated. Each vehicle casts one round flash on arrival. The Spidertron walks out.
@@ -89,7 +90,8 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - Track broken beyond the partner (no path): the train is pushed out to the rails' end.
 - A train with a locomotive at each end, scheduled back through a single-track partner, turns there. It is taken again at once as it reaches the ring instead of standing there with no path.
 - Chained gates (each case on fresh surfaces, the train released once every gate is open):
-  - A 31-carriage train goes through four gate pairs in a row. On each surface the track loops round from one gate's exit into the next (laid with the rail planner's extensions). The train enters each next gate while its tail still comes out of the one before, with three transfers running at once. It arrives whole, coupled, and heading for its stop.
+  - A 31-carriage train goes through four gate pairs in a row. On each surface the track loops round from one gate's exit into the next (laid with the rail planner's extensions). The train enters each next gate while its tail still comes out of the one before. It arrives whole, coupled, and heading for its stop.
+  - A 61-carriage train at 0.35 tiles per tick spans three transfers at once. After the third gate accepts it, competing traffic takes every unreserved slot. All 61 carriages must still arrive coupled.
   - Through two pairs, a train pushed by a locomotive at its rear and a train driven by hand go on the same way.
   - A train whose next stop is not the gate its track leads into, or one driven by hand into a closed gate, jams there and its rest is wrecked. No transfer is left running and nothing is left at the first gate.
 - Supersonic modded 5-carriage trains (`max_speed = 9.0`, `braking_force = 200`, hyperfuel) enter cleanly and stay coupled across an immediate 180° curve right outside the partner gate's edge. This covers automatic trains with an empty gate wait condition across staggered 3-tick arrival phases, and trains driven by hand at 6.5 tiles/tick.
@@ -99,6 +101,9 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 - `trains_limit = 0` holds automatic trains in `destination_full` until raised.
 - Cloning across surfaces keeps rolling-stock quality, burner progress, equipment shield and battery charge, cargo wagon bar and slot filters, quality items, spoilage, item tags, partial ammo, tool durability, `500 °C` fluid temperature, artillery shells, and temporary stops. It drops source-surface rail records.
 - Destroying a station gate mid-transfer throws a driver on its rails clear. Surviving carriages on both sides return to automatic mode.
+- `limbo.lua` exercises six independent crossings. A slow train parks without moving and all 11 carriages arrive within one tick of the 192-tick delay. Removing a destination stop during transit keeps all three carriages coupled through a sharp turn. A locomotive with no path clears the ring after the sender dies.
+- After the slow train releases its first carriage, the helper reconstructs the old dense queue and reservation arrays. Both the next tick's upgrade and a subsequent configuration rebuild must preserve free capacity. The rest of the train must still arrive intact.
+- A lost parking clone releases its rider at the receiver. Destroying a receiver or deleting its surface lands the riders together on foot. Every carriage still in transit leaves a burning wreck at their landing site. All slots return to the pool.
 - Expired `rail_guard` entries are pruned.
 - A removed gate leaves no rails behind.
 
@@ -109,7 +114,7 @@ The LTN and Cybersyn 2 suites build the same layouts on lab surfaces ([logistic-
 - **Multi-hop:** three surfaces linked by two gate pairs (A–B1, then B1's track looping round into B2, B2–C). A direct gate pair (I1–I2) sits on a disconnected rail island. The 8-carriage (`1-6-1`) train is longer than the intermediate surface's loop, so B2 takes its head while its tail still comes out of B1. `Routes.best` skips the unreachable island and routes via A → B2 and back via C → B1.
 - **Depot elsewhere:** the depot and requester on one surface, the provider on another (D–E). The train leaves its depot through D to load and comes back through E to deliver.
 - **Tie-break:** two surfaces joined by two gate pairs, each gate at one end of a loop, as with B1 and B2. T1–U1 sit on the straight track, and T2–U2 at the loops' other ends, where the stops are. T1's link is made first, so it comes first among the routes, but the pathfinder finds T2 and U2 far cheaper. The delivery must go through T2 and come back through U2.
-- **Destroyed:** the depot-elsewhere layout. Every carriage is destroyed once the first has come out of the gate. The dispatcher fails that delivery, and a replacement train completes it.
+- **Destroyed:** the depot-elsewhere layout. Every carriage is destroyed once the first has entered limbo, including parked clones. The dispatcher fails that delivery, and a replacement train completes it.
 - **Two-track RHD:** two-track `right`-mode gates, a single-headed (`1-1`) train on one-way right-hand loops, and a dead-end return island. S1 is cheaper than S2 on the away surface, but R1's arrival lane on the home surface cannot reach the depot. Verifies arrival-lane pathfinding, single-headed stop direction, and return-depot reachability (R2 outbound, S2 back).
 - **Broken rail:** two parallel gates behind a missing rail piece, repaired at tick 2200. While all routes are blocked, `Routes.best` still schedules the gate route with the fewest hops. The train waits with "No path" and completes the delivery once repaired.
 
@@ -204,6 +209,26 @@ Positions logged by script can be right while the picture is wrong (the drawing 
    - To compare one frame with logged positions, draw lines at the logged edges (`ffmpeg ... drawbox`) and look.
 4. To try a change, copy the mod to a temporary directory and edit and run the copy. The repository and the installed mod stay untouched. A vanilla version of the scene, without this mod, separates the engine's behaviour from the mod's.
 
+### Train rider controller test
+
+Run `BTE_RIDER_TEST=1 ./stargate/tests/run-runtime-tests.sh` to run only the graphics test. It uses the same packaged mod and lab layouts as the headless suite. It creates a character if the graphics benchmark starts without one. Let the window close on its own. The success marker is `STARGATE_RIDER_PASS`.
+
+1. Skip the departure cutscene 15 ticks into the wait. The player must watch the receiver without leaving limbo early. At tick 55 the test invokes the leave and join handlers. The camera must release the character on logout and resume the arrival shot on return.
+2. Enter while in remote view. Switch back to the character during the wait. The camera must show the receiver and the original character must be seated after arrival.
+3. Ride normally until the camera changes surface. Destroy the receiving gate. The player must regain control of the same character on foot, outside limbo.
+
+Run `BTE_RIDER_TEST=replay ./stargate/tests/run-runtime-tests.sh` to include save and reload checks. The graphics run takes three temporary autosaves during the first crossing. Each runs headlessly from a private cache. The runner checks for a separate `STARGATE_RIDER_REPLAY_PASS` marker for each snapshot.
+
+| Ticks after the locomotive enters | Snapshot |
+| ---: | --- |
+| 6 | Only the locomotive has entered. |
+| 115 | All four carriages are parked. |
+| 202 | The locomotive has emerged. The three wagons are still parked. |
+
+Each replay must restore the original character and seat, four coupled carriages on the destination surface, zero active transfers, and the original free capacity. The default headless suite and `BTE_RIDER_TEST=1` create no autosaves.
+
+For a live check, keep a second player connected so the server keeps ticking. Disconnect the rider during the departure shot. Rejoin once during the wait and once after arrival on separate trips. An early return should show the receiving gate. A late return should give control of the original character in the arriving carriage.
+
 ## Not covered
 
-Like the other suites, it does not exercise GUI, visuals, or real inserter and belt feeding in a visible game. A visible game runs unattended as in [Seeing what is drawn](#seeing-what-is-drawn). For GUI, a probe there can open a window and call `game.take_screenshot{show_gui = true}`. `player.opened` needs the character within reach.
+The headless suite does not exercise GUI, visuals, or real inserter and belt feeding in a visible game. The rider test calls the disconnect handlers in single player. Network disconnections and multiplayer synchronization require a live session. A visible game runs unattended as in [Seeing what is drawn](#seeing-what-is-drawn). For GUI, a probe there can open a window and call `game.take_screenshot{show_gui = true}`. `player.opened` needs the character within reach.

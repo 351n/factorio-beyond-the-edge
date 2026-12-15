@@ -1114,6 +1114,15 @@ local function in_portal(record, position, front)
   return math.abs(position.x - record.cx) < PORTAL_HALF_WIDTH and dy > PORTAL_BACK and dy < (front or PORTAL_FRONT)
 end
 
+-- An uncontrolled train landing can fall in another portal, especially on a small mapped world.
+-- Look up that gate only when setting down a rider, never on the regular gate update path.
+function Gate.portal_at(surface, position)
+  for _, entity in pairs(surface.find_entities_filtered({name = GATE, position = position, radius = 8})) do
+    local record = Gate.get(entity.unit_number)
+    if record and in_portal(record, position) then return entity end
+  end
+end
+
 -- The visible veil reaches about 2 tiles south of the ring at the centre. Take a character at the
 -- front of the zone: another 0 to 0.45 tiles between scans puts its feet at most a tile inside.
 -- Vehicles enter by their centre at the arrival line, earlier for a fast car that could skip it.

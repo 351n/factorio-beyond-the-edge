@@ -5,7 +5,7 @@ This reference covers two runtime modules:
 - `scripts/transfer.lua`: how characters, crewed vehicles, and autonomous units cross between Stargates.
 - `scripts/destinations.lua`: how unpaired experimental gates pick landing coordinates on visited surfaces.
 
-Train transit is covered in [railway.md](railway.md). Gameplay rules are in the [Stargate manual](../README.md).
+Train carriages wait on the same limbo surface for at least `192` ticks. Their drivers watch both gates. Unlike a pedestrian, a driver who skips the cutscene must still wait for the carriage to emerge. Destroying the receiver sends all riders still in transit to one uncontrolled landing site. See [Drivers in transit](railway.md#drivers-in-transit) and the [Stargate manual](../README.md).
 
 ## Entity transfer classes
 

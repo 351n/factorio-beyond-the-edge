@@ -416,6 +416,13 @@ end
 
 register = function()
   script.on_event(remote.call(LTN, "on_dispatcher_updated"), function(event)
+    -- A train waiting in limbo between two gates still carries its delivery: LTN sees it there.
+    for _, delivery in pairs(event.deliveries) do
+      local front = delivery.train and delivery.train.valid and delivery.train.front_stock
+      if front and front.surface.name == "bte-stargate-limbo" then
+        storage.seen_in_limbo = true
+      end
+    end
     for _, id in pairs(event.new_deliveries) do
       local delivery = event.deliveries[id]
       local case = delivery and case_of(delivery.to_id)
@@ -477,10 +484,15 @@ script.on_event(defines.events.on_tick, function(event)
   local lost = cases[4]
   if not lost.destroyed then
     local home = #lost.home.find_entities_filtered({type = {"locomotive", "cargo-wagon"}})
-    local away = #game.surfaces[lost.surfaces[2]].find_entities_filtered({type = {"locomotive", "cargo-wagon"}})
+    -- Carriages wait in limbo between the gates, so "half through" counts those there as well.
+    local parked = remote.call("bte-stargate-test", "parked", lost.home.name)
+    local away = #game.surfaces[lost.surfaces[2]].find_entities_filtered({type = {"locomotive", "cargo-wagon"}}) + #parked
     if home > 0 and away > 0 then
       -- Set first: LTN fails the delivery as the first carriage goes.
       lost.destroyed = game.tick
+      for _, car in pairs(parked) do
+        car.destroy({raise_destroy = true})
+      end
       for _, name in pairs(lost.surfaces) do
         for _, car in pairs(game.surfaces[name].find_entities_filtered({type = {"locomotive", "cargo-wagon"}})) do
           car.destroy({raise_destroy = true})
@@ -541,6 +553,7 @@ script.on_event(defines.events.on_tick, function(event)
     end
   elseif all then
     expect("completed deliveries", storage.completed, 7)
+    expect("a delivery stayed on its train while the train waited in limbo", storage.seen_in_limbo, true)
     expect("at-provider train had already reached provider before on_dispatcher_updated", cases[6].was_at_provider, true)
     for _, case in pairs(cases) do
       if case.want then

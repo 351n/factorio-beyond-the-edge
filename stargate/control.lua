@@ -4,6 +4,8 @@ local Gui = require("scripts.gui")
 local Transfer = require("scripts.transfer")
 local Destinations = require("scripts.destinations")
 local Railway = require("scripts.railway")
+local Parking = require("scripts.rail_parking")
+local Riders = require("scripts.rail_riders")
 local Routes = require("scripts.routes")
 local Ltn = require("scripts.ltn")
 local Cybersyn = require("scripts.cybersyn")
@@ -19,11 +21,16 @@ for _, mod in ipairs(DISPATCHERS) do
 end
 
 if #ACTIVE_DISPATCHERS > 0 then
-  Railway.hooks.sent = function(candidates, clone, car, neighbours)
+  Railway.hooks.parked = function(candidates, clone, car, neighbours)
     for i = 1, #ACTIVE_DISPATCHERS do
-      if ACTIVE_DISPATCHERS[i].carriage_sent(candidates, clone, car, neighbours) then
+      if ACTIVE_DISPATCHERS[i].parked(candidates, clone, car, neighbours) then
         return
       end
+    end
+  end
+  Railway.hooks.released = function(car, clone)
+    for i = 1, #ACTIVE_DISPATCHERS do
+      ACTIVE_DISPATCHERS[i].released(car, clone)
     end
   end
   Railway.hooks.arrived = function(train)
@@ -34,13 +41,13 @@ if #ACTIVE_DISPATCHERS > 0 then
 end
 
 -- A gate going: active dispatchers hear of it while its entity is still valid, then its rails are cleared.
-local function gate_removed(id, record)
+local function gate_removed(id, record, deleting_surface)
   for i = 1, #ACTIVE_DISPATCHERS do
     if ACTIVE_DISPATCHERS[i].gate_removed then
       ACTIVE_DISPATCHERS[i].gate_removed(id)
     end
   end
-  Railway.gate_removed(id, record)
+  Railway.gate_removed(id, record, deleting_surface)
 end
 
 local UPDATE_TICKS = 30
@@ -90,7 +97,7 @@ local function rebuild()
   Construction.rebuild()
   Gate.rebuild(gate_removed)
   Gui.init_storage()
-  Transfer.init_storage()
+  Transfer.rebuild()
   Railway.rebuild()
   Routes.init_storage()
   if storage.ltn then
@@ -217,7 +224,11 @@ script.on_event(defines.events.on_tick, function()
   end
 end)
 
-script.on_event({defines.events.on_cutscene_cancelled, defines.events.on_cutscene_finished}, Transfer.on_cutscene_cancelled)
+script.on_event({defines.events.on_cutscene_cancelled, defines.events.on_cutscene_finished}, function(event_data)
+  if not Riders.reshow(event_data) then
+    Transfer.on_cutscene_cancelled(event_data)
+  end
+end)
 script.on_event(defines.events.on_gui_opened, Gui.on_opened)
 -- A gate's station renamed (by a mod, or from an old save's train stop window) renames the gate; any train-stop rename can
 -- create or resolve a station-name collision with a gate.
@@ -243,17 +254,24 @@ script.on_event(defines.events.on_gui_checked_state_changed, Gui.on_checked)
 script.on_event(defines.events.on_player_changed_surface, Gui.on_surface_changed)
 script.on_event(defines.events.on_player_controller_changed, function(event_data)
   Gui.on_controller_changed(event_data)
-  Transfer.on_controller_changed(event_data)
+  if not Riders.reshow(event_data) then
+    Transfer.on_controller_changed(event_data)
+  end
 end)
+script.on_event(defines.events.on_pre_player_left_game, Riders.disconnect)
+script.on_event(defines.events.on_player_joined_game, Riders.reshow)
 script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, Gui.on_display_changed)
 script.on_event(defines.events.on_research_finished, function()
   Gui.update()
 end)
 script.on_event(defines.events.on_pre_surface_deleted, function(event_data)
   Construction.surface_deleted(event_data.surface_index)
-  Gate.surface_deleted(event_data.surface_index, gate_removed)
+  Gate.surface_deleted(event_data.surface_index, function(id, record)
+    gate_removed(id, record, event_data.surface_index)
+  end)
   Destinations.clear_cache()
 end)
+script.on_event(defines.events.on_force_created, Transfer.on_force_created)
 script.on_event(defines.events.on_surface_deleted, function()
   Destinations.clear_cache()
 end)
@@ -340,6 +358,56 @@ if script.active_mods["bte-stargate-runtime-test"] or script.active_mods["bte-st
     end,
     rail_transfers = function()
       return #storage.rail_transfers
+    end,
+    free_slots = Parking.free,
+    -- Recreate the old dense queue and concrete reservations mid-crossing. The next tick must
+    -- upgrade them even on a same-version install, without a configuration change.
+    legacy_parking = function()
+      local pool = storage.rail_slots
+      for _, transfer in pairs(storage.rail_transfers) do
+        local queue, reserved = {}, {}
+        for i = transfer.next_out, transfer.sent do queue[#queue + 1] = transfer.queue[i] end
+        for i = 1, transfer.reserved or 0 do
+          reserved[i] = table.remove(pool.free)
+          if not reserved[i] then
+            reserved[i] = pool.next
+            pool.next = pool.next + 1
+          end
+        end
+        transfer.queue, transfer.reserved = queue, reserved
+        transfer.next_out, transfer.sent, transfer.forward = nil, nil, nil
+      end
+      pool.reserved, storage.rail_receiving = nil, nil
+      storage.rail_riders, storage.rail_viewers = nil, nil
+    end,
+    rider_disconnect = Riders.disconnect,
+    rider_reconnect = Riders.reshow,
+    -- Takes parking slots until `leave` are free, or gives back those taken (`leave` nil).
+    hog_slots = function(leave)
+      local pool = storage.rail_slots
+      if leave then
+        local taken = math.max(0, Parking.free() - leave)
+        storage.test_hogged = (storage.test_hogged or 0) + taken
+        pool.reserved = pool.reserved + taken
+      else
+        pool.reserved = pool.reserved - (storage.test_hogged or 0)
+        storage.test_hogged = nil
+      end
+    end,
+    -- The carriages parked in limbo by transfers out of or into a gate on surface `name`.
+    parked = function(name)
+      local cars = {}
+      for _, transfer in pairs(storage.rail_transfers) do
+        local from, to = Gate.get(transfer.from), Gate.get(transfer.to)
+        if from and from.entity.surface.name == name or to and to.entity.surface.name == name then
+          for _, entry in pairs(transfer.queue or {}) do
+            if entry.car.valid then
+              cars[#cars + 1] = entry.car
+            end
+          end
+        end
+      end
+      return cars
     end,
     rail_guards = function()
       return table_size(storage.rail_guard or {})

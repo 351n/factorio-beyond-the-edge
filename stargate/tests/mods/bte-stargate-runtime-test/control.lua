@@ -2,6 +2,7 @@
 local SITE = "bte-stargate-construction-site"
 local ASSEMBLING = "bte-stargate-assembling"
 local GATE = "bte-stargate"
+local Limbo = require("limbo")
 
 local function fail(message)
   error("STARGATE_TEST_FAIL [" .. (storage.phase or "setup") .. "]: " .. message)
@@ -216,6 +217,7 @@ local CHAIN_CASES = {
   {id = 4, pairs = 2, wagons = 14, skip = true, jam = true},
   {id = 5, pairs = 2, wagons = 14, manual = true, closed = true, jam = true},
   {id = 6, pairs = 1, wagons = 20, approach = true},
+  {id = 7, pairs = 3, wagons = 60, manual = true, pressure = true},
 }
 
 local function start_chain(case)
@@ -245,8 +247,9 @@ local function start_chain(case)
   -- turn to the east until the track heads north again, then north to a gate's edge. Returns that
   -- gate's x.
   local function loop(s)
-    straight(s, 3, 9, 21)
-    local rail = s.find_entity("straight-rail", {3, 21})
+    local end_y = case.curve and 9 or 21
+    straight(s, 3, 9, end_y)
+    local rail = s.find_entity("straight-rail", {3, end_y})
     local tail
     for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
       local e = rail.get_rail_end(way)
@@ -277,11 +280,12 @@ local function start_chain(case)
       end
     end
     local lane = tail.location.position.x
-    straight(s, lane, 9, tail.location.position.y - 1)
+    straight(s, lane, case.curve and -121 or 9, tail.location.position.y - 1)
     -- The next gate's departure lane, on its right, is the new northbound track.
     return lane - 3
   end
-  local surfaces = {lab("bte-test-chain-" .. case.id .. "-1", case.approach and 0 or 200, 8)}
+  local length = case.pressure and 561 or case.trial and 121 or 401
+  local surfaces = {lab("bte-test-chain-" .. case.id .. "-1", case.approach and 0 or length / 2, math.ceil(length / 64) + 1)}
   local first
   if case.approach then
     straight(surfaces[1], 3, -201, 7)
@@ -289,25 +293,32 @@ local function start_chain(case)
     first = gate(surfaces[1], x, "right")
     power(surfaces[1], x + 22)
   else
-    straight(surfaces[1], 3, 9, 401)
+    straight(surfaces[1], 3, 9, length)
     first = gate(surfaces[1], 0, "right")
     power(surfaces[1], 0)
   end
   local departures, previous = {first}, first
   for k = 2, case.pairs + 1 do
-    local s = lab("bte-test-chain-" .. case.id .. "-" .. k, 100, 6)
+    local s = lab("bte-test-chain-" .. case.id .. "-" .. k, case.curve and 0 or 100, case.pressure and 15 or 6)
     surfaces[k] = s
     local arrival = gate(s, 0, "left")
     remote.call("bte-stargate-test", "pair", previous.unit_number, arrival.unit_number)
     power(s, 0)
-    if k <= case.pairs then
+    if case.trial then
+      local x = case.curve and loop(s) + 5 or 1
+      if not case.curve then straight(s, 3, 9, length) end
+      local stop = s.create_entity({name = "train-stop", position = {x, case.curve and -81 or 111},
+        direction = case.curve and defines.direction.north or defines.direction.south, force = "player"})
+      stop.backer_name = s.name .. "-far"
+      return {a = first, b = arrival, stop = stop}
+    elseif k <= case.pairs then
       local x = loop(s)
       previous = gate(s, x, "right")
       power(s, x + 22)
       departures[#departures + 1] = previous
     else
-      straight(s, 3, 9, 401)
-      s.create_entity({name = "train-stop", position = {1, 391}, direction = defines.direction.south, force = "player"}).backer_name = "bte-test-chain-far"
+      straight(s, 3, 9, length)
+      s.create_entity({name = "train-stop", position = {1, length - 10}, direction = defines.direction.south, force = "player"}).backer_name = "bte-test-chain-far"
     end
   end
   storage.chain = {surfaces = surfaces, both = 0, case = case, departures = departures}
@@ -358,6 +369,7 @@ local function check_chain()
   local chain = storage.chain
   storage.chain = nil
   local case = chain.case
+  if case.pressure then remote.call("bte-stargate-test", "hog_slots", nil) end
   local stock = {type = {"locomotive", "cargo-wagon"}}
   local counts = {}
   for k, s in pairs(chain.surfaces) do
@@ -386,7 +398,7 @@ local function check_chain()
         (chain.gain or 1) < 0.0015, true)
     else
       expect(name .. "its head went on through the next gate while its tail still came out of the one before",
-        chain.both >= math.min(case.pairs, 3), true)
+        chain.both >= (case.pressure and 3 or math.min(case.pairs, 2)), true)
     end
     if not case.manual then
       local stop = cars[1] and (cars[1].train.station or cars[1].train.path_end_stop)
@@ -586,6 +598,9 @@ local steps = {
     expect("a discharging gate shows yellow lamps", yellow_bodies(), 1)
   end},
   {30, function()
+    -- The first traveller in a save from before rail parking finds the smaller surface.
+    local limbo = game.create_surface("bte-stargate-limbo", {width = 512, height = 512})
+    limbo.generate_with_lab_tiles, limbo.always_day = true, true
     -- An enemy wandering through an unpaired gate must not unlock the player force's research.
     storage.stray_biter = surface().create_entity({name = "small-biter", position = {1, 3}, force = "enemy"})
   end},
@@ -611,6 +626,12 @@ local steps = {
 
   {100, function()
     expect("pioneer waits in limbo mid-jump", storage.pioneer.valid and storage.pioneer.surface.name, "bte-stargate-limbo")
+    local limbo = storage.pioneer.surface
+    local size = limbo.map_gen_settings
+    expect("old limbo expanded for parking", size.width == 2048 and size.height == 2048, true)
+    expect("limbo hidden from existing forces", game.forces.player.get_surface_hidden(limbo), true)
+    local newcomer = game.create_force("bte-test-limbo-newcomer")
+    expect("limbo hidden from new forces", newcomer.get_surface_hidden(limbo), true)
     expect("controlled jumps opens only after landing, not in limbo",
       game.forces.player.technologies["bte-stargate-controlled-jumps"].enabled, false)
   end},
@@ -1236,18 +1257,36 @@ local steps = {
     expect("an automatic train at a gate with no partner is stopped at the edge",
       hold.loco.valid and hold.loco.train.manual_mode and hold.loco.train.speed == 0
       and hold.loco.bounding_box.left_top.y > 6.5, true)
+    -- Limbo full: no parking slot for its one carriage.
+    hold.slots = remote.call("bte-stargate-test", "free_slots")
+    storage.total_slots = hold.slots
+    remote.call("bte-stargate-test", "hog_slots", 0)
     remote.call("bte-stargate-test", "pair", hold.a.unit_number, hold.b.unit_number)
+  end},
+  {300, function()
+    local hold = storage.hold
+    expect("limbo has room for thousands of carriages (" .. hold.slots .. ")", hold.slots > 10000, true)
+    expect("with no parking slot in limbo the train is not taken", hold.loco.valid and hold.loco.surface == hold.ha
+      and remote.call("bte-stargate-test", "rail_transfers"), 0)
+    local entry = hold.ha.find_entities_filtered({name = "bte-stargate-entry-signal"})[1]
+    expect("and the gate's entry signal stays red", entry and entry.signal_state, defines.signal_state.closed)
+    remote.call("bte-stargate-test", "hog_slots", nil)
   end},
   {400, function()
     local hold = storage.hold
     local arrived = hold.hb.find_entities_filtered({type = "locomotive"})[1]
     expect("the held train is sent once the gate is paired", arrived ~= nil and not hold.loco.valid, true)
+    expect("every parking slot is free again", remote.call("bte-stargate-test", "free_slots"), hold.slots)
     expect("and arrives in automatic mode", arrived and arrived.train.manual_mode, false)
     arrived.destroy()
     remote.call("bte-stargate-test", "set_enabled", hold.a.unit_number, false)
     hold.loco = hold.ha.create_entity({name = "locomotive", position = {3, 20}, direction = defines.direction.north, force = "player"})
     hold.loco.train.manual_mode = true
     hold.loco.train.speed = (math.cos(hold.loco.orientation * 2 * math.pi) > 0 and 1 or -1) * 0.2
+  end, ready = function()
+    -- Each carriage waits in limbo between the gates before it comes out.
+    return remote.call("bte-stargate-test", "rail_transfers") == 0
+      and storage.hold.hb.count_entities_filtered({type = "locomotive"}) > 0
   end},
   {200, function()
     local hold = storage.hold
@@ -1380,6 +1419,10 @@ local steps = {
     -- The same branch for a train pushed by its rear locomotive: its six wagons come out first, and
     -- reach the branch before the locomotive is through.
     fast.entry, fast.top, fast.auto, fast.loco = nil, 0, nil, fast.train(370, "bte-test-fast-t1", 6, nil, nil, true)
+  end, ready = function()
+    -- Its carriages wait in limbo before they come out, so it reaches T1 later than it went in.
+    local arrived = storage.fast.fb.find_entities_filtered({type = "locomotive"})[1]
+    return arrived ~= nil and arrived.train.state == defines.train_state.wait_station
   end},
   {1200, function()
     local fast = storage.fast
@@ -1406,6 +1449,9 @@ local steps = {
     fast.fb.create_entity({name = "rail-signal", position = {1.5, 13.5}, direction = defines.direction.north, force = "player"})
     fast.fb.create_entity({name = "cargo-wagon", position = {3, 18}, direction = defines.direction.north, force = "player"})
     fast.entry, fast.top, fast.auto, fast.loco = nil, 0, nil, fast.train(370)
+  end, ready = function()
+    local arrived = storage.fast.fb.find_entities_filtered({name = "locomotive"})[1]
+    return arrived ~= nil and arrived.train.state == defines.train_state.wait_station
   end},
   {900, function()
     local fast = storage.fast
@@ -1534,6 +1580,8 @@ local steps = {
       end
     end
     storage.fast = nil
+  end, ready = function()
+    return remote.call("bte-stargate-test", "rail_transfers") == 0
   end},
 
   -- Station mode: gate R1 on one surface sends a train to R2 on another. R1 departs on its right lane
@@ -1678,6 +1726,9 @@ local steps = {
     expect("arrivals appear behind the partner's veil (" .. tostring(watch.first_arrival_rear) .. ")",
       watch.first_arrival_rear ~= nil and watch.first_arrival_rear <= 3, true)
     expect("each carriage splashes on both gates (" .. tostring(watch.splashes) .. " at once)", (watch.splashes or 0) >= 2, true)
+    -- 192 ticks: a character's trip (128 departing, 64 arriving). The driver rides the first carriage.
+    expect("the first carriage and its driver wait in limbo as long as a traveller on foot (" .. tostring(watch.driver_waited) .. " ticks)",
+      (watch.driver_waited or 0) >= 190 and watch.driver_waited <= 200, true)
     expect("the whole train has left", ra.count_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{-5, 0}, {8, 80}}}), 0)
     local cars = rb.find_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{-5, 0}, {8, 80}}})
     expect("the train arrives on the partner's surface", #cars, 3)
@@ -1768,11 +1819,14 @@ local steps = {
   {3100, function() check_chain() start_chain(CHAIN_CASES[4]) end},
   {3100, function() check_chain() start_chain(CHAIN_CASES[5]) end},
   {3100, function() check_chain() start_chain(CHAIN_CASES[6]) end},
-  {3100, check_chain},
+  {3100, function() check_chain() start_chain(CHAIN_CASES[7]) end},
+  {3400, function() check_chain() Limbo.start(start_chain) end},
+  {1500, function() Limbo.check(expect) end},
 
   -- Destroying a station gate mid-transfer: carriages caught on its own rails are wrecked with their
-  -- driver thrown clear, while carriages still outside the sender and those already past the partner
-  -- keep their schedules and automatic mode; expired rail_guard entries are pruned.
+  -- driver thrown clear, while carriages still outside the sender keep their schedules and automatic
+  -- mode, and those already in limbo still come out at the partner and drive on; expired rail_guard
+  -- entries are pruned.
   {5, function()
     local function lab(name)
       local s = game.create_surface(name)
@@ -1812,7 +1866,7 @@ local steps = {
     schedule.add_record({station = "bte-test-abort-back", wait_conditions = {{type = "time", ticks = 6000}}})
     schedule.go_to_station(1)
     front.train.manual_mode = false
-    storage.abort = {da = da, db = db, a = a, rear = rear, driver = driver}
+    storage.abort = {da = da, db = db, a = a, rear = rear, driver = driver, mid = mid}
   end},
   {650, function()
     local abort = storage.abort
@@ -1826,8 +1880,9 @@ local steps = {
     expect("carriages outside the dead gate survive in automatic mode",
       abort.rear.valid and abort.rear.train.manual_mode == false, true)
     local arrived = abort.db.find_entities_filtered({type = "locomotive"})[1]
-    expect("carriages already past the partner keep their schedule in automatic mode",
+    expect("carriages already in limbo come out at the partner with their schedule in automatic mode",
       arrived ~= nil and arrived.train.manual_mode == false, true)
+    expect("sender destruction does not end the push behind the veil", arrived.bounding_box.left_top.y >= 2.5, true)
     local guards = remote.call("bte-stargate-test", "rail_guards")
     expect("expired rail_guard entries from earlier trains are pruned (" .. guards .. ")", guards <= 5, true)
     game.delete_surface(abort.da)
@@ -1862,6 +1917,8 @@ local steps = {
     ws.create_entity({name = "cargo-wagon", position = {23, 7}, direction = defines.direction.north, force = "player"})
     ws.create_entity({name = "cargo-wagon", position = {27, 7}, direction = defines.direction.north, force = "player"})
     storage.walkway = {ws = ws, g_single_src = g_single_src, g_double_src = g_double_src}
+  end, ready = function()
+    return storage.abort.killed and remote.call("bte-stargate-test", "rail_transfers") == 0
   end},
   {330, function()
     local w = storage.walkway
@@ -2199,6 +2256,8 @@ local steps = {
 
     game.delete_surface(debt.ca_s)
     game.delete_surface(debt.cb_s)
+  end, ready = function()
+    return remote.call("bte-stargate-test", "rail_transfers") == 0
   end},
 
   -- Frost on Aquilo: an unheated gate freezes (no charge, iced base and arch), and a site
@@ -2543,6 +2602,9 @@ local steps = {
 
     -- Start chained walker into pa -> pb -> run_out into pc!
     reg.chain_walker = reg.s1.create_entity({name = "character", position = {-35, 3}, force = "player"})
+  end, ready = function()
+    local arrived = storage.reg.s2.find_entities_filtered({type = "locomotive", area = {{-5, 0}, {10, 95}}})[1]
+    return arrived ~= nil and #arrived.train.carriages == 4 and remote.call("bte-stargate-test", "rail_transfers") == 0
   end},
 
   {6, function()
@@ -2582,6 +2644,8 @@ local steps = {
     game.delete_surface(reg.s1)
     game.delete_surface(reg.s2)
     storage.reg = nil
+    expect("no parking slot in limbo is left taken after every train test", remote.call("bte-stargate-test", "rail_transfers") == 0
+      and remote.call("bte-stargate-test", "free_slots"), storage.total_slots)
     log("STARGATE_TEST_PASS: filters, exact slots, completion, staged build, replacement, grid snapping, gate pairing, power, circuit, transfer, vehicle and enemy transfer, train transfer, and mining paths completed")
   end, ready = function()
     local w = storage.reg and storage.reg.chain_walker
@@ -2590,6 +2654,12 @@ local steps = {
 }
 
 script.on_event(defines.events.on_tick, function()
+  -- The graphics run has a player and exercises real controller changes. The headless base has none.
+  if game.players[1] then
+    Limbo.player_tick(game.players[1], start_chain, expect)
+    return
+  end
+  if storage.limbo_trials then Limbo.tick() end
   local probe = storage.opening_arc_probe
   if probe then
     -- Headless runs have no audio. The machine must work without a break to keep its loop playing.
@@ -2700,6 +2770,10 @@ script.on_event(defines.events.on_tick, function()
   if chain and chain.loco then
     local running = remote.call("bte-stargate-test", "rail_transfers")
     chain.both = math.max(chain.both or 0, running)
+    if chain.case.pressure and chain.both >= 3 then
+      -- Competing trains take all capacity that was not reserved when the third gate accepted it.
+      remote.call("bte-stargate-test", "hog_slots", 0)
+    end
     if running == 0 and chain.loco.valid and chain.loco.surface == chain.surfaces[1] then
       chain.entry = math.abs(chain.loco.train.speed)
     end
@@ -2714,7 +2788,7 @@ script.on_event(defines.events.on_tick, function()
     end
     -- A train driven by hand: held at speed towards the first gate, as by a player, until it is taken.
     if chain.case.manual and running == 0 and chain.loco.valid and chain.loco.surface == chain.surfaces[1] then
-      chain.loco.train.speed = 0.5
+      chain.loco.train.speed = chain.case.pressure and 0.35 or 0.5
     end
   end
   local loop = storage.loop
@@ -2744,8 +2818,9 @@ script.on_event(defines.events.on_tick, function()
   end
   local abort = storage.abort
   if abort and not abort.killed and abort.a.valid then
-    local arrived = abort.db.find_entities_filtered({type = "locomotive"})[1]
-    if arrived and arrived.position.y > 12 and abort.rear.valid and abort.rear.position.y > 12 then
+    -- The front is already in limbo, the driver's wagon on the gate's rails, the rear outside.
+    if abort.mid.valid and abort.mid.surface == abort.da and abort.mid.position.y < 8
+      and abort.rear.valid and abort.rear.position.y > 12 then
       abort.a.die()
       abort.killed = true
     end
@@ -2771,6 +2846,10 @@ script.on_event(defines.events.on_tick, function()
     if not watch.first_arrival_rear then
       local arrived = storage.rb.find_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{2, -10}, {4, 80}}})[1]
       watch.first_arrival_rear = arrived and arrived.bounding_box.right_bottom.y
+    end
+    local driver = storage.rail_driver
+    if driver and driver.valid and driver.surface.name == "bte-stargate-limbo" then
+      watch.driver_waited = (watch.driver_waited or 0) + 1
     end
   end
   local share = storage.share

@@ -292,6 +292,10 @@ def check_buildings(t):
         t.check("station collides with nothing", station.get("collision_mask", {}).get("layers"), {})
         t.check("station cannot be mined", "minable" in station, False)
         t.check("station is not blueprintable", "not-blueprintable" in station.get("flags", []), True)
+    flame = t.prototype("animation", "bte-stargate-wreck-flame")
+    if flame:
+        t.check("wreck flames animate without igniting a real fire", flame.get("frame_count", 0) > 1, True)
+
     # The tug (scripts/railway.lua): an invisible locomotive with almost no length and no fuel.
     tug = t.prototype("locomotive", "bte-stargate-tug")
     if tug:

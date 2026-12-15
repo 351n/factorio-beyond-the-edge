@@ -258,14 +258,15 @@ end
 
 -- A random destination for `force` and prototype `name`: a visited surface picked at random and a
 -- collision-free position on it. Another surface is tried only when that one has no ground to land on.
-function Destinations.pick(force, name)
+function Destinations.pick(force, name, excluded)
   local surfaces = Destinations.surfaces(force)
   while #surfaces > 0 do
     local index = math.random(#surfaces)
     local surface = surfaces[index]
     surfaces[index] = surfaces[#surfaces]
     surfaces[#surfaces] = nil
-    local position = Destinations.location(force, surface, name)
+    -- A gate destroyed by on_pre_surface_deleted still has a valid but vanishing surface.
+    local position = surface.index ~= excluded and Destinations.location(force, surface, name)
     if position then
       return surface, position
     end

@@ -56,7 +56,7 @@ Requires `? LogisticTrainNetwork >= 2.7.1`. It uses only LTN's documented `logis
   - `depot → provider`, when LTN's **Advanced cross-surface delivery** setting is enabled.
 - **Trains that moved before the event:** LTN fires `on_dispatcher_updated` at the end of its dispatch cycle, which spans several ticks. A fast train may already have left its depot. It may even have finished loading at a nearby provider on the same surface, with `get_next_logistic_stop` already at `"requester"`. `route_delivery` detects both cases. It resolves all candidate home depot bays from the schedule's first record and updates the active destination index when it pushes back the current stop.
 - **Requester delivery reset:** With LTN's `ltn-dispatcher-requester-delivery-reset` setting active, LTN removes temporary stops when the train leaves the requester, just before firing `on_delivery_completed`. `storage.ltn.homes` records each cross-surface train's home depot. It is tracked across clones and chained gates through `storage.ltn.moving`. On `on_delivery_completed`, the return gate hops are inserted again.
-- **Clone handoff:** When the leading carriage is cloned, `Ltn.carriage_sent` calls `reassign_delivery` from the candidate train IDs before uncoupling onto the new clone. LTN tracks later couplings itself. After the final gate, `Ltn.arrived` calls `get_or_create_next_temp_stop`.
+- **Clone handoff:** `Ltn.parked` calls `reassign_delivery` with the train IDs from before and after uncoupling the leading carriage. Its parked clone carries the delivery during the `192`-tick wait. `Ltn.released` moves the delivery from the parked train to the arrival clone once placement succeeds. LTN sees a valid train throughout the wait and tracks later couplings itself. After the final gate, `Ltn.arrived` calls `get_or_create_next_temp_stop`.
 
 ## Cybersyn 2 integration (`scripts/cybersyn.lua`)
 
@@ -69,7 +69,7 @@ Requires `? cybersyn2 >= 0.6.1`. `prototypes/cybersyn.lua` registers `bte-starga
   3. keeps the train manual until `set_records` and `go_to_station(1)` are installed;
   4. restores its speed in `automatic` mode;
   5. returns `true` (`plugin_handoff`).
-- **Multi-hop tracking and handoff:** `Cybersyn.carriage_sent` moves the tracking record onto each hop's leading clone. On chained transfers that skip `arrived`, it decrements `hops` directly. When `hops == 0` at `Cybersyn.arrived`:
+- **Multi-hop tracking and handoff:** `Cybersyn.parked` moves the tracking record onto each hop's leading carriage in limbo. `Cybersyn.released` moves it to that carriage's clone at the partner without counting another hop. On chained transfers that skip `arrived`, `parked` decrements `hops` directly. When `hops == 0` at `Cybersyn.arrived`:
   - the train's schedule is cleaned;
   - its `LuaTrainGroup` is restored, with group records recreated if it was the group's only train;
   - `route_plugin_handoff(delivery_id, train)` returns control to Cybersyn 2.
@@ -86,7 +86,8 @@ Requires `? cybersyn2 >= 0.6.1`. `prototypes/cybersyn.lua` registers `bte-starga
   register = function(),                                -- bind remote interfaces / mod events
   sync = function(graph, force_update),                 -- 30-tick O(1) revision check against Routes.get()
   gate_removed = function(gate_id),                     -- pre-destruction link cleanup
-  carriage_sent = function(candidates, clone, car, nb), -- follow first-carriage clone & chained hops
+  parked = function(candidates, clone, car, nb),        -- first carriage enters limbo, including chained hops
+  released = function(car, clone),                      -- first carriage successfully leaves limbo
   arrived = function(train),                            -- restore schedule / hand off completed consist
   check = function(),                                   -- optional 30-tick orphan/failure sweep
 }

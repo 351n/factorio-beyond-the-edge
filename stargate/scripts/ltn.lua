@@ -265,7 +265,7 @@ function Ltn.on_delivery_failed(event)
   end
 end
 
-function Ltn.carriage_sent(candidates, clone, car, neighbours)
+function Ltn.parked(candidates, clone, car, neighbours)
   if not available() then
     return false
   end
@@ -309,6 +309,24 @@ function Ltn.carriage_sent(candidates, clone, car, neighbours)
     data.moving[clone.unit_number] = home
   end
   return reassigned
+end
+
+-- A parked carriage came out of limbo as `clone`: what LTN knows of it follows. The delivery rides
+-- the transfer's first carriage, the one handed it in parked, so LTN still counts it as on
+-- its way while the whole train waits between the gates and sends no other train.
+function Ltn.released(car, clone)
+  if not available() then
+    return
+  end
+  local data = state()
+  local home = data.moving[car.unit_number]
+  if home then
+    data.moving[car.unit_number] = nil
+    data.moving[clone.unit_number] = home
+  end
+  if car.train and clone.train then
+    remote.call(LTN, "reassign_delivery", car.train.id, clone.train)
+  end
 end
 
 function Ltn.arrived(train)
