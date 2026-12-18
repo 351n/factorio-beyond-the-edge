@@ -48,7 +48,8 @@ function setBase(root, name) {
       const lock = source === root.userData.amber || source === root.userData.sideAmber;
       let material = lock || source === root.userData.lights ? root.userData.darkLamp : source;
       if (frozen) material = frostMaterial(material, floor ? FLOOR : MACHINE);
-      if (top) mesh.material = tagged(material, name, topClip);
+      if (name === "console" && mesh.userData.console) mesh.material = tagged(root.userData.consoleWhite, "console");
+      else if (top) mesh.material = tagged(material, name, topClip);
       else if (name === "frost" || pass === "base") mesh.material = tagged(material, frozen ? "frost" : "base");
       else if (lamps && source === root.userData.lights) mesh.material = tagged(root.userData.whiteLamp, name, name === "lamps-high" ? topClip : lowClip);
       else if (lock && (pass === "locks" || name === "locks" || name === "locks-high")) mesh.material = tagged(source, name, name === "locks-high" ? topClip : lowClip);
@@ -84,6 +85,9 @@ export default {
     ...["", "-single", "-double", "-high"].map(suffix => ({name: `glow-locks${suffix}`, tag: `locks${suffix}`,
       variant: `locks${suffix}`, frames: 1, glow: true, preview: {variant: ["-single", "-double"].includes(suffix)
         ? suffix.slice(1) : ["active", "opening", "closing", "passage", "alarm"]}})),
+    // The console's screens and status strip, plain white: the game draws them over the lamps,
+    // tinted by the gate's direction (CONSOLE_TINTS in scripts/gate.lua), while a link is up.
+    { name: "console", tag: "console", variant: "console", frames: 1, webgl: true, preview: {variant: "active"} },
     { name: "chevrons-left", tag: "chevrons", variant: "chevrons-left", frames: 1, preview: {variant: "left"} },
     { name: "chevrons-right", tag: "chevrons", variant: "chevrons-right", frames: 1, preview: {variant: "right"} },
     // One track strip for every layout, frozen or not: the game draws it over `main` or `frost` on
@@ -143,6 +147,7 @@ export default {
     const root = await build({ state: "complete", tracks: [...TRACK_LANES.single, ...TRACK_LANES.double] });
     const lamp = root.userData.lights;
     root.userData.darkLamp = new THREE.MeshStandardMaterial({color: 0x15191c, roughness: 1, metalness: 0, envMapIntensity: 0});
+    root.userData.consoleWhite = new THREE.MeshBasicMaterial({color: 0xffffff, toneMapped: false});
     root.userData.whiteLamp = new THREE.MeshStandardMaterial({emissive: 0xffffff, emissiveIntensity: lamp.emissiveIntensity, emissiveMap: lamp.emissiveMap});
     setBase(root, null);
     return root;

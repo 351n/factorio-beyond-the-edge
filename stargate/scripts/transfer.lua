@@ -1,16 +1,13 @@
 -- Sending a traveller through a gate: a character on foot, a car, tank, or spidertron with whoever
 -- rides it (or nobody, or driven remotely), or a biter, spitter, or pentapod. Entering an open portal
--- takes the traveller out of the
--- world for TRANSIT_TICKS: it waits on a hidden limbo surface while a glow the shape of the traveller
+-- takes the traveller out of the world for Gate.TRAVEL_TICKS. It waits in limbo while a glow
 -- fades where it went in, and its player watches the gate in a cutscene, which
 -- holds the camera still and ignores movement keys. Then the camera cuts to the partner gate (or back
 -- to the sending gate if the partner is gone), where the same glow shines for ARRIVAL_TICKS on the
 -- spot the traveller steps out of, then fades on it. It then
 -- runs EXIT_DISTANCE tiles out of the
 -- ring, walked by script each tick while a second cutscene follows it, so the keys still do nothing.
--- A gate with no partner sends the traveller to a random destination instead (scripts/destinations.lua),
--- picked as it steps in; there is no gate there, so the glow shines in mid-air and there is no run out.
--- Skipping a cutscene (its usual key) cuts the wait or the run short; the trip still completes.
+-- Skipping a cutscene changes the shot, never the scheduled landing.
 -- Only players riding their own character, on foot or in the vehicle, get the cutscenes. Vehicles keep
 -- their crew, cargo, fuel, and equipment through a cross-surface teleport (measured headless). Units
 -- cannot be teleported across surfaces, so they travel as clones (a new entity each time they change
@@ -24,13 +21,13 @@ local Transfer = {}
 
 local LIMBO = "bte-stargate-limbo"
 -- Limbo's size, and the spacing of the spots vehicles and units are parked on there (characters all
--- wait at its centre), so parked vehicles do not overlap.
-local LIMBO_SIZE = 512
+-- wait at its centre), so parked vehicles do not overlap. Train carriages park in its east part
+-- (scripts/railway.lua), which sets the size; only the chunks used are ever generated.
+local LIMBO_SIZE = 2048
 local SLOT_SPACING = 10
 local SLOTS_PER_ROW = 20
 -- How long the traveller is away, and how long the glow shines where it comes out before it does.
-local TRANSIT_TICKS = 128
-local ARRIVAL_TICKS = 64
+local ARRIVAL_TICKS = 60
 -- The glow's fade: lights of equal intensity ending one after another, as a light cannot fade itself.
 -- Half as long again as a train carriage's splash light.
 local FADE_TICKS = {23, 45, 68}
@@ -63,25 +60,45 @@ function Transfer.init_storage()
   storage.next_transfer = storage.next_transfer or 1
 end
 
--- A hidden lab-tile surface that holds travellers in transit.
-local function limbo()
-  local surface = game.get_surface(LIMBO)
+-- A train needs only its parking chunks. Generate the centre separately when a traveller uses it.
+-- Recheck the saved surface on configuration change, or lazily on an upgrade without a version bump.
+function Transfer.limbo_surface()
+  local surface = storage.limbo_surface
+  if surface and surface.valid then return surface end
+  surface = game.get_surface(LIMBO)
   if not surface then
     surface = game.create_surface(LIMBO, {width = LIMBO_SIZE, height = LIMBO_SIZE})
     surface.generate_with_lab_tiles = true
     surface.always_day = true
-  elseif surface.map_gen_settings.width < LIMBO_SIZE then
-    -- Saves from before vehicles travelled have a 32-tile limbo.
+  else
+    -- Older saves have a smaller limbo (32 tiles before vehicles travelled, 512 before trains waited).
     local settings = surface.map_gen_settings
-    settings.width, settings.height = LIMBO_SIZE, LIMBO_SIZE
-    surface.map_gen_settings = settings
+    if settings.width < LIMBO_SIZE or settings.height < LIMBO_SIZE then
+      settings.width, settings.height = LIMBO_SIZE, LIMBO_SIZE
+      surface.map_gen_settings = settings
+    end
   end
+  for _, force in pairs(game.forces) do force.set_surface_hidden(surface, true) end
+  storage.limbo_surface = surface
+  return surface
+end
+
+function Transfer.rebuild()
+  Transfer.init_storage()
+  storage.limbo_surface = nil
+  if game.get_surface(LIMBO) then Transfer.limbo_surface() end
+end
+
+function Transfer.on_force_created(event)
+  local surface = game.get_surface(LIMBO)
+  if surface then event.force.set_surface_hidden(surface, true) end
+end
+
+local function limbo()
+  local surface = Transfer.limbo_surface()
   if not surface.is_chunk_generated({3, 3}) then
     surface.request_to_generate_chunks({0, 0}, 4)
     surface.force_generate_chunk_requests()
-  end
-  for _, force in pairs(game.forces) do
-    force.set_surface_hidden(surface, true)
   end
   return surface
 end
@@ -173,6 +190,17 @@ local function leave_cutscene(player, character)
     end
     player.set_controller({type = defines.controllers.character, character = character})
   end
+end
+
+-- Shared with train riders (scripts/railway.lua), who wait in the same limbo and watch the same gates.
+Transfer.LIMBO_SIZE = LIMBO_SIZE
+Transfer.LIMBO = LIMBO
+Transfer.leave_cutscene = leave_cutscene
+
+-- Holds `player`'s camera on the veil of `gate` (an entity) for `ticks`, starting from `from`.
+function Transfer.watch_gate(player, gate, ticks, from, transition)
+  local view = {gate.position.x + 1, gate.position.y + 1 + VIEW_Y}
+  cutscene(player, {position = view, transition_time = transition or 1, time_to_wait = ticks + SLACK}, from or view)
 end
 
 local function leave_all(watchers)
@@ -349,18 +377,7 @@ function Transfer.start(entity, record)
     return
   end
   local partner = Gate.partner(record)
-  local random
-  if partner then
-    if not allowed(entity, partner.entity.surface) then
-      return
-    end
-  else
-    local surface, position = Destinations.pick(record.entity.force, entity.name)
-    if not (surface and allowed(entity, surface)) then
-      return
-    end
-    random = {surface = surface.index, position = position}
-  end
+  if not partner or not allowed(entity, partner.entity.surface) then return end
   -- End any arrival run-out still driving this traveller, handing riders back to their characters
   -- before `watching` starts the next gate's departure cutscene.
   stop_exits_for(entity)
@@ -377,7 +394,7 @@ function Transfer.start(entity, record)
   local watchers = watching(entity)
   for _, watcher in pairs(watchers) do
     cutscene(game.get_player(watcher.player), {position = {gate.x + 1, gate.y + 1 + VIEW_Y}, transition_time = 20,
-      time_to_wait = TRANSIT_TICKS + SLACK}, entity.position)
+      time_to_wait = Gate.TRAVEL_TICKS + SLACK}, entity.position)
   end
   if entity.type == "spider-vehicle" then
     -- Its waypoints are positions on the surface it leaves.
@@ -392,33 +409,49 @@ function Transfer.start(entity, record)
   if entity.type ~= "character" then
     entity.disabled_by_script = true
   end
+  record.outgoing = (record.outgoing or 0) + 1
   storage.transfers[id] = {
     entity = entity, watchers = watchers, from = record.entity.unit_number,
-    to = partner and partner.entity.unit_number, random = random, start = game.tick, shape = shape,
+    to = partner.unit_number, start = game.tick, shape = shape, due = game.tick + Gate.TRAVEL_TICKS,
+    switch = game.tick + Gate.enter(record, partner, true),
     origin = origin
   }
 end
 
-local function fallback_landing(entity)
+local function fallback_landing(entity, excluded)
   local force = entity and entity.valid and entity.force or game.forces.player
   local name = entity and entity.valid and entity.name or "character"
-  for _, candidate in pairs({game.surfaces.nauvis, (Destinations.surfaces(force))[1]}) do
-    if candidate and candidate.valid then
+  local candidates = Destinations.surfaces(force)
+  if game.surfaces.nauvis then table.insert(candidates, 1, game.surfaces.nauvis) end
+  for _, candidate in ipairs(candidates) do
+    if candidate.valid and candidate.index ~= excluded then
       local spawn = force.get_spawn_position(candidate)
       return candidate, candidate.find_non_colliding_position(name, spawn, 32, 0.5) or spawn, nil, false
     end
   end
   for _, candidate in pairs(game.surfaces) do
-    if candidate.valid and candidate.name ~= LIMBO then
+    if candidate.valid and candidate.name ~= LIMBO and candidate.index ~= excluded then
       return candidate, {x = 0, y = 0}, nil, false
     end
   end
 end
 
--- Where the traveller comes out: its random destination, or the partner, or the sending gate if the
--- partner is gone or completely blocked, or failing all of those where it went in (or Nauvis if its
--- origin surface was deleted). Third result is the arrival gate, if any; fourth is true when an
--- uncontrolled jump reached its random destination.
+-- An interrupted train makes one uncontrolled jump for the whole queue, even without a powered
+-- sender. Its riders leave the train together, so they share a landing instead of rolling one each.
+function Transfer.emergency_landing(entity, excluded)
+  local rider = entity.type == "character"
+  local surface, point = Destinations.pick(entity.force, rider and entity.name or "character", excluded)
+  if not surface then return fallback_landing(rider and entity or nil, excluded) end
+  if rider then
+    local shape = glow_shape(entity)
+    splash(shape, surface, {point.x, point.y + shape[3]})
+    fade(shape, surface, point)
+    play_crossing(surface, entity, point)
+  end
+  return surface, point
+end
+
+-- Honour an old save's pending random jump. New departures always have a fixed partner.
 local function landing(transfer)
   local name = transfer.entity.valid and transfer.entity.name or "character"
   local random = transfer.random and game.get_surface(transfer.random.surface)
@@ -457,9 +490,8 @@ local function landing(transfer)
   return fallback_landing(transfer.entity)
 end
 
--- Leaving is over: the camera moves to the arrival gate while the glow shines where the traveller
--- will step out.
-local function arrive(id, transfer)
+-- Light the landing point in the final second, independently of the camera cut.
+local function arrive(transfer)
   -- Transfers saved before the glow still hold the old ripple animation.
   if transfer.passage and transfer.passage.valid then
     transfer.passage.destroy()
@@ -475,7 +507,13 @@ local function arrive(id, transfer)
     transfer.passage = rendering.draw_light({sprite = shape[1], scale = shape[2], intensity = ARRIVAL_INTENSITY,
       color = CYAN, surface = surface, target = {position.x, position.y + shape[3]}, time_to_live = ARRIVAL_TICKS})
   end
-  local watchers = in_cutscene(transfer.watchers)
+  transfer.sound = {surface = surface.index, position = gate and {gate.position.x + 1, gate.position.y + 1} or position}
+end
+
+local function show_arrival(id, transfer, watchers)
+  if #watchers == 0 then return end
+  local surface, position, gate = landing(transfer)
+  if not surface then return end
   if transfer.entity.valid and #watchers > 0 then
     -- A cutscene shows the surface its player is on, so in one tick (no frame is drawn in between) the
     -- traveller moves to the arrival surface, the players leave their departure cutscenes and join
@@ -487,14 +525,10 @@ local function arrive(id, transfer)
     end
     local view = gate and {gate.position.x + 1, gate.position.y + 1 + VIEW_Y} or position
     for _, watcher in pairs(watchers) do
-      cutscene(watcher.player, {position = view, transition_time = 1, time_to_wait = ARRIVAL_TICKS + SLACK}, view)
+      cutscene(watcher.player, {position = view, transition_time = 1, time_to_wait = Gate.TRAVEL_TICKS + SLACK}, view)
     end
     transfer.entity.teleport(parking(id, transfer.entity), limbo())
   end
-  -- The arrival sound plays as the traveller appears (finish()), ARRIVAL_TICKS later. A player only
-  -- hears sounds on the surface it is on, and one played in the tick its camera changed surface was
-  -- not heard, so it could not play now anyway.
-  transfer.sound = {surface = surface.index, position = gate and {gate.position.x + 1, gate.position.y + 1} or position}
 end
 
 -- Plays the arrival sound at the arrival point to everyone on its surface, and straight to the travellers.
@@ -541,8 +575,12 @@ local function finish(id, transfer)
     transfer.passage.destroy()
   end
   storage.transfers[id] = nil
+  local source, target = Gate.get(transfer.from), Gate.get(transfer.to)
+  if source then source.outgoing = (source.outgoing or 1) > 1 and source.outgoing - 1 or nil end
+  if transfer.to then Gate.end_receive(transfer.to) end
   local entity = transfer.entity
   if not entity.valid then
+    if target then Gate.leave(target, false) end
     leave_all(transfer.watchers)
     return
   end
@@ -550,20 +588,14 @@ local function finish(id, transfer)
     sound_arrival(transfer)
   end
   local watchers = in_cutscene(transfer.watchers)
-  local surface, position, gate, uncontrolled = landing(transfer)
+  local surface, position, gate = landing(transfer)
+  if target then Gate.leave(target, gate == target.entity) end
+  if source and gate == source.entity then source.crossed = game.tick end
   if not surface then
     leave_all(transfer.watchers)
     return
   end
-  local riders = uncontrolled and crew(entity) or nil
   entity = move(entity, position, surface)
-  if uncontrolled and entity.valid and entity.surface == surface and riders then
-    for _, character in pairs(riders) do
-      if character.valid then
-        Gate.record_jump(character.force)
-      end
-    end
-  end
   if entity.type ~= "character" then
     entity.disabled_by_script = false
   end
@@ -603,13 +635,14 @@ end
 function Transfer.update()
   local tick = game.tick
   for id, transfer in pairs(storage.transfers) do
-    if transfer.arriving then
-      if tick - transfer.arriving >= ARRIVAL_TICKS then
-        finish(id, transfer)
-      end
-    elseif tick - transfer.start >= TRANSIT_TICKS then
-      arrive(id, transfer)
+    -- A pre-upgrade trip retains its original 128 + 64 tick schedule.
+    local due = transfer.due or transfer.start + 192
+    if not transfer.viewed and tick >= (transfer.switch or transfer.start + 128) then
+      transfer.viewed = true
+      show_arrival(id, transfer, in_cutscene(transfer.watchers))
     end
+    if not transfer.arriving and tick >= due - ARRIVAL_TICKS then arrive(transfer) end
+    if tick >= due then finish(id, transfer) end
   end
   for id, exit in pairs(storage.exits) do
     local entity = exit.entity
@@ -631,8 +664,7 @@ local function watched_by(watchers, index)
   end
 end
 
--- A player whose cutscene is skipped (or ends by itself) arrives at once, with whatever it travels
--- with, or takes back control of the run.
+-- Reattach a skipped viewer to the arrival shot without moving anyone out of limbo early.
 function Transfer.on_cutscene_cancelled(event)
   if storage.leaving_cutscene == event.player_index then
     return
@@ -641,15 +673,7 @@ function Transfer.on_cutscene_cancelled(event)
   for id, transfer in pairs(storage.transfers or {}) do
     local watcher = watched_by(transfer.watchers, event.player_index)
     if watcher then
-      -- Out of the list first, so finish() leaves this player be; anyone else riding along carries on.
-      for index, other in pairs(transfer.watchers) do
-        if other == watcher then
-          table.remove(transfer.watchers, index)
-          break
-        end
-      end
-      finish(id, transfer)
-      leave_cutscene(player, watcher.character)
+      show_arrival(id, transfer, {{player = player, character = watcher.character}})
       return
     end
   end
@@ -671,8 +695,7 @@ function Transfer.on_cutscene_cancelled(event)
   end
 end
 
--- If a player leaves remote view back to a character waiting in limbo, complete that transfer at
--- once rather than exposing the hidden limbo surface.
+-- A player returning from remote view also waits for the scheduled landing.
 function Transfer.on_controller_changed(event)
   if storage.leaving_cutscene == event.player_index then
     return
@@ -687,8 +710,10 @@ function Transfer.on_controller_changed(event)
   end
   for id, transfer in pairs(storage.transfers or {}) do
     if transfer.entity == character or character.vehicle == transfer.entity then
-      finish(id, transfer)
-      leave_cutscene(player, character)
+      if not watched_by(transfer.watchers, player.index) then
+        transfer.watchers[#transfer.watchers + 1] = {player = player.index, character = character}
+      end
+      show_arrival(id, transfer, {{player = player, character = character}})
       return
     end
   end

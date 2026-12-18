@@ -9,7 +9,7 @@
 The game artwork is already in `stargate/graphics/entity/stargate/`. From the repository root, `./make.sh stargate` packages the mod and installs it in `~/Library/Application Support/factorio/mods` on macOS. `FACTORIO_MODS_DIR` overrides the destination. Packaging needs no render or bake. When replacing artwork under the same version, move `crop-cache.dat` out of Factorio's write directory with the game closed. Factorio rebuilds it on the next launch. See [sprite caching](../../docs/dev/testing-and-probes.md#screenshots-and-steam-build-behaviour).
 
 1. In Factorio, enable **Beyond the Edge: Stargate**. A powered station with two tracks gives the clearest view of the transparency gradient.
-2. Clear **Engage gate**, select **Keep charged when disengaged**, and wait for a full bank. Select **Engage gate** with the circuit condition satisfied. The lamps turn yellow. The 1 s discharge, with arcs, precedes the 3.2 s animation.
+2. Pair the gates, select **Keep charged while idle**, and wait for full banks. Clear both platforms and select **Activate**. The lamps turn yellow. The 1 s discharge, with arcs, precedes the 3.2 s animation.
 3. Watch the mist behind the crest. During the hold, the top of each track should disappear and the middle should be faint through the billows. The tracks become clearer as the column draws back. The waves should continue across the change to cyan lamps. Repeat at night to check the light around the gate.
 
 For a quicker replay, run `npm --prefix tools/html-emulator run serve` from the repository root. Open [the activation demo](http://127.0.0.1:8791/tools/html-emulator/stargate/?activate). Choose **Two tracks** and press **Activate**. The emulator first charges the bank with arcs (shortened to 4 s) and discharges for 1 s with arcs at their fastest. The arcs then stop and the opening starts. Use `?kawoosh` instead of `?activate` to start at the first ripple. Use **Night** and the **Speed** slider to inspect the return.
@@ -310,7 +310,7 @@ tools/html-emulator/stargate/kawoosh.webp + kawoosh.json   (committed; the emula
 stargate/graphics/entity/stargate/stargate-kawoosh*.png + stargate-kawoosh.lua
       │  prototypes/entities.lua: two animations
       ▼
-scripts/gate.lua: play_transition(record, "kawoosh") when the veil starts forming
+scripts/gate.lua: play_kawoosh(record) when the veil starts forming
 ```
 
 `render.mjs` writes the local preview. `kawoosh-candidate.sh --demo` selects the mist and timing for the emulator. `kawoosh-bake.mjs` converts that selection into the game sheets. `./make.sh stargate` packages the game sheets as they are.
@@ -355,7 +355,7 @@ This was checked in game with a graphics probe that screenshotted the same openi
 - The covers showed no visible change. They are smooth gradients: halving them changed pixels by 0.1 to 0.4 levels out of 255 on average.
 - Halving the burst changed pixels by 1.8 levels on average, but that average hides the spray. Judge a lower resolution from zoomed screenshots, not from the average error.
 - `opening_sequence` in `prototypes/entities.lua` converts the zero-based timeline to one-based Factorio indices. The short sheets use index 1 through frame 37, then indices 2 to 11. Each sequence repeats its last index for a 49th slot.
-- `play_transition` in `scripts/gate.lua` offsets both animations by the current game tick so they start together at frame 0. They can run for 196 ticks. At `VEIL_FORM_TICKS` (192 ticks), `show_veil` selects the companion variation showing loop frame 0 and stops both animations. The extra slot covers the gate's 3-tick update, so no tick goes blank.
+- `play_kawoosh` in `scripts/gate.lua` offsets both animations by the current game tick so they start together at frame 0. They can run for 196 ticks. At `VEIL_FORM_TICKS` (192 ticks), `show_veil` selects the companion variation showing loop frame 0 and stops both animations. The extra slot covers the gate's 3-tick update, so no tick goes blank.
 - Shutdown does not use these sheets. The open veil fades out over 60 ticks instead (see [architecture.md](architecture.md#the-veil)).
 
 ### Rebaking and checking
@@ -380,7 +380,7 @@ git diff --check
 
 ### Keep in step
 
-- **Frame count.** The bake, the prototype (`VEIL_FRAMES`), `TRANSITIONS.kawoosh`, and `VEIL_FORM_TICKS` all assume 48 frames at 4 ticks. The veil loop is also 48 frames. If the first fully settled frame changes, update `VEIL_LIGHT_STEADY` in `scripts/gate.lua`. Frame 45 starts at tick 180.
+- **Frame count.** The bake, the prototype (`VEIL_FRAMES`), `KAWOOSH`, and `VEIL_FORM_TICKS` all assume 48 frames at 4 ticks. The veil loop is also 48 frames. If the first fully settled frame changes, update `VEIL_LIGHT_STEADY` in `scripts/gate.lua`. Frame 45 starts at tick 180.
 - **Veil artwork.** A new veil render (`node render.mjs stargate ... --export`) needs a rebake. If the cover gradient or the waves change, render the mist again too.
 - **Determinism.** The bake runs in Chrome's 2D canvas. The same Chrome version gives the same bytes. Another version may differ slightly in compression or rounding without any visible change.
 

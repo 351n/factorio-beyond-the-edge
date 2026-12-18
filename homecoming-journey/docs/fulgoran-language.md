@@ -12,7 +12,7 @@ Three facts follow from this:
 
 - **No sound values.** A glyph has a meaning but no pronunciation. There are no letters, no spelling, and no silent glyphs. A Fulgoran name is a description, never a sound.
 - **Showing is speaking.** The everyday verb for communicating is `𐋂ⵙ` (*signal + focus*), "to set a signal before someone". Reading, `ⵎ𐋂`, is "to receive a signal". There is no word for hearing. Thunder is `ⵔⴽ`, the world striking, a tremor.
-- **Displays and inscriptions.** Living Fulgorans showed glyphs on light panels. Lasting texts were struck into metal (`𐋂ⴽ`, *signal + strike*, "to write"). Ruins, gate rings, and databanks keep the struck form.
+- **Displays and inscriptions.** Living Fulgorans showed glyphs on light panels. Lasting texts were struck into metal (`𐋂ⴽ`, *signal + strike*, "to write"). Ruins, Fulgoran consoles, steles, and databanks keep the struck form.
 
 ## 2. The 32 glyphs
 
@@ -223,7 +223,7 @@ A yes-or-no question opens with `𐋈`: `𐋈 ⵔⴰ ⴰ ⵰` is "Is the gate op
 
 ### Number, possession, and linking
 
-- **Plural:** `ⵘ` before a noun marks many (`ⵘ ⵔⴰ`, gates). A number before a noun counts it (`ⵂⵏⴰ ⵔⴰ`, eight gates). Unmarked nouns may be one or many.
+- **Plural:** `ⵘ` before a noun marks many (`ⵘ ⵔⴰ`, gates). A number before a noun counts it (`ⵂⵘ ⵔⴰ`, five gates). Unmarked nouns may be one or many.
 - **Every:** writing a word twice means every one of them, `ⵔⴰ ⵔⴰ`, "every gate". This is the only place a word repeats.
 - **Possession and origin:** `𐊬` links a thing to its owner or source, with the thing first: `ⵙⵍ 𐊬 ⵏⵔⵢ`, "the destination of the Fulgorans".
 - **Linking clauses:** `ⵓ` (and), `ⵓ𐋈` (or), `ⵐⵓ` (but), `𐋈ⵊ` (if), `ⵂⵠ` (then, after), and `𐊬ⴽ` (because) stand between clauses.
@@ -280,7 +280,7 @@ The same words serve three registers. Factions differ in how often they use lite
 | Register | Where it appears | Character |
 | --- | --- | --- |
 | **Builder** | Databanks, machine plates, gate control panels | Tiers 1 to 3, many numbers, almost no idioms. Precise and dry. |
-| **Monument** | Gate rings, steles, the orbital gate | Opens with `𐋂`. Rich in idioms and in the past particle `ⵂ`. Gate rings are read clockwise from the top. |
+| **Monument** | Gate steles, Fulgoran monuments, the orbital gate | Opens with `𐋂`. Rich in idioms and in the past particle `ⵂ`. The orbital gate ring is read clockwise from the top. |
 | **Machine** | Mechanoid warnings and logs | Tiers 1 and 2, commands, numbers. No idioms and no `ⵏ` (I): a Mechanoid names itself by its function. |
 
 ## 8. Examples
@@ -295,7 +295,7 @@ Each example shows the text, a word-by-word gloss, and a translation.
 
 `[jump ship] [meets] [containment frame] [along] [trajectory]. [breach]. [exile].` "The jump ship meets the containment frame along the trajectory. Breach. Exile."
 
-**The Exodus inscription on the Nauvis→Fulgora ring.**
+**The Exodus inscription on the Nauvis gate stele.**
 
 ```text
 𐋂 ⵏⵔⵢ ⵂ ⵉⴰ ⵙ ⵔⴰⵠ ⵰ ⵏⵔⵢ ⵂ ⵐ ⵉⵔ ⵰
@@ -379,7 +379,7 @@ The dictionary's `Domain` column assigns every word to one of these sources.
 
 ## 10. Open questions
 
-- Whether gate-ring inscriptions are drawn into the ancient gate sprites or overlaid with `LuaRendering`.
+- Whether stele and orbital-gate inscriptions are drawn into the sprites or overlaid with `LuaRendering`.
 - How many inscriptions each site carries, and which idioms they teach.
 - Whether the player can compose Fulgoran text, for example by naming a player-built gate.
 - Whether Mechanoid logs, in the machine register, give hints about raid timing.

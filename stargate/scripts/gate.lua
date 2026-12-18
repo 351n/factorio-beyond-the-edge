@@ -1,25 +1,74 @@
--- Finished gates: their names, pairing, on/off switch, power, lights, and sending travellers.
--- A gate is an assembling machine running a hidden no-op recipe on a void energy source
--- (prototypes/entities.lua), so the engine applies its circuit condition and loops its working sound
--- from the start of charging until the gate shuts down. Its power is a companion
--- electric energy interface, the capacitor, which charges from spare power whenever it can. A
--- switched-on gate whose circuit condition allows it opens once the capacitor is full, then draws
--- UPKEEP from its store and closes when it is switched off, closed by the circuit, or the store runs dry.
--- Its status lights, on its body and top companions, turn red while a switched-on gate charges or an
--- open one gets less than its upkeep.
--- Every TRANSFER_TICKS this module hands any traveller (character, vehicle, or enemy) in an open
--- gate's portal to scripts/transfer.lua, which sends it to the front of the partner, or with no partner to a random
--- destination. A receiving gate needs no power and may be off.
+-- A pair shares one link from activation through shutdown. Only powered senders have
+-- record.enabled, and only record.open allows departures. A passive receiver may have no
+-- veil at all between trips. Each end retains its own bank, cooldown and traffic counters.
 local Destinations = require("scripts.destinations")
 local PowerBank = require("scripts.power_bank")
 local Routes = require("scripts.routes")
+local Progression = require("scripts.progression")
+local Circuits = require("scripts.circuits")
+local Hazards = require("scripts.hazards")
+
+-- LuaLS annotations for saved gate state (see docs/testing.md). Factorio treats them
+-- as comments. A finished gate always has a unit number, unlike some other entities.
+---@class StargateEntity : LuaEntity
+---@field unit_number integer
+
+---@class StargateRecord
+---@field entity StargateEntity
+---@field unit_number integer Factorio's entity ID, used as the key in storage.gates.
+---@field id integer Public address shown in the gate window and on the circuit network.
+---@field name string
+---@field surface LuaSurface
+---@field cx number
+---@field cy number
+---@field center {x: number, y: number}
+---@field search_filter EntitySearchFilters?
+---@field count_filter EntitySearchFilters?
+---@field can_freeze boolean?
+---@field partner integer? Selected destination unit number, independent of the active link.
+---@field link StargateLink? Shared between the sending and receiving gate.
+---@field enabled boolean
+---@field open boolean
+---@field passive boolean?
+---@field receiving 'forming'|'steady'|'closing'|nil
+---@field receive_until integer?
+---@field incoming integer? Active inbound trips, counting each train once.
+---@field inbound integer? Objects in transit, counting each carriage separately.
+---@field outgoing integer?
+---@field crossed integer? Tick of the last local crossing.
+---@field last_shutdown {reason: string, seconds: integer}?
+---@field keep_charged boolean?
+---@field bank table
+---@field flow {tick: integer, upkeep: number, charging: number, leak: number}?
+---@field console LuaEntity?
+---@field duplex boolean?
+---@field auto_duplex boolean?
+---@field railway 'single'|'left'|'right'|nil
+---@field rail_layout integer?
+---@field rails LuaEntity[]?
+---@field station LuaEntity?
+---@field rail_signals LuaEntity[]? Owned by Railway.
+---@field activate CircuitCondition?
+---@field deactivate CircuitCondition?
+---@field stop boolean?
+---@field address_on boolean?
+---@field read_on boolean?
+---@field circuit_signals table<string, SignalID|false> Owned by Circuits. False means cleared.
+---@field publisher StargatePublisher?
+
+---@class StargateLink
+---@field from integer
+---@field to integer
+---@field duplex boolean?
+---@field ignition integer?
+---@field opened integer?
+---@field limit integer? Duration in ticks; nil for unlimited operation.
 
 local Gate = {}
 local ChargeArcs = require("scripts.charge_arcs")
 
 local GATE = "bte-stargate"
 local EXPERIMENTAL_TECH = "bte-stargate-experimental-gates"
-local CONTROLLED_TECH = "bte-stargate-controlled-jumps"
 local RAIL_TECH = "bte-stargate-rail-transit"
 -- The building's centre is one tile south-east of its position (prototypes/entities.lua).
 local CENTER = 1
@@ -50,6 +99,12 @@ local BARRIERS = {
 }
 local CAPACITOR = "bte-stargate-capacitor"
 local BODY = "bte-stargate-body"
+-- The console's screens, tinted while the gate is linked (prototypes/entities.lua): green on the
+-- sending gate, red on the receiving gate, and amber on both ends of a two-way link. Any colour
+-- works; entity.color tints the white sheet at runtime.
+local CONSOLE = "bte-stargate-console"
+local CONSOLE_TINTS = {sending = {0.25, 1, 0.3}, receiving = {1, 0.16, 0.1}, duplex = {1, 0.57, 0.22}}
+local CONSOLE_CODES = {sending = 1, receiving = 2, duplex = 3}
 local TOP = "bte-stargate-top"
 -- The veil's back part, under every entity, and its front part over them all (prototypes/entities.lua).
 local VEIL = {veil = "bte-stargate-veil", veil_top = "bte-stargate-veil-top"}
@@ -87,41 +142,10 @@ local TRAVELLERS = {"character", "car", "spider-vehicle", "unit", "spider-unit"}
 function Gate.init_storage()
   storage.gates = storage.gates or {}
   storage.active_gates = storage.active_gates or {}
-  storage.experiment_completed = storage.experiment_completed or {}
-end
-
-function Gate.can_pair(force)
-  local tech = force and force.valid and force.technologies[CONTROLLED_TECH]
-  return tech ~= nil and tech.researched
-end
-
--- Marks a force's first uncontrolled jump complete, which enables Controllable Stargate Jumps for
--- research (prototypes/technologies.lua: shown but disabled until then). A technology's `enabled` is
--- kept in the save, and also set again by Gate.rebuild from storage.experiment_completed.
-function Gate.record_jump(force)
-  if not (force and force.valid) then
-    return
-  end
-  storage.experiment_completed = storage.experiment_completed or {}
-  storage.experiment_completed[force.index] = true
-  local controlled = force.technologies[CONTROLLED_TECH]
-  if controlled and not controlled.enabled then
-    controlled.enabled = true
-  end
-end
-
-function Gate.forces_merging(source, destination)
-  if not (source and source.valid and destination and destination.valid) then
-    return
-  end
-  local controlled = source.technologies[CONTROLLED_TECH]
-  if (storage.experiment_completed and storage.experiment_completed[source.index])
-      or (controlled and controlled.enabled) then
-    Gate.record_jump(destination)
-  end
-  if storage.experiment_completed then
-    storage.experiment_completed[source.index] = nil
-  end
+  storage.next_address = storage.next_address or 1
+  storage.addresses = storage.addresses or {}
+  storage.links = storage.links or {}
+  storage.receivers = storage.receivers or {}
 end
 
 -- Gates whose power bank needs per-tick work (charging, refilling, or leaking down). Built lazily
@@ -166,6 +190,8 @@ local function default_name(surface)
   return planet .. " gate " .. index
 end
 
+---@param unit_number integer?
+---@return StargateRecord?
 function Gate.get(unit_number)
   local record = storage.gates[unit_number]
   if record and record.entity.valid then
@@ -198,6 +224,40 @@ local function remove_barriers(record)
   record.barriers = nil
 end
 
+-- How far the traveller's collision box reaches from its centre in any direction.
+local extents = {}
+local function extent(name)
+  local cached = extents[name]
+  if not cached then
+    local box = prototypes.entity[name].collision_box
+    cached = math.max(-box.left_top.x, -box.left_top.y, box.right_bottom.x, box.right_bottom.y)
+    extents[name] = cached
+  end
+  return cached
+end
+
+-- A character or parked car can already be inside when the barrier appears. Spider legs can
+-- step right over it even after that. Return the body to the nearer lip without unseating riders.
+local function clear_portal(record, entity)
+  local position = entity.position
+  local plane = record.cy + RING_Z
+  local clearance = extent(entity.name) + 0.05
+  local south = position.y >= plane + (PORTAL_BACK + PORTAL_FRONT) / 2
+  position.y = plane + (south and PORTAL_FRONT + clearance or PORTAL_BACK - clearance)
+  -- stop_spider rejects spider units. Their bodies can still be moved on the same surface.
+  if entity.type == "spider-vehicle" then entity.stop_spider() end
+  local spot = record.surface.find_non_colliding_position(entity.name, position, 8, 0.25)
+  if spot then entity.teleport(spot) end
+end
+
+local function seal_portal(record)
+  local block = place_barrier(record, "bte-stargate-receive-block", 0, RING_Z + (PORTAL_BACK + PORTAL_FRONT) / 2)
+  for _, entity in pairs(record.surface.find_entities_filtered(record.search_filter)) do
+    if entity.valid and not (entity.type == "character" and entity.vehicle) then clear_portal(record, entity) end
+  end
+  return block
+end
+
 -- Places the barriers over the machinery, once; gates from before this layout get the new set.
 local function sync_barriers(record)
   local barriers = record.barriers
@@ -212,14 +272,30 @@ local function sync_barriers(record)
     end
     record.barriers = barriers
   end
+  if record.receiving then
+    if not (barriers.portal and barriers.portal.valid) then barriers.portal = seal_portal(record) end
+  elseif barriers.portal then
+    destroy_barrier(barriers.portal)
+    barriers.portal = nil
+  end
 end
 
+-- The gate's selected destination. Selections are one-sided: choosing a destination never changes
+-- what any other gate has selected.
 local function partner_of(record)
   return record.partner and Gate.get(record.partner)
 end
 
+-- The gate at the other end of this gate's connection, or its destination when it has none.
+local function peer_of(record)
+  local link = record.link
+  if link then return Gate.get(link.from == record.unit_number and link.to or link.from) end
+  return partner_of(record)
+end
+
 -- Static geometry for an immovable gate, cached on the record so the frequent portal scan never
 -- crosses into C++ for position or surface or allocates search tables.
+---@param record StargateRecord
 local function geometry(record)
   if not record.search_filter or not record.count_filter or record.can_freeze == nil then
     local gate = record.entity
@@ -273,7 +349,7 @@ function Gate.remove_railway(record)
   if record.station and record.station.valid then
     record.station.destroy()
   end
-  for _, signal in pairs(record.signals or {}) do
+  for _, signal in pairs(record.rail_signals or {}) do
     if signal.valid then
       signal.destroy()
     end
@@ -288,7 +364,7 @@ function Gate.remove_railway(record)
     end
   end
   record.rails, record.edge_rail, record.arrive_rail, record.arrive_direction, record.station = nil, nil, nil, nil, nil
-  record.signals, record.exit_signal, record.entry_control, record.entry_open = nil, nil, nil, nil
+  record.rail_signals, record.exit_signal, record.entry_control, record.entry_open = nil, nil, nil, nil
   record.depart_filter, record.depart_edge_y = nil, nil
   Routes.invalidate()
 end
@@ -318,6 +394,9 @@ local function stop_transition(record)
 end
 
 local function remove_companions(record)
+  Circuits.remove(record)
+  if record.id then storage.addresses[record.id] = nil end
+  if record.unit_number then storage.receivers[record.unit_number] = nil end
   ChargeArcs.stop(record)
   Gate.remove_railway(record)
   if record.capacitor and record.capacitor.valid then
@@ -326,14 +405,14 @@ local function remove_companions(record)
   stop_transition(record)
   end_fade(record.unit_number or (record.entity.valid and record.entity.unit_number))
   -- Render objects of earlier versions (lights_high) go too.
-  for _, key in pairs({"body", "top", "veil", "veil_top", "veil_light", "lights", "lights_high", "map"}) do
+  for _, key in pairs({"body", "top", "console", "veil", "veil_top", "veil_light", "lights", "lights_high", "map"}) do
     if record[key] and record[key].valid then
       record[key].destroy()
     end
   end
   record.capacitor, record.capacitor_idle = nil, nil
   record.body, record.lights, record.lights_high, record.lights_state, record.top = nil, nil, nil, nil, nil
-  record.veil, record.veil_top, record.veil_light, record.map = nil, nil, nil, nil
+  record.veil, record.veil_top, record.veil_light, record.map, record.console = nil, nil, nil, nil, nil
 end
 
 -- The gate's store is a power bank (scripts/power_bank.lua, a copy of Warp Drive's; see
@@ -345,6 +424,9 @@ end
 local DECAY_PER_TICK = 1 - PowerBank.LEAK_PER_SECOND / 60
 -- The kawoosh's length (prototypes/entities.lua): 48 frames at 4 ticks each.
 local VEIL_FORM_TICKS = 192
+local RECEIVE_DELAY = 60
+local TRAVEL_TICKS = VEIL_FORM_TICKS + 2 * RECEIVE_DELAY
+Gate.TRAVEL_TICKS = TRAVEL_TICKS
 
 -- open means passage is available. These deadlines survive saving mid-startup.
 function Gate.starting(record)
@@ -389,9 +471,9 @@ local OPTIONS = {}
 local function collect(id, record, active)
   local spec = power()
   local cap = spec.capacity
-  -- record.ready is the switch and circuit condition as apply() last read them, every few ticks.
   -- A frozen gate (Aquilo, unheated) does not charge at all; its store leaks down.
-  local charging = (record.keep_charged and not record.frozen) or record.ready
+  local charging = not record.passive and not record.receiving and not record.ignite_at
+    and ((record.keep_charged and not record.frozen) or record.ready)
   local load = record.open and spec.upkeep or 0
   local refill = record.open and spec.refill or spec.charge_rate
   local options = OPTIONS
@@ -401,7 +483,7 @@ local function collect(id, record, active)
   -- The ignition pulse comes from storage alone. While the veil forms the grid
   -- may cover leakage; normal upkeep and refilling begin when passage opens.
   if record.discharge_until then options.max_draw = 0
-  elseif record.veil_from and not record.open then options.max_draw = PowerBank.leak(store.charge or 0) end
+  elseif record.veil_from and not record.open and not record.receiving then options.max_draw = PowerBank.leak(store.charge or 0) end
   if store.direct then
     -- The engine draws the steady need (PowerBank.enter_direct) and Gate.check_power watches it; a
     -- change of state, or opening spending the store, ends that.
@@ -583,18 +665,8 @@ function Gate.charge(record)
   return (bank(record).charge or 0) / capacity()
 end
 
--- Whether a red or green wire reaches the gate: the window shows the circuit condition only then.
-function Gate.wired(record)
-  local entity = record.entity
-  return entity.get_circuit_network(defines.wire_connector_id.circuit_red) ~= nil
-    or entity.get_circuit_network(defines.wire_connector_id.circuit_green) ~= nil
-end
-
--- Whether the circuit condition, if the gate uses one, lets it open. A condition left on a gate whose
--- wires were removed is ignored rather than read against no signals.
-function Gate.circuit_allows(record)
-  local behavior = record.entity.get_control_behavior()
-  return not (behavior and behavior.circuit_enable_disable and behavior.disabled and Gate.wired(record))
+function Gate.signals(record)
+  return Circuits.values(record, bank(record).charge or 0)
 end
 
 -- Ground layouts each have cyan, alarm and frozen variations, then one unlit variation per layout
@@ -636,10 +708,43 @@ local function show_body(record, red, dark, starting)
   end
 end
 
+-- What the console shows: the gate's direction while it is linked, or while a receiving veil
+-- outlasts its link. A frozen gate shows its frost instead.
+local function console_state(record)
+  if record.frozen then return nil end
+  local link = record.link
+  if link then
+    if link.duplex then return "duplex" end
+    return record.passive and "receiving" or "sending"
+  end
+  if record.receiving then return "receiving" end
+end
+
+local function show_console(record, state)
+  local entity = record.console
+  if not state then
+    if entity then
+      if entity.valid then entity.destroy() end
+      record.console = nil
+    end
+    return
+  end
+  if not (entity and entity.valid) then
+    local c = center(record)
+    entity = record.entity.surface.create_entity({
+      name = CONSOLE, position = {c.x, c.y + RING_Z}, force = record.entity.force, create_build_effect_smoke = false
+    })
+    entity.destructible = false
+    record.console = entity
+  end
+  entity.color = CONSOLE_TINTS[state]
+end
+
 -- Plays the portal opening once (prototypes/entities.lua: the kawoosh's 48 frames, the last held
 -- one slot, at 4 ticks each).
 local KAWOOSH = {frames = 49, ticks = 196}
 local function play_kawoosh(record)
+  Hazards.burst(record)
   stop_transition(record)
   end_fade(record.entity.unit_number)
   local speed = KAWOOSH.frames / KAWOOSH.ticks
@@ -689,11 +794,12 @@ local function start_fade(record)
   storage.veil_fades[id] = {objects = objects, from = game.tick, intensity = light and light.valid and light.intensity or 0}
 end
 
--- The open portal's veil (prototypes/entities.lua): two companions on the ring's line, its back
--- part under every entity and its front part over them all, present only while open, once
--- the opening animation has played (record.veil_from); closing plays its collapse instead.
-local function show_veil(record, was_visible)
-  local visible = record.open or record.veil_from ~= nil
+-- Both directions use the same veil. A settled receiving veil has no departure permission.
+local function settled(record)
+  return record.open or record.receiving == "steady"
+end
+
+local function show_veil(record, was_visible, visible)
   if visible and not was_visible then
     play_kawoosh(record)
   elseif was_visible and not visible then
@@ -701,7 +807,7 @@ local function show_veil(record, was_visible)
   end
   for key, name in pairs(VEIL) do
     local entity = record[key]
-    if record.open and game.tick >= (record.veil_from or 0) and not (entity and entity.valid) then
+    if settled(record) and game.tick >= (record.veil_from or 0) and not (entity and entity.valid) then
       local gate = record.entity
       local c = center(record)
       entity = gate.surface.create_entity({
@@ -714,7 +820,7 @@ local function show_veil(record, was_visible)
       entity.graphics_variation = math.floor(game.tick * VEIL_FRAMES / VEIL_TICKS) % VEIL_FRAMES + 1
       record[key] = entity
       stop_transition(record)
-    elseif not record.open and entity then
+    elseif not settled(record) and entity then
       if entity.valid then
         entity.destroy()
       end
@@ -758,7 +864,7 @@ end
 
 local function veil_glow(record, now)
   local light = record.veil_light
-  if record.veil_from or record.open then
+  if record.veil_from or settled(record) then
     local intensity = veil_intensity(record.veil_from, now)
     if light and light.valid then
       light.intensity = intensity
@@ -781,7 +887,7 @@ end
 -- lowest layer, so the station's train stop icon stays on top (the default `arrow` layer covered it).
 local MAP_SCALE = 14 / 8
 local function show_map(record)
-  local sprite = record.open and "bte-stargate-map-open" or "bte-stargate-map"
+  local sprite = settled(record) and "bte-stargate-map-open" or "bte-stargate-map"
   local map = record.map
   if not (map and map.valid) then
     record.map = rendering.draw_sprite({sprite = sprite, target = center(record), surface = record.entity.surface,
@@ -797,10 +903,36 @@ local function show_map(record)
   end
 end
 
+-- An inbound trip supplies its own veil, not an ignition pulse. Keep a burst already underway,
+-- and keep the gate locked through the entire fade. A new trip during the fade reignites it.
+local function advance_receiver(record, now)
+  if record.ignite_at and now >= record.ignite_at then
+    record.ignite_at = nil
+    record.discharge_tick, record.discharge_until = nil, nil
+    record.receiving = "forming"
+    record.veil_from = record.veil_from or now + VEIL_FORM_TICKS
+  end
+  if record.veil_from and now >= record.veil_from then
+    record.veil_from, record.receiving = nil, "steady"
+  end
+  if record.receive_until and now >= record.receive_until then
+    if record.receiving == "closing" then
+      record.receiving, record.receive_until = nil, nil
+      storage.receivers[record.unit_number] = nil
+    else
+      record.receiving, record.receive_until = "closing", now + FADE_TICKS
+      -- A veil still forming stops with the connection, so it never settles after the close.
+      record.veil_from, record.ignite_at = nil, nil
+    end
+  end
+end
+
 -- Advance at most one phase per refresh: closed, discharging, forming, open.
 local function advance_activation(record, store, spec, ready, now)
   local cap = spec.capacity
-  if record.discharge_until then
+  if not record.open and (record.incoming or record.receiving or record.ignite_at) then
+    advance_receiver(record, now)
+  elseif record.discharge_until then
     -- Debit elapsed ticks only: refreshes from the GUI, circuits or save repair
     -- can occur on the same tick. Cancellation keeps the energy already spent.
     local through = math.min(now, record.discharge_until)
@@ -817,8 +949,14 @@ local function advance_activation(record, store, spec, ready, now)
     record.open = ready and (store.charge or 0) > 1 and now >= record.veil_from
     if record.open or not ready or (store.charge or 0) <= 1 then record.veil_from = nil end
   elseif record.open then
-    record.open = ready and (store.charge or 0) > 1
-  elseif ready and (store.charge or 0) >= cap * FULL then
+    record.open = ready
+    -- Loss of local power or permission during a crossing must not tear down its existing veil.
+    if not record.open and (record.incoming or (storage.rail_receiving and storage.rail_receiving[record.unit_number])) then
+      record.receiving = "steady"
+      if not record.incoming then record.receive_until = now + spec.receive_hold_ticks end
+      storage.receivers[record.unit_number] = record
+    end
+  elseif ready and record.link and record.link.ignition and (store.charge or 0) >= cap * FULL then
     record.discharge_tick, record.discharge_until = now, now + spec.discharge_ticks
   end
 end
@@ -831,14 +969,17 @@ local function apply(record, quick, now)
   if record.can_freeze == nil then geometry(record) end
   now = now or game.tick
   local was_ready, was_open = record.ready, record.open
-  local was_visible = was_open or record.veil_from ~= nil
+  local was_visible = settled(record) or record.veil_from ~= nil
+  local was_receiving = record.receiving
   local was_starting = Gate.starting(record)
-  local was_offgrid = record.offgrid
+  local was_offgrid, was_frozen = record.offgrid, record.frozen
   local frozen = record.can_freeze and record.entity.frozen or false
-  local ready = record.enabled and Gate.circuit_allows(record) and not frozen
-  record.frozen, record.ready = frozen, ready
+  local ready = record.enabled and not frozen
   local store, spec = bank(record), power()
   advance_activation(record, store, spec, ready, now)
+  ready = ready and not record.receiving
+  record.frozen, record.ready = frozen, ready
+  local steady = settled(record)
   local starting = not frozen and Gate.starting(record)
   local charge = store.charge or 0
   local charging = ready and not record.open and not starting and charge > 0
@@ -852,28 +993,35 @@ local function apply(record, quick, now)
   -- Unlit while no power reaches a closed gate: it stands off the grid, or it is charging and the
   -- network delivered nothing on its last tick. Before its first tick (received nil) it is not judged.
   local offgrid = false
-  if not frozen and not record.open and not starting then
+  if not frozen and not steady and not starting then
     local unit = record.capacitor
     offgrid = not (unit and unit.valid and unit.is_connected_to_electric_network())
   end
   record.offgrid = offgrid
-  if not quick or ready ~= was_ready or record.open ~= was_open or Gate.starting(record) ~= was_starting
+  if record.receiving and not was_receiving then
+    -- Stop even a direct keep-charged draw on the admission tick. Only passive leakage remains.
+    collect(record.unit_number, record, active_gates())
+    PowerBank.delivered(store)
+    record.flow = nil
+  elseif not quick or ready ~= was_ready or record.open ~= was_open or frozen ~= was_frozen
+      or was_receiving ~= record.receiving or Gate.starting(record) ~= was_starting
       or (was_offgrid and not offgrid and (ready or (record.keep_charged and not frozen))) then
     wake(record)
   end
   if record.open and not was_open then record.upkeep_ramping = true
   elseif not record.open then record.upkeep_ramping = nil end
   -- Red while a switched-on gate charges, or while an open one is short of power.
-  local red = record.enabled and not frozen and (Gate.short_of_power(record)
+  local red = record.enabled and not frozen and not record.receiving and (Gate.short_of_power(record)
     or (not record.open and not starting and charge < spec.capacity * FULL))
-  local dark = not frozen and not record.open and not starting
+  local dark = not frozen and not steady and not starting
     and (offgrid or (red and store.received == 0))
   -- Run the machine's hum continuously. Only record.open allows passage and draws upkeep.
-  local working = charging or starting or record.open
+  local working = charging or starting or steady
   -- Everything the gate shows and plays, packed so the 3-tick poll allocates no strings.
-  local shown = (SHOWN_RAILWAY[record.railway] or 0) + (red and 4 or 0) + (record.open and 2 or 0)
+  local shown = (SHOWN_RAILWAY[record.railway] or 0) + (red and 4 or 0) + (steady and 2 or 0)
     + (record.veil_from and 1 or 0) + (frozen and 32 or 0) + (dark and 64 or 0) + (starting and 128 or 0)
-    + (working and 256 or 0)
+    + (working and 256 or 0) + (record.receiving and 512 or 0)
+    + 1024 * (CONSOLE_CODES[console_state(record)] or 0)
   if quick and shown == record.shown and was_open == record.open then
     if record.veil_from then veil_glow(record, now) end
     return
@@ -882,10 +1030,11 @@ local function apply(record, quick, now)
   local disabled = not working
   if record.entity.disabled_by_script ~= disabled then record.entity.disabled_by_script = disabled end
   show_body(record, red, dark, starting)
-  show_veil(record, was_visible)
+  show_console(record, console_state(record))
+  local visible = steady or record.veil_from ~= nil
+  show_veil(record, was_visible, visible)
   veil_glow(record, now)
   show_map(record)
-  local visible = record.open or record.veil_from ~= nil
   if visible ~= was_visible then
     local c = center(record)
     record.surface.play_sound({path = visible and "bte-stargate-open" or "bte-stargate-close", position = c})
@@ -896,24 +1045,88 @@ end
 -- Brings a gate's state and companions up to date, as after a change of station mode.
 Gate.refresh = apply
 
+-- A train holds the veil from its first parked carriage through clearance of its tail.
+-- Count actual objects separately so a gap between carriages can report I=0.
+function Gate.enter(source, record, first)
+  source.crossed = game.tick
+  record.inbound = (record.inbound or 0) + 1
+  if first then record.incoming = (record.incoming or 0) + 1 end
+  record.receive_until = nil
+  if not record.open and not record.ignite_at and (not record.receiving or record.receiving == "closing") then
+    record.ignite_at = game.tick + RECEIVE_DELAY
+    storage.receivers[record.unit_number] = record
+    if not record.capacitor.is_connected_to_electric_network() then return RECEIVE_DELAY - 6 end
+  end
+  return Gate.TRAVEL_TICKS / 2
+end
+
+function Gate.leave(record, crossed)
+  record.inbound = math.max(0, (record.inbound or 1) - 1)
+  if crossed then record.crossed = game.tick end
+end
+
+function Gate.end_receive(id)
+  local record = Gate.get(id)
+  if not (record and record.incoming) then return end
+  record.incoming = record.incoming - 1
+  if record.incoming == 0 then
+    record.incoming = nil
+    if record.receiving and not record.link then record.receive_until = game.tick + power().receive_hold_ticks end
+  end
+end
+
+-- A one-way receiver opens with its sender, as the films show both ends of a wormhole forming at
+-- once, and keeps its receive-only veil until the link shuts down (stop_end). It draws no power.
+local function engage_receiver(sender, receiver, now)
+  if receiver.open or receiver.receiving == "forming" or receiver.receiving == "steady" then
+    receiver.receive_until = nil
+    return
+  end
+  if not (sender.veil_from or sender.open) then return end
+  receiver.receive_until = nil
+  receiver.discharge_tick, receiver.discharge_until = nil, nil
+  if sender.open then
+    -- Older saves and reloads: the sender is already open, so the receiver settles at once.
+    receiver.ignite_at, receiver.receiving, receiver.veil_from = nil, "steady", nil
+  else
+    -- advance_receiver starts the burst on this tick, ending with the sender's (sender.veil_from).
+    receiver.ignite_at, receiver.veil_from = now, nil
+  end
+  storage.receivers[receiver.unit_number] = receiver
+  apply(receiver, false, now)
+end
+
+local function assign_address(record)
+  if not record.id then
+    record.id = storage.next_address
+    storage.next_address = record.id + 1
+  end
+  storage.addresses[record.id] = record.unit_number
+end
+
+function Gate.address(record)
+  local id = record.address and storage.addresses[record.address]
+  local other = id and Gate.get(id)
+  if other and other ~= record and other.entity.force == record.entity.force then return other end
+end
+
 function Gate.register(entity)
   if not (entity and entity.valid) or storage.gates[entity.unit_number] then
     return
   end
-  local record = {entity = entity, name = default_name(entity.surface), enabled = true, open = false}
+  -- Circuit conditions start switched off; the player ticks them on in the window.
+  local record = {entity = entity, name = default_name(entity.surface), enabled = false, open = false,
+    activate_on = false, deactivate_on = false, address_on = false, read_on = true}
   geometry(record)
+  assign_address(record)
+  Circuits.init(record)
   storage.gates[entity.unit_number] = record
   Destinations.clear_cache()
   apply(record)
 end
 
 local function unpair(record)
-  local partner = partner_of(record)
   record.partner = nil
-  if partner and partner.partner == record.entity.unit_number then
-    partner.partner = nil
-    apply(partner)
-  end
   apply(record)
   Routes.invalidate()
 end
@@ -922,9 +1135,31 @@ local function busy_in_rail_transfer(record)
   return record ~= nil and Gate.in_rail_transfer ~= nil and Gate.in_rail_transfer(record)
 end
 
--- Pairs two gates both ways, breaking their earlier pairs; `other` nil just unpairs. Refused while
--- Controllable Stargate Jumps is unresearched (for new pairings) or while a train transfer runs
--- through any affected gate.
+local function busy(record)
+  return record and (record.link or record.incoming or record.outgoing or busy_in_rail_transfer(record))
+end
+
+-- Whether the gate itself is connected or has crossings in flight. Its destination being busy
+-- only blocks activation (Gate.blocked).
+function Gate.locked(record)
+  return not not busy(record)
+end
+
+local function double(record)
+  return record and record.railway and record.railway ~= "single"
+end
+
+function Gate.direction(record, duplex)
+  local other = partner_of(record)
+  if Gate.locked(record) then return false, {"bte-stargate-gui.transfer-in-progress"} end
+  if duplex and not Progression.has(record.entity.force, "duplex") then return false, {"bte-stargate-gui.need-duplex"} end
+  if not duplex and (double(record) or double(other)) then return false, {"bte-stargate-gui.need-single"} end
+  if record.duplex ~= duplex then Routes.invalidate() end
+  record.duplex, record.auto_duplex = duplex, nil
+  return true
+end
+
+-- Only the dialler changes its selection. Automatic duplex lasts while either end needs it.
 function Gate.pair(record, other)
   if not (record and record.entity.valid) then
     return false
@@ -943,34 +1178,195 @@ function Gate.pair(record, other)
     if other.entity.force ~= record.entity.force then
       return false
     end
-    if not Gate.can_pair(record.entity.force) then
-      return false, {"bte-stargate-gui.pair-locked"}
-    end
   end
-  local other_old = other and partner_of(other) or nil
-  if busy_in_rail_transfer(record) or busy_in_rail_transfer(old_partner)
-      or busy_in_rail_transfer(other) or busy_in_rail_transfer(other_old) then
+  if Gate.locked(record) then
     return false, {"bte-stargate-gui.transfer-in-progress"}
   end
-  unpair(record)
-  if other then
-    unpair(other)
-    record.partner = other.entity.unit_number
-    other.partner = record.entity.unit_number
-    apply(other)
+  record.partner = other and other.entity.unit_number
+  -- A double-track destination needs two-way travel. Turn it on when allowed, and turn it back off
+  -- when the next destination does not need it, unless the player chose it.
+  local needs_duplex = double(record) or double(other)
+  if needs_duplex and not record.duplex and Progression.has(record.entity.force, "duplex") then
+    record.duplex, record.auto_duplex = true, true
+  elseif record.auto_duplex and not needs_duplex then
+    record.duplex, record.auto_duplex = false, nil
   end
   apply(record)
   Routes.invalidate()
   return true
 end
 
+-- The connected gate while linked, otherwise the selected destination.
 function Gate.partner(record)
+  return peer_of(record)
+end
+
+-- The selected destination, even while connected to another gate.
+function Gate.selected(record)
   return partner_of(record)
 end
 
-function Gate.set_enabled(record, enabled)
-  record.enabled = enabled
+function Gate.cooldown(record)
+  return math.max(0, (record.cool_until or 0) - game.tick)
+end
+
+function Gate.opening_ticks()
+  return power().discharge_ticks + VEIL_FORM_TICKS
+end
+
+function Gate.blocked(record)
+  local other = partner_of(record)
+  if not other or other.entity.force ~= record.entity.force then return "need-partner" end
+  if Gate.locked(record) then return "transfer-in-progress" end
+  if busy(other) then return "target-busy" end
+  if double(record) or double(other) then
+    if not record.duplex then return "need-single" end
+    if not Progression.has(record.entity.force, "double-track") then return "need-double" end
+  end
+  if record.stop or other.stop then return "status-circuit" end
+  if record.duplex and not Progression.has(record.entity.force, "duplex") then return "need-duplex" end
+  if record.entity.frozen or record.duplex and other.entity.frozen then return "status-frozen" end
+  if Gate.cooldown(record) > 0 or record.duplex and Gate.cooldown(other) > 0 then return "cooling" end
+end
+
+---@param record StargateRecord
+---@param other StargateRecord
+local function connect(record, other)
+  ---@type StargateLink
+  local link = {from = record.unit_number, to = other.unit_number, duplex = record.duplex}
+  record.passive = nil
+  record.link, other.link = link, link
+  record.enabled, other.enabled = true, link.duplex == true
+  other.passive = not other.enabled
+  storage.links[link.from] = link
+  return link
+end
+
+local function stop_end(record, elapsed, reason)
+  if not record then return end
+  -- Keep the explanation on both gates, even after the link is gone or the gate is re-paired.
+  record.last_shutdown = {reason = reason, seconds = math.floor(elapsed / 60)}
+  if record.enabled and elapsed > 0 then
+    record.cooldown = math.min(3600, math.ceil(elapsed / 10))
+    record.cool_until = game.tick + record.cooldown
+  end
+  if record.passive and record.receiving and not record.incoming then
+    record.receive_until = game.tick
+    storage.receivers[record.unit_number] = record
+  end
+  record.link, record.enabled, record.passive = nil, false, nil
+  if record.entry_control and record.entry_control.valid then
+    record.entry_control.get_control_behavior().enabled = true
+    record.entry_open = false
+  end
   apply(record)
+end
+
+local function shutdown(link, reason, failure)
+  if not link then return end
+  local source, target = Gate.get(link.from), Gate.get(link.to)
+  local elapsed = link.opened and game.tick - link.opened or 0
+  storage.links[link.from] = nil
+  stop_end(source, elapsed, reason)
+  stop_end(target, elapsed, reason)
+  if failure and Gate.cut_train then
+    if source then Gate.cut_train(source) end
+    if target and link.duplex then Gate.cut_train(target) end
+  end
+end
+
+function Gate.set_enabled(record, enabled)
+  if not enabled then
+    -- Only the dialing gate can close a one-way connection.
+    if record.passive and record.link then return false, {"bte-stargate-gui.receiver-cannot-close"} end
+    shutdown(record.link, "manual")
+    return true
+  end
+  local reason = Gate.blocked(record)
+  if reason then return false, {"bte-stargate-gui." .. reason} end
+  local other = partner_of(record)
+  connect(record, other)
+  if other.passive then
+    -- Stop an idle direct draw immediately, even if no object will cross for minutes.
+    collect(other.unit_number, other, active_gates())
+    PowerBank.delivered(bank(other))
+    other.flow = nil
+  end
+  apply(record)
+  apply(other)
+  return true
+end
+
+local function failure_reason(record)
+  if record.can_freeze and record.entity.frozen then return "frozen" end
+  if record.open and (record.bank.charge or 0) <= 1 and (record.bank.received or 0) * 60 < power().upkeep then
+    return "power"
+  end
+end
+
+-- One owner advances the two banks together. No departure scan can observe half an activation.
+local function advance_link(link, now)
+  local a, b = Gate.get(link.from), Gate.get(link.to)
+  if not a or not b then return shutdown(link, "lost") end
+  if a.entity.force_index ~= b.entity.force_index then return shutdown(link, "force") end
+  local failure = failure_reason(a) or link.duplex and failure_reason(b)
+  if failure then return shutdown(link, failure, true) end
+  if link.opened then
+    if link.limit and now - link.opened >= link.limit then return shutdown(link, "timeout") end
+    if not link.duplex then engage_receiver(a, b, now) end
+    return
+  end
+  if not link.ignition and not a.receiving and Gate.charge(a) >= FULL
+      and (not link.duplex or not b.receiving and Gate.charge(b) >= FULL) then
+    link.ignition = now
+  end
+  apply(a, true, now)
+  if link.duplex then apply(b, true, now) else engage_receiver(a, b, now) end
+  if a.open and (not link.duplex or b.open) then
+    link.opened, link.limit = now, Progression.limit(a.entity.force)
+    a.crossed, b.crossed = nil, nil
+  elseif link.ignition and (not Gate.starting(a) or link.duplex and not Gate.starting(b)) then
+    shutdown(link, "ignition", true)
+  end
+end
+
+function Gate.tick()
+  -- Development saves reinstalled under the same version skip configuration rebuilds.
+  if not storage.split_signals then
+    for _, record in pairs(storage.gates) do
+      Circuits.split_signals(record)
+      if record.entity.valid then Circuits.init(record) end
+    end
+    storage.split_signals = true
+  end
+  local now = game.tick
+  for _, link in pairs(storage.links) do advance_link(link, now) end
+  for _, r in pairs(storage.receivers) do
+    -- Compare the Lua deadlines first: most ticks nothing is due, and entity.valid crosses into C++.
+    if (r.ignite_at and now >= r.ignite_at or r.veil_from and now >= r.veil_from
+        or r.receive_until and now >= r.receive_until) and r.entity.valid then apply(r, true, now) end
+  end
+end
+
+local function automate(gates)
+  -- Sample both ends before acting. Only gates with requests need a second pass, and
+  -- only external readers need publication after all portal scans have finished.
+  local research, requests, readers = {}, {}, {}
+  for _, r in pairs(gates) do
+    if r.entity.valid then
+      if Circuits.read(r, research) then readers[#readers + 1] = r end
+      if r.start or r.stop or r.address then requests[#requests + 1] = r end
+    end
+  end
+  for _, r in ipairs(requests) do
+    if r.stop and not r.passive then shutdown(r.link, "circuit") end
+    if not r.link then
+      local target = Gate.address(r)
+      local valid = not r.address or r.address == 0 or target and Gate.pair(r, target)
+      if valid and r.start then Gate.set_enabled(r, true) end
+    end
+  end
+  return readers
 end
 
 function Gate.set_keep_charged(record, keep)
@@ -1006,6 +1402,7 @@ end
 local function prune(on_removed)
   for id, record in pairs(storage.gates) do
     if not record.entity.valid then
+      shutdown(record.link, "lost")
       remove_barriers(record)
       if on_removed then
         on_removed(id, record)
@@ -1027,6 +1424,7 @@ local function prune(on_removed)
       local other = storage.gates[record.partner]
       if other and other.entity.valid and other.entity.force ~= record.entity.force
           and not busy_in_rail_transfer(record) and not busy_in_rail_transfer(other) then
+        shutdown(record.link, "force")
         unpair(record)
       end
     end
@@ -1035,38 +1433,81 @@ end
 
 function Gate.rebuild(on_removed)
   Gate.init_storage()
+  power_data, extents = nil, {}
+  storage.experiment_completed = nil
+  storage.legacy_grants = nil
+  -- Pruning may tear down a station before either subsystem's normal rebuild.
+  for _, record in pairs(storage.gates) do Circuits.split_signals(record) end
+  storage.split_signals = true
   prune(on_removed)
   for _, surface in pairs(game.surfaces) do
     for _, entity in pairs(surface.find_entities_filtered({name = GATE})) do
       Gate.register(entity)
     end
   end
+  local legacy, surfaces_seen = {}, {}
   for _, record in pairs(storage.gates) do
-    -- Saves from 0.1.0, before the progression, keep their active pairings and station lines.
     local force = record.entity.force
-    if force and force.valid and (record.partner ~= nil or record.railway ~= nil) then
-      for _, tech_name in ipairs({EXPERIMENTAL_TECH, CONTROLLED_TECH}) do
-        if force.technologies[tech_name] then
-          force.technologies[tech_name].researched = true
-        end
-      end
-      storage.experiment_completed[force.index] = true
-      if record.railway ~= nil and force.technologies[RAIL_TECH] then
-        force.technologies[RAIL_TECH].researched = true
-      end
-    end
-    -- Placed afresh, so a configuration change also repairs any that went missing.
     record.search_filter, record.count_filter, record.can_freeze = nil, nil, nil
     geometry(record)
     remove_barriers(record)
-    apply(record)
+    if not record.id then
+      legacy[#legacy + 1] = record
+      -- An old enable wire (including G) never selected a destination or carried readings.
+      record.address_on, record.read_on = false, false
+      force.technologies[EXPERIMENTAL_TECH].researched = true
+      if record.railway then force.technologies[RAIL_TECH].researched = true end
+      -- 0.1.x connections had no time limit.
+      for _, key in ipairs({"operating-time-1", "operating-time-2", "operating-time-3", "unlimited"}) do
+        Progression.grant_legacy(force, key)
+      end
+      local key = record.entity.surface_index .. ":" .. force.index
+      if surfaces_seen[key] then Progression.grant_legacy(force, "multiple-gates") end
+      surfaces_seen[key] = true
+      if double(record) then
+        Progression.grant_legacy(force, "duplex")
+        Progression.grant_legacy(force, "double-track")
+        record.duplex = true
+      end
+    end
+    Circuits.init(record)
+    if record.receiving or record.ignite_at then storage.receivers[record.unit_number] = record end
   end
-  for index in pairs(storage.experiment_completed) do
-    local force = game.forces[index]
-    if force then
-      Gate.record_jump(force)
+  -- Allocate old addresses in construction order. Preserve an already open pair without
+  -- replaying its burst. Incompatible old modes close safely and keep the station and link.
+  table.sort(legacy, function(a, b) return a.unit_number < b.unit_number end)
+  for _, r in ipairs(legacy) do
+    assign_address(r)
+    local other = partner_of(r)
+    if other and (double(r) or double(other) or r.open and other.open) then
+      r.duplex, other.duplex = true, true
+      Progression.grant_legacy(r.entity.force, "duplex")
+    end
+    if not r.link and other and r.open and (not r.duplex or other.open) then
+      local link = connect(r, other)
+      link.opened, link.limit = game.tick, Progression.limit(r.entity.force)
+    end
+    if not r.link then r.enabled = false end
+  end
+  if #legacy > 0 then
+    for _, r in pairs(storage.gates) do r.inbound, r.incoming, r.outgoing = 0, nil, nil end
+    for _, trip in pairs(storage.transfers or {}) do
+      local a, b = Gate.get(trip.from), Gate.get(trip.to)
+      if a then a.outgoing = (a.outgoing or 0) + 1 end
+      if b then
+        b.incoming, b.inbound = (b.incoming or 0) + 1, b.inbound + 1
+      end
+    end
+    for _, trip in pairs(storage.rail_transfers or {}) do
+      local b = Gate.get(trip.to)
+      if b then
+        trip.holding = true
+        b.incoming = (b.incoming or 0) + 1
+        b.inbound = b.inbound + table_size(trip.queue or {})
+      end
     end
   end
+  for _, record in pairs(storage.gates) do apply(record) end
   Routes.invalidate()
 end
 
@@ -1083,11 +1524,17 @@ function Gate.surface_deleted(surface_index, on_removed)
   prune(on_removed)
 end
 
-function Gate.removed(entity, on_removed)
+function Gate.removed(entity, on_removed, destroyed)
   local id = entity.unit_number
   local record = storage.gates[id]
   if record then
+    if destroyed then Hazards.explode(record) end
+    shutdown(record.link, destroyed and "destroyed" or "lost")
     unpair(record)
+    -- Every gate that selected this one as its destination loses it.
+    for _, other in pairs(storage.gates) do
+      if other.partner == id and other.entity.valid then unpair(other) end
+    end
     remove_barriers(record)
     if on_removed then
       on_removed(id, record)
@@ -1100,18 +1547,23 @@ function Gate.removed(entity, on_removed)
   end
 end
 
--- Open, and with somewhere to send travellers: its partner, or a planet its force has visited.
 function Gate.is_open(record)
-  if not record.open then
-    return false
-  end
-  return partner_of(record) ~= nil or Destinations.any(record.entity.force)
+  return record.open == true and record.link ~= nil and record.link.opened ~= nil and peer_of(record) ~= nil
 end
 
 local function in_portal(record, position, front)
   geometry(record)
   local dy = position.y - (record.cy + RING_Z)
   return math.abs(position.x - record.cx) < PORTAL_HALF_WIDTH and dy > PORTAL_BACK and dy < (front or PORTAL_FRONT)
+end
+
+-- An uncontrolled train landing can fall in another portal, especially on a small mapped world.
+-- Look up that gate only when setting down a rider, never on the regular gate update path.
+function Gate.portal_at(surface, position)
+  for _, entity in pairs(surface.find_entities_filtered({name = GATE, position = position, radius = 8})) do
+    local record = Gate.get(entity.unit_number)
+    if record and in_portal(record, position) then return entity end
+  end
 end
 
 -- The visible veil reaches about 2 tiles south of the ring at the centre. Take a character at the
@@ -1136,27 +1588,22 @@ function Gate.entry_glow_y(record, position)
   return math.min(position.y, record.cy + RING_Z + PORTAL_FRONT - rise)
 end
 
--- How far a traveller's collision box reaches from its centre in any direction.
-local extents = {}
-local function extent(name)
-  local cached = extents[name]
-  if not cached then
-    local box = prototypes.entity[name].collision_box
-    cached = math.max(-box.left_top.x, -box.left_top.y, box.right_bottom.x, box.right_bottom.y)
-    extents[name] = cached
-  end
-  return cached
-end
-
--- Where a gate receives a traveller (a prototype name, "character" by default): in its portal
--- (and west of the centre rail on a single-track station gate), at the nearest
--- free spot for its kind. Third result is true when a non-colliding spot fit.
+-- A receiving barrier fills the trigger. Place arrivals just outside its front edge, allowing
+-- for the vehicle's full depth when turned south. Never search behind a crowded receiving veil.
 function Gate.arrival(target, name)
   name = name or "character"
   geometry(target)
   local surface = target.surface
   local dx = target.railway == "single" and SINGLE_ARRIVAL_DX or 0
   local front = {x = target.cx + dx, y = target.cy + RING_Z + ARRIVAL_DY}
+  if target.receiving then
+    front.y = target.cy + RING_Z + PORTAL_FRONT + extent(name) + 0.05
+    local position = surface.find_non_colliding_position(name, front, 8, 0.1)
+    if not position or position.y < front.y - 0.05 then
+      position = surface.find_non_colliding_position_in_box(name, {{front.x - 24, front.y}, {front.x + 24, front.y + 24}}, 0.5)
+    end
+    return surface, position or front, position ~= nil
+  end
   local position = surface.find_non_colliding_position(name, front, 8, 0.1)
     or surface.find_non_colliding_position(name, front, 24, 0.5)
   return surface, position or front, position ~= nil
@@ -1164,7 +1611,7 @@ end
 
 -- Where a character at `position` beside an open, paired gate is sent, or nil outside the portal.
 function Gate.destination(record, position)
-  local partner = partner_of(record)
+  local partner = peer_of(record)
   if not (record.open and partner and in_portal(record, position)) then
     return nil
   end
@@ -1176,6 +1623,7 @@ end
 function Gate.update(enter)
   local now = game.tick
   local gates = storage.gates
+  local readers = automate(gates)
   -- Same-version installs do not raise on_configuration_changed. Even an idle, disabled gate
   -- must select its new layout once; Factorio already removed the obsolete companion prototypes.
   if not storage.flat_gate_art then
@@ -1188,22 +1636,33 @@ function Gate.update(enter)
     -- A switched-off gate is looked at too when it freezes or thaws, or joins or leaves a network,
     -- for its pictures.
     local unit = record.capacitor
-    if record.entity.valid and (record.enabled or record.open or not record.shown
+    if record.entity.valid and (record.enabled or record.open or record.receiving or not record.shown
         or (record.can_freeze ~= false and record.entity.frozen ~= record.frozen)
         or (unit and unit.valid and unit.is_connected_to_electric_network() == (record.offgrid or false))) then
       apply(record, true, now)
-      if record.open and (partner_of(record) ~= nil or Destinations.any(record.entity.force)) then
+      if record.receiving or Gate.is_open(record) then
         geometry(record)
         local surface = record.surface
         if surface.count_entities_filtered(record.count_filter) > 0 then
           for _, entity in pairs(surface.find_entities_filtered(record.search_filter)) do
-            if entity.valid and not (entity.type == "character" and entity.vehicle) and in_portal(record, entity.position, entry_front(entity)) then
-              enter(entity, record)
+            if entity.valid and not (entity.type == "character" and entity.vehicle) then
+              if record.receiving then
+                -- A legged body's box touches the trigger before its centre does. Stop it there
+                -- so even a sprinting pentapod cannot reach the far lip between checks.
+                if entity.type == "spider-vehicle" or entity.type == "spider-unit" or in_portal(record, entity.position) then
+                  clear_portal(record, entity)
+                end
+              elseif in_portal(record, entity.position, entry_front(entity)) then
+                enter(entity, record)
+              end
             end
           end
         end
       end
     end
+  end
+  for _, r in ipairs(readers) do
+    if r.entity.valid then Circuits.write(r, bank(r).charge or 0) end
   end
 end
 

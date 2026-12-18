@@ -193,7 +193,7 @@ end
 -- Follows a taken-over train into its clone at the partner gate, including chained transfers where a
 -- long train enters the next gate before its tail has finished leaving the previous one (skipping
 -- Cybersyn.arrived for the earlier hop).
-function Cybersyn.carriage_sent(candidates, clone, car, neighbours)
+function Cybersyn.parked(candidates, clone, car, neighbours)
   local data = storage.cybersyn
   if not data then
     return false
@@ -232,6 +232,17 @@ function Cybersyn.carriage_sent(candidates, clone, car, neighbours)
     end
   end
   return false
+end
+
+-- A parked carriage came out of limbo as `clone`: its tracking record follows it, still on the same
+-- hop (parked counted that hop as the carriage went in).
+function Cybersyn.released(car, clone)
+  local data = storage.cybersyn
+  local record = data and data.moving[car.unit_number]
+  if record then
+    data.moving[car.unit_number] = nil
+    data.moving[clone.unit_number] = record
+  end
 end
 
 function Cybersyn.arrived(train)

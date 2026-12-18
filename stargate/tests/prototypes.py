@@ -16,8 +16,9 @@ SPACE_AGE = {
               "production-science-pack", "utility-science-pack", "space-science-pack",
               "metallurgic-science-pack", "agricultural-science-pack", "electromagnetic-science-pack",
               "cryogenic-science-pack"],
-    "prerequisites": ["quantum-processor", "fusion-reactor", "speed-module-3", "productivity-module-3",
-                      "efficiency-module-3", "quality-module-3"],
+    "prerequisites": [],
+    "roots": ["metallurgic-science-pack", "agricultural-science-pack", "electromagnetic-science-pack",
+              "cryogenic-science-pack"],
 }
 BASE_GAME = {
     "requirements": [("steel-plate", 500), ("low-density-structure", 200), ("processing-unit", 200), ("accumulator", 100)],
@@ -31,7 +32,6 @@ BASE_GAME = {
 # Space Age with Quality switched off: efficiency modules replace quality modules.
 NO_QUALITY = {
     "kit": [("efficiency-module-3", 8) if name == "quality-module-3" else (name, n) for name, n in SPACE_AGE["kit"]],
-    "prerequisites": [p for p in SPACE_AGE["prerequisites"] if p != "quality-module-3"],
 }
 # tests/mods/bte-stargate-bill-test replaces the bill with 150 iron plates, rounded up to 2 stacks.
 OVERRIDDEN = {"requirements": [("iron-plate", 200)], "slots": 2}
@@ -170,7 +170,7 @@ def check_buildings(t):
     if assembling:
         t.check("assembling gate starts on its first picture", assembling.get("random_variation_on_create"), False)
     if gate:
-        # A hidden no-op recipe lets the engine handle the circuit condition and hum.
+        # A hidden no-op recipe lets the engine handle the hum.
         t.check("gate is powered through its capacitor", gate.get("energy_source", {}).get("type"), "void")
         t.check("gate runs the portal recipe", gate.get("fixed_recipe"), "bte-stargate-portal")
         hum = gate["working_sound"]
@@ -181,11 +181,13 @@ def check_buildings(t):
         t.check("gate has a circuit connection", "circuit_connector" in gate and gate.get("circuit_wire_max_distance", 0) > 0, True)
         t.check("characters can walk into the gate",
                 sorted(set(gate.get("collision_mask", {}).get("layers", {"player": True})) & {"player", "is_object"}), [])
-    # The barriers over the machinery stop characters, spidertron legs, and vehicles.
-    for name in ("bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block"):
+    # The permanent machinery and temporary receiving barriers leave rails and trains clear.
+    for name in ("bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block", "bte-stargate-receive-block"):
         barrier = t.prototype("simple-entity-with-owner", name)
         if barrier:
             t.check(f"{name} is on the barrier layer only", barrier.get("collision_mask", {}).get("layers"), {"bte-stargate-barrier": True})
+            if name == "bte-stargate-receive-block":
+                t.check("receiving barrier fills the 6 by 2.5 tile portal", barrier["collision_box"], [[-3, -1.25], [3, 1.25]])
     for kind, name, expected in (("character", "character", True), ("spider-leg", "spidertron-leg-1", True),
                                  ("car", "car", True), ("car", "tank", True), ("unit", "small-biter", True)):
         entity = t.prototype(kind, name)
@@ -202,6 +204,7 @@ def check_buildings(t):
         t.check("capacitor collides with nothing", capacitor.get("collision_mask", {}).get("layers"), {})
     power = t.prototype("mod-data", "bte-stargate-power")
     t.check("gate discharges for one second before veil formation", power and power["data"]["discharge_ticks"], 60)
+    t.check("receiving veil holds for three seconds after the last arrival", power and power["data"]["receive_hold_ticks"], 180)
     t.check("a gate stores 10 GJ, upkeep 1 GW, charges at 1 GW, refills at 200 MW",
             power and [power.get("data", {}).get(k) for k in ("capacity", "upkeep", "charge_rate", "refill")], [10e9, 1e9, 1e9, 200e6])
     # Opening and shutdown never swap walls. Every power/frost state keeps the selected base,
@@ -292,6 +295,18 @@ def check_buildings(t):
         t.check("station collides with nothing", station.get("collision_mask", {}).get("layers"), {})
         t.check("station cannot be mined", "minable" in station, False)
         t.check("station is not blueprintable", "not-blueprintable" in station.get("flags", []), True)
+    # Station interlocks and player readouts use independent, script-owned combinators.
+    for name in ("bte-stargate-entry-control", "bte-stargate-circuit-output"):
+        control = t.prototype("constant-combinator", name)
+        if control:
+            t.check(f"{name} is hidden", control.get("hidden"), True)
+            t.check(f"{name} is not selectable", control.get("selectable_in_game"), False)
+            t.check(f"{name} is not blueprintable", "not-blueprintable" in control.get("flags", []), True)
+            t.check(f"{name} collides with nothing", control.get("collision_mask", {}).get("layers"), {})
+    flame = t.prototype("animation", "bte-stargate-wreck-flame")
+    if flame:
+        t.check("wreck flames animate without igniting a real fire", flame.get("frame_count", 0) > 1, True)
+
     # The tug (scripts/railway.lua): an invisible locomotive with almost no length and no fuel.
     tug = t.prototype("locomotive", "bte-stargate-tug")
     if tug:
@@ -369,6 +384,16 @@ def check_graphics(t):
     if frost:
         t.check("site frost draws its frozen site", frost["picture"]["layers"][0]["filename"].endswith("construction-site-frozen.png"), True)
         t.check("site frost collides with nothing", frost.get("collision_mask", {}).get("layers"), {})
+    # The console's screens, white and tinted at runtime by the gate's direction (scripts/gate.lua),
+    # over the body's lamps and under the back veil.
+    console = t.prototype("simple-entity-with-owner", "bte-stargate-console")
+    if console:
+        picture = console.get("picture", {})
+        t.check("console render layer", console.get("render_layer", "object"), "lower-object")
+        t.check("console collides with nothing", console.get("collision_mask", {}).get("layers"), {})
+        t.check("console draws its white screens", picture.get("filename", "").endswith("stargate-console.png"), True)
+        t.check("console takes its colour at runtime", (picture.get("apply_runtime_tint"), picture.get("draw_as_glow")), (True, True))
+        t.check("console covers the lamps it tints", picture.get("blend_mode", "normal"), "normal")
     # The veil, whole, twice: a back part under every entity and a front part over them all, each its
     # cover (normal blending) and its light (additive), both drawn as glow.
     for name, layer, part in (("bte-stargate-veil", "lower-object-above-shadow", "back"),
@@ -462,20 +487,23 @@ def check_graphics(t):
 
 
 def check_technology(t):
-    t.technology("bte-stargate-experimental-gates", count=1000, time=60, packs=STARGATE_PACKS,
-                 prerequisites=PREREQUISITES,
-                 unlocks=["bte-stargate-construction-kit"])
-    t.technology("bte-stargate-controlled-jumps", count=2000, time=60, packs=STARGATE_PACKS,
-                 prerequisites=["bte-stargate-experimental-gates"])
-    controlled = t.prototype("technology", "bte-stargate-controlled-jumps")
-    if controlled:
-        # Closed until the first jump (scripts/gate.lua, Gate.record_jump), but shown in the tree.
-        t.check("controlled jumps starts disabled", controlled.get("enabled"), False)
-        t.check("controlled jumps is shown while disabled", controlled.get("visible_when_disabled"), True)
-    t.technology("bte-stargate-rail-transit", count=5000, time=60, packs=STARGATE_PACKS,
-                 prerequisites=["bte-stargate-controlled-jumps"])
-    t.check("all stargate technologies", t.names("technology", "bte-stargate-"), [
-        "bte-stargate-controlled-jumps",
-        "bte-stargate-experimental-gates",
-        "bte-stargate-rail-transit",
-    ])
+    first = "bte-stargate-experimental-gates"
+    if PROFILE is BASE_GAME:
+        t.technology(first, count=1000, time=60, packs=STARGATE_PACKS, prerequisites=PREREQUISITES,
+                     unlocks=["bte-stargate-construction-kit"])
+    else:
+        tech = t.prototype("technology", first)
+        t.check("scrap discovery", tech.get("research_trigger", {}).get("type"), "scripted")
+        t.check("scrap unlocks kit", tech["effects"][0].get("recipe"), "bte-stargate-construction-kit")
+    upgrades = {
+        "operating-time-1": (500, []), "operating-time-2": (1000, ["operating-time-1"]),
+        "operating-time-3": (2000, ["operating-time-2"]), "unlimited": (10000, ["operating-time-3"]),
+        "circuit-control": (1000, []), "duplex": (2000, []), "multiple-gates": (5000, []),
+        "rail-transit": (5000, []), "double-track": (5000, ["rail-transit", "duplex"]),
+    }
+    names = [first]
+    for key, (cost, requires) in upgrades.items():
+        names.append("bte-stargate-" + key)
+        t.technology(names[-1], count=cost, time=60, packs=STARGATE_PACKS,
+                     prerequisites=["bte-stargate-" + name for name in requires] or [first] + PROFILE.get("roots", []))
+    t.check("all stargate technologies", t.names("technology", "bte-stargate-"), sorted(names))

@@ -60,7 +60,7 @@ Full mechanics, formulas, and circuit controls: [Warp Drive manual](warp-drive/R
 
 ✅ Latest version: [0.1.2](https://mods.factorio.com/mod/bte-stargate) (2026-12-12). Works with or without Space Age.
 
-Adds planetary gates for instant travel between planets. Gates carry:
+Adds paired gates for one-way and two-way travel between planets. Gates carry:
 - Characters on foot.
 - Any vehicle: cars, tanks, and **Spidertrons**.
 - **Trains** with any type of wagon.
@@ -83,7 +83,7 @@ Full mechanics, energy requirements, and railway rules: [Stargate manual](starga
 ## Planned expansions
 
 - **Mechanoids — Guardians of the Ruins:** Robotic defenders guard large resource deposits in ancient ruins. Once a site is claimed, they return in periodic raids through portal flashes. [Vision](mechanoids/VISION.md) · [Development plan](mechanoids/PLAN.md).
-- **Homecoming Journey:** A campaign that requires all four mods. Players uncover an eight-gate Fulgoran stargate network across all five planets. They recover four ancient interstellar-range gate segments and four encrypted databanks. The journey ends by building and powering the Inter-Stellar Stargate at the far end of the Shattered Planet route. [Vision](homecoming-journey/VISION.md) · [Development plan](homecoming-journey/PLAN.md).
+- **Homecoming Journey:** A campaign that requires all four mods. Players discover one ancient Stargate on each of five planets. The Fulgorans reverse-engineered the gate on Fulgora and built outposts around all five gates. At these outposts, players recover four orbital gate segments and four encrypted databanks. The journey ends by building and powering the Inter-Stellar Stargate at the far end of the Shattered Planet route. [Vision](homecoming-journey/VISION.md) · [Development plan](homecoming-journey/PLAN.md).
 
 ## Design philosophy
 
@@ -115,4 +115,4 @@ Unlike a total-conversion overhaul, **Beyond the Edge** builds on vanilla *Space
 
 ## Development
 
-See [AGENTS.md](AGENTS.md).
+See the [development guide](AGENTS.md) and [Lua static type checking for Space Lab, Warp Drive, and Stargate](docs/dev/lua-static-checking.md).

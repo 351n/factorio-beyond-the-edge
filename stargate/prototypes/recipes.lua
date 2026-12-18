@@ -30,8 +30,7 @@ data:extend({
     subgroup = "space-related",
     order = "z[bte]-a[stargate]-a[construction-kit]"
   },
-  -- The finished gate runs this empty recipe from charging until shutdown, so the engine applies
-  -- its circuit condition and loops its hum. Passage depends on the veil, not the recipe.
+  -- The finished gate runs this empty recipe to loop its hum from charging until shutdown.
   {
     type = "recipe-category",
     name = "bte-stargate-portal"

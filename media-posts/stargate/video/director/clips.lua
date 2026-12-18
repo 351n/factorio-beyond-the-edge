@@ -50,7 +50,7 @@ return {
     {surface = "nauvis", zoom = 0.5, hold = nauvis_gate, hold_only = true},
   }},
   -- Building a gate by the roboport (save "Continents-gates-video-build"): the site, robots
-  -- delivering, assembly (played faster), no power, a rare big pole, charging, picking the partner,
+  -- delivering, assembly (played faster), no power, a rare big pole, picking the partner, charging,
   -- and the walk through to Gleba. Played by build.lua.
   ["2"] = {scene = "build", speedup = 3, site = {182, -148}, build_from = {180, -137},
     robots = {172, -140}, pole = {175, -147}, pole_from = {171, -141}, charge_view = {180, -146},

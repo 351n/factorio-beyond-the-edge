@@ -109,6 +109,12 @@ control.activity_led_sprites = util.empty_sprite()
 control.activity_led_light = nil
 control.draw_circuit_wires = false
 
+-- The same invisible combinator serves the gate's two script wires, independently of its station.
+local output = table.deepcopy(control)
+output.name = "bte-stargate-circuit-output"
+output.localised_name = {"entity-name.bte-stargate"}
+data:extend({output})
+
 -- The tug (scripts/railway.lua): an invisible locomotive coupled to a train part that has no
 -- locomotive facing the way it goes, so the game keeps its front and can steer it. Almost no
 -- length on the rail (as Space Exploration's space elevator tug), no fuel, and never sent through.
@@ -142,5 +148,10 @@ local tug = {
   allow_manual_color = false
 }
 
-data:extend({rail, hidden, stop, hidden_signal("rail-signal", "bte-stargate-exit-signal"),
+-- The fire around an uncontrolled landing is visual. A real fire entity could damage the
+-- survivors or ignite a forest beside an otherwise safe landing site.
+local flame = require("__base__.prototypes.fire-util").create_fire_pictures({})[1]
+flame.type, flame.name = "animation", "bte-stargate-wreck-flame"
+
+data:extend({flame, rail, hidden, stop, hidden_signal("rail-signal", "bte-stargate-exit-signal"),
   hidden_signal("rail-signal", "bte-stargate-entry-signal", true), control, tug})

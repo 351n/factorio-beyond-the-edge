@@ -1,4 +1,4 @@
--- Random destinations, for travellers through a gate that has no partner. A destination is a surface
+-- Emergency landings for interrupted train transfers. A destination is a surface
 -- the traveller's force has visited, picked at random, and on it the nearest unexplored (uncharted)
 -- chunk to the force's spawn position that has collision-free solid ground for the traveller; ties at
 -- the same distance go at random. When no uncharted chunk is left in reach (a small bounded surface a
@@ -66,24 +66,6 @@ function Destinations.surfaces(force)
     end
   end
   return surfaces
-end
-
--- Asked for every unpaired open gate every few ticks, and each answer walks every surface (about
--- 40 microseconds in a real save), so it is kept for a second. In storage, not a module local, so
--- every multiplayer client gives the same answer.
-local ANY_TICKS = 60
-function Destinations.any(force)
-  local cache = storage.destinations_any
-  if not cache or game.tick >= cache.tick + ANY_TICKS or game.tick < cache.tick then
-    cache = {tick = game.tick, forces = {}}
-    storage.destinations_any = cache
-  end
-  local any = cache.forces[force.index]
-  if any == nil then
-    any = #Destinations.surfaces(force) > 0
-    cache.forces[force.index] = any
-  end
-  return any
 end
 
 -- Up to `MAX_CHUNK_TRIES` uncharted chunks closest to `center`, sorted nearest first with random
@@ -216,8 +198,7 @@ local function first_landing(surface, candidates, name)
   end
 end
 
--- A surface with no uncharted chunk near spawn, or nowhere at all to land, is remembered briefly so
--- someone standing in an unpaired portal does not rescan or regenerate water chunks every few ticks.
+-- Remember exhausted or blocked worlds briefly across emergency landing searches.
 local EXHAUSTED_TICKS = 600
 local BLOCKED_TICKS = 60
 
@@ -258,14 +239,15 @@ end
 
 -- A random destination for `force` and prototype `name`: a visited surface picked at random and a
 -- collision-free position on it. Another surface is tried only when that one has no ground to land on.
-function Destinations.pick(force, name)
+function Destinations.pick(force, name, excluded)
   local surfaces = Destinations.surfaces(force)
   while #surfaces > 0 do
     local index = math.random(#surfaces)
     local surface = surfaces[index]
     surfaces[index] = surfaces[#surfaces]
     surfaces[#surfaces] = nil
-    local position = Destinations.location(force, surface, name)
+    -- A gate destroyed by on_pre_surface_deleted still has a valid but vanishing surface.
+    local position = surface.index ~= excluded and Destinations.location(force, surface, name)
     if position then
       return surface, position
     end

@@ -71,6 +71,9 @@ function Ltn.sync(graph, force_update)
   end
   for pair, entities in pairs(data.links) do
     if not wanted[pair] then
+      -- Disconnect only live gates whose routing changed. LTN uses its own destruction
+      -- event to remove a deleted gate from active deliveries as well as the graph.
+      -- Disconnecting it first can suppress subsequent on_dispatcher_updated events.
       if entities[1].valid and entities[2].valid then
         remote.call(LTN, "disconnect_surfaces", entities[1], entities[2])
       end
@@ -83,25 +86,6 @@ function Ltn.sync(graph, force_update)
       data.links[pair] = entities
     end
   end
-end
-
--- Before a gate goes: LTN is told first while the entity is still valid.
-function Ltn.gate_removed(id)
-  if not available() then
-    return
-  end
-  local data = state()
-  for pair, entities in pairs(data.links) do
-    local a, b = entities[1], entities[2]
-    if (a.valid and a.unit_number == id) or (b.valid and b.unit_number == id) or not (a.valid and b.valid) then
-      if a.valid and b.valid then
-        remote.call(LTN, "disconnect_surfaces", a, b)
-      end
-      data.links[pair] = nil
-    end
-  end
-  data.revision = nil
-  Routes.invalidate()
 end
 
 -- Adds a route's departure gates as temporary stops at `index`, in the order the train meets them,
@@ -265,7 +249,7 @@ function Ltn.on_delivery_failed(event)
   end
 end
 
-function Ltn.carriage_sent(candidates, clone, car, neighbours)
+function Ltn.parked(candidates, clone, car, neighbours)
   if not available() then
     return false
   end
@@ -309,6 +293,24 @@ function Ltn.carriage_sent(candidates, clone, car, neighbours)
     data.moving[clone.unit_number] = home
   end
   return reassigned
+end
+
+-- A parked carriage came out of limbo as `clone`: what LTN knows of it follows. The delivery rides
+-- the transfer's first carriage, the one handed it in parked, so LTN still counts it as on
+-- its way while the whole train waits between the gates and sends no other train.
+function Ltn.released(car, clone)
+  if not available() then
+    return
+  end
+  local data = state()
+  local home = data.moving[car.unit_number]
+  if home then
+    data.moving[car.unit_number] = nil
+    data.moving[clone.unit_number] = home
+  end
+  if car.train and clone.train then
+    remote.call(LTN, "reassign_delivery", car.train.id, clone.train)
+  end
 end
 
 function Ltn.arrived(train)

@@ -69,8 +69,20 @@ local function build_links()
   local result = {}
   local gates = storage.gates or {}
   local candidates = storage.station_gates or gates
+  -- Pick a deterministic return link for the dispatcher graph only. A one-way
+  -- caller never offers a return trip. All trains use the open link at entry.
+  local returns = {}
+  for id, caller in pairs(candidates) do
+    local hub = caller.duplex and caller.partner and gates[caller.partner]
+    if hub and not hub.partner and hub.railway and caller.railway and caller.station and caller.station.valid
+        and caller.entity.valid and hub.entity.valid and caller.entity.force_index == hub.entity.force_index
+        and caller.entity.surface_index ~= hub.entity.surface_index then
+      local best = returns[caller.partner]
+      if not best or caller.id < gates[best].id then returns[caller.partner] = id end
+    end
+  end
   for id, record in pairs(candidates) do
-    local partner = record.partner and gates[record.partner]
+    local partner = gates[record.partner or returns[id]]
     local station = record.railway and record.station
     local other = partner and partner.railway and partner.station
     if station and station.valid and other and other.valid and record.entity.valid and partner.entity.valid

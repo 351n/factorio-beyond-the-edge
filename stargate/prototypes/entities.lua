@@ -7,8 +7,8 @@
 -- and for the finished gate the animated veil shown while the portal is open.
 --
 -- The finished gate is an assembling machine running a hidden recipe with no ingredients or results
--- (prototypes/recipes.lua) on a void energy source. That gives it a circuit connection with the
--- standard enable condition. scripts/gate.lua runs it from charging through travel. Its power is a hidden
+-- (prototypes/recipes.lua) on a void energy source. The machine provides the circuit connectors.
+-- scripts/gate.lua runs it from charging through travel. Its power is a hidden
 -- companion, bte-stargate-capacitor: an electric energy interface over the same footprint whose
 -- buffer must be full before the gate opens and which draws the open portal's upkeep. Its building
 -- and status lights are another companion, bte-stargate-body (cyan, or red while short of power),
@@ -178,6 +178,8 @@ data:extend({
     -- Alert icons (frozen, and the like) and alt-mode icons on the footprint's centre, one tile south-east
     -- of the origin; alert_icon_shift is what moves the frozen icon (seen in game).
     alert_icon_shift = {1, 1},
+    -- No frozen icon: the frost on the gate says it.
+    alert_icon_scale = 0,
     icon_draw_specification = {shift = {1, 1}},
     -- A building's mask without `player` and `is_object`, the two layers characters collide on, so they
     -- walk through the footprint and can step into the portal (scripts/gate.lua).
@@ -213,8 +215,7 @@ data:extend({
 
 -- Invisible blocks over the gate's machinery, placed by scripts/gate.lua: the west and east strips
 -- (capacitor banks, towers, housings, and the ring's sides), the control cabinet at the front left, and
--- the capacitor rack at the front right. The rest, the lanes through the ring and the floor in front
--- of and behind it, is open.
+-- the capacitor rack at the front right. Only a receiving veil blocks the central passage.
 --
 -- They sit on their own collision layer, which data-final-fixes.lua adds to ground characters,
 -- spidertron and pentapod legs, cars and tanks, and ground units (prototypes that collide on
@@ -241,7 +242,9 @@ data:extend({
   {type = "collision-layer", name = "bte-stargate-barrier"},
   barrier("bte-stargate-side-block", 1.975, 5.275),
   barrier("bte-stargate-cabinet-block", 0.8, 0.5),
-  barrier("bte-stargate-rack-block", 0.8, 1.3)
+  barrier("bte-stargate-rack-block", 0.8, 1.3),
+  -- The full portal trigger, from one tower to the other. Trains do not use this layer.
+  barrier("bte-stargate-receive-block", 3, 1.25)
 })
 
 -- Keep the existing ring anchor so all companion sheets use the same shift. Only the arch
@@ -354,6 +357,10 @@ local function companion(name, render_layer, picture)
       if layout[2] then layers[#layers + 1] = part(layout[2]) end
       entity.pictures[#entity.pictures + 1] = {layers = layers}
     end
+  elseif picture == "console" then
+    -- The console's screens and status strip, white, over the lamps they cover. scripts/gate.lua
+    -- places it only while the gate is linked and sets its colour (entity.color) by direction.
+    entity.picture = part("console", {apply_runtime_tint = true, draw_as_glow = true})
   elseif picture == "top" then
     local locks = part("glow-locks-high", {blend_mode = "additive", draw_as_glow = true})
     entity.pictures = {{layers = {part("top"), lamps("glow-lights-high", false), locks}},
@@ -390,6 +397,7 @@ end
 -- veil has no seam. scripts/gate.lua places both only while the portal is open.
 data:extend({
   companion("bte-stargate-body", "floor-mechanics", "main"),
+  companion("bte-stargate-console", "lower-object", "console"),
   companion("bte-stargate-top", "elevated-object", "top"),
   companion("bte-stargate-veil", "lower-object-above-shadow", "back"),
   companion("bte-stargate-veil-top", "elevated-higher-object", "front")
@@ -563,7 +571,10 @@ data:extend({
       usage_priority = "secondary-input",
       buffer_capacity = "1J",
       input_flow_limit = "1250MW",
-      output_flow_limit = "0W"
+      output_flow_limit = "0W",
+      -- No power icons: the unlit gate and its window say it.
+      render_no_network_icon = false,
+      render_no_power_icon = false
     },
     energy_usage = "0W",
     picture = util.empty_sprite()
@@ -574,7 +585,8 @@ data:extend({
     -- The gate's power, in joules and watts (docs/power.md): the store, which must be full to
     -- open; the open portal's upkeep; the most a closed gate charges at, and the most an open one
     -- refills at beyond its upkeep (each plus the leak).
-    data = {capacity = 10e9, upkeep = 1e9, charge_rate = 1e9, refill = 200e6, discharge_ticks = 60}
+    data = {capacity = 10e9, upkeep = 1e9, charge_rate = 1e9, refill = 200e6, discharge_ticks = 60,
+      receive_hold_ticks = 180}
   }
 })
 

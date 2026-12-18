@@ -10,6 +10,7 @@ Reusable UI patterns, lifecycle conventions, and engine quirks established in `w
 
 ## Opening Custom Windows
 
+- **Script `player.opened` needs reach:** Setting `player.opened = entity` for a character player whose character is out of reach of the entity does nothing: no `on_gui_opened`, and `player.opened` stays `nil` (Factorio 2.1, Stargate `BTE_RIDER_TEST=1` graphics run, gate placed about 40 tiles away). Teleport the character beside the entity first.
 - **Replacing a native entity GUI:** Listen to `defines.events.on_gui_opened`. Before intercepting, check `player.cursor_stack` (and wire or planner tools) so circuit wiring, copy-paste, and blueprint tools keep working. Destroy any stale custom window, build the replacement frame on `player.gui.screen`, and assign `player.opened = frame` so `Escape` and `E` close it natively.
 - **Attaching a relative GUI:** When an entity should keep a vanilla window, open the vanilla entity and attach a frame to `player.gui.relative` with an `anchor` (for a train stop: `gui = defines.relative_gui_type.train_stop_gui`, `position = defines.relative_gui_position.right`, `name = <stop prototype>`). Look up the window across both `player.gui.screen` and `player.gui.relative` when refreshing or closing. Stargate station mode used this pattern until 0.1.0. It now opens only its own window, because trains never stop at the hidden station (`stargate/scripts/gui.lua`).
 
@@ -22,6 +23,12 @@ Reusable UI patterns, lifecycle conventions, and engine quirks established in `w
 
 ## Style and Engine Quirks
 
+- **Spacing on frames:** Setting `style.vertical_spacing` on a `frame` element raises "Expected Table or Flow or VerticalFlow or TabbedPane style type but was Frame" (Factorio 2.1.25, Stargate update dialog graphics run). Put a vertical `flow` inside the frame and space that instead.
+- **Writing map settings:** `settings.global[name] = {value = v}` changes a `runtime-global` setting from script and raises `on_runtime_mod_setting_changed`, so an in-game dialog can toggle it without a restart (exercised by the Stargate runtime test helper `change_setting`).
+- **Holding back a map setting change:** an `on_runtime_mod_setting_changed` handler can write the old value back with `settings.global[name] = {value = old}` to revert a change made under Mod settings. Guard the handler against the write it makes itself. Stargate's settings review does this and shows the change for confirmation (runtime test "a change that alters gates is held back").
+- **No `table.deepcopy` in control:** it is nil in the control stage (Factorio 2.1.25 runtime error). Use `require("util").table.deepcopy`.
+- **Hiding research at runtime:** `LuaTechnology.enabled = false` hides a technology from the tree because `visible_when_disabled` defaults to false. It does not unresearch it, so Stargate also treats banned research as missing in `Progression.has`.
+- **Unavailable drop-down items:** Factorio 2.1.25 exposes `enabled` for the entire `LuaGuiElement`, but no per-item equivalent (checked in `runtime-api.json`). Stargate labels busy destinations in `items` and explains the competing connection below the picker; a busy destination can still be selected.
 - **Style assignment resets properties:** Assigning `element.style = "name"` resets every custom style property already set on that element, such as `width` and `single_line`. Always set custom style properties after changing `element.style` (seen in game, Warp Drive).
 - **Signal picker `SignalID` normalization:** `choose-elem-button` with `elem_type = "signal"` omits `type` (`nil`) for item signals and includes `quality` when a non-normal quality is selected. Normalize `signal.type or "item"` and `signal.quality or "normal"` when comparing signals or writing `LuaLogisticSection.set_slot` filters (`warp-drive/scripts/drive.lua`, `warp-drive/scripts/gui.lua`; established via headless probe).
 - **Frames reject `horizontal_spacing`:** A `frame` element rejects `horizontal_spacing`. Put an inner horizontal `flow` inside the frame instead (seen in game, Warp Drive).
@@ -30,3 +37,7 @@ Reusable UI patterns, lifecycle conventions, and engine quirks established in `w
 ## Opening an entity window from a script in remote view
 
 Setting `player.opened = entity` works while the player is in the remote controller, at any distance. For a crafting machine with no recipe set, it opens the "Select a recipe" picker. This was established while filming the Space Lab demo (`media-posts/spacelab/video/director/control.lua`): a crusher placed out of view was opened during a shot, and the picker showed every crusher recipe, vanilla first. The window is centred on the whole game window. Its size follows the interface scale (`custom-ui-scale` in `config.ini`), which scripts cannot change.
+
+- **Counts on signal pickers:** a `choose-elem-button` has no `number` like a `sprite-button`, but it accepts children. A vertical flow child with `ignored_by_interaction = true`, `size = 34`, and bottom-right alignment, holding a `count_label` label, draws the value in the corner like a roboport's statistics. A flow of size 40 put the count outside the button's frame, because the flow starts inside the button's padding. Established with a `tests/factorio.sh graphics` screenshot of the Stargate window (`show_gui = true`).
+- **Opening a mod window in a graphics probe:** setting `player.opened = entity` from script raised no `on_gui_opened`, so the Stargate window never appeared. The probe calls the mod's handler through the test remote (`open_window`) instead.
+- **Rich text in captions:** `[font=default-bold][color=#5ee0ff]…[/color][/font]` inside a localised parameter colours just the gate name in labels and the frame title. Drop-down items stay plain.

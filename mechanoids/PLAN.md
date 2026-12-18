@@ -125,7 +125,7 @@ Use `bte-mechanoids-*` names, `bte_mechanoids_*` GUI names if needed, and `__bte
 
 Prototype tests assert locale, unit settings, attacks/ranges/cooldowns, corpses/collisions, portal-flash sprites, and removal of inherited biological actions. Runtime checks cover targeting, guarding/return, damage retention, path failure, pending slots, duplicate removal events, native kills, post-clearance raid scheduling and standoff portal spawning, force merges, surface deletion, peaceful configuration, reload, and campaign retries. A visible playtest checks silhouettes, portal-flash readability, attack readability, friendly fire, lightning, real pursuit, and Fulgora deposit pacing.
 
-Profile bounded recorded encounters and local searches; no per-tick whole-surface enemy scan. Validate at standalone expected density and the campaign's eight ancient sites, not just one arena.
+Profile bounded recorded encounters and local searches; no per-tick whole-surface enemy scan. Validate at standalone expected density and the campaign's five ancient gate sites, not just one arena.
 
 When loadable, add per-mod `tests/prototypes.py` and isolated runtime fixtures, then enroll in shared tooling. Test alone, with Stargate without the campaign, and with Homecoming's complete dependency set. Future implemented values belong in `mechanoids/README.md` and tests, not duplicated planning documents. Exclude plans and helper mods from packages; leave outputs unstaged.
 

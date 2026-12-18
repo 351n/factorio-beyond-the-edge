@@ -35,6 +35,7 @@ Reusable Factorio 2.1 rules, engine quirks, and tool workflows live in `docs/dev
 | [`docs/dev/factorio-prototypes.md`](docs/dev/factorio-prototypes.md) | Editing `data.lua`, `data-final-fixes.lua`, recipes, signals, locale keys, freezing alerts, or inspecting `--dump-data`. |
 | [`docs/dev/factorio-gui.md`](docs/dev/factorio-gui.md) | Building or modifying custom entity windows, relative GUIs, `camera` previews, scroll panes, or GUI tests. |
 | [`docs/dev/factorio-runtime.md`](docs/dev/factorio-runtime.md) | Working on `control.lua`, tick timing, `LuaRendering`, space platforms, trains, inventories, or save upgrades. |
+| [`docs/dev/lua-static-checking.md`](docs/dev/lua-static-checking.md) | Annotating Lua, generating Factorio API types, running LuaLS, or expanding static checks across Space Lab, Warp Drive, and Stargate. |
 | [`docs/dev/testing-and-probes.md`](docs/dev/testing-and-probes.md) | Using `tests/factorio.sh`, taking `graphics` screenshots, filming the game, replaying player saves, using Steam-only macOS overrides, or checking local Factorio API docs. |
 | [`docs/dev/generated-assets.md`](docs/dev/generated-assets.md) | Regenerating sprites, icons, GIFs, audio, charts, or README icons (`ROUND_DEPTH`, Blender/WebGL, `npm` workaround). |
 
@@ -99,6 +100,8 @@ Build and install mods into `~/Library/Application Support/factorio/mods` (overr
 ```
 
 `make.sh` packages `<name>_<version>` and excludes `tests/`, `docs/`, `VISION.md`, `PLAN.md`, `.git`, `.claude`, `.DS_Store`, ZIPs, and Mod Portal rejected script extensions (`.exe`, `.bat`, `.ps1`, `.sh`, `.py`).
+
+The optional [LuaLS check](docs/dev/lua-static-checking.md#run-the-current-check) currently covers only Stargate's `gate.lua` and `circuits.lua`. See the [rollout checklist](docs/dev/lua-static-checking.md#rollout-checklist) before extending it to all three mods.
 
 Run the relevant validation suites after changes, and run `git diff --check` before finishing:
 

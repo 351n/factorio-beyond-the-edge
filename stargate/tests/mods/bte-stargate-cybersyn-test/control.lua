@@ -42,9 +42,15 @@ end
 
 local function gate(s, x, mode, name)
   local g = s.create_entity({name = GATE, position = {x, 0}, force = "player", raise_built = true})
+  remote.call("bte-stargate-test", "set_duplex", g.unit_number, true)
   remote.call("bte-stargate-test", "set_station", g.unit_number, mode)
   remote.call("bte-stargate-test", "set_name", g.unit_number, name)
   return g
+end
+
+local function connect(a, b)
+  assert(remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number))
+  assert(remote.call("bte-stargate-test", "set_enabled", a.unit_number, true))
 end
 
 local function power(s, x)
@@ -249,7 +255,7 @@ local function multi_hop()
   local i2 = gate(s3, -40, "single", "CS gate I2")
   power(s3, -40)
   straight(s3, -39, 9, 41)
-  remote.call("bte-stargate-test", "pair", i1.unit_number, i2.unit_number)
+  connect(i1, i2)
   local a = gate(s1, 0, "single", "CS gate A")
   power(s1, 0)
   straight(s1, 1, 9, 401)
@@ -265,8 +271,8 @@ local function multi_hop()
   power(s3, 0)
   straight(s3, 1, 9, 401)
   local requester, _, orders = stop(s3, {-1, 201}, south, "CS requester", 2, {}, {{"iron-plate", -20}})
-  remote.call("bte-stargate-test", "pair", a.unit_number, b1.unit_number)
-  remote.call("bte-stargate-test", "pair", b2.unit_number, c.unit_number)
+  connect(a, b1)
+  connect(b2, c)
   -- Eight carriages (1-6-1, 56 tiles): longer than B1-B2's loop on s2, so B2 takes its head while
   -- its tail is still coming out of B1.
   return {name = "multi-hop", surfaces = {"bte-cs-1", "bte-cs-2", "bte-cs-3"}, b2 = b2, i1 = i1,
@@ -301,7 +307,7 @@ local function elsewhere(name, key, item, moving)
   power(away, 0)
   straight(away, 1, 9, 401)
   local provider, stock = stop(away, {-1, 201}, south, prefix .. "away provider", 1, {{item, 2000}})
-  remote.call("bte-stargate-test", "pair", d.unit_number, e.unit_number)
+  connect(d, e)
   return {name = name, surfaces = {home.name, away.name}, home = home, north_depot = north_depot,
     loco = moving and train(home, depot.backer_name, 1, 360, true) or train(home, depot.backer_name),
     provider = provider, requester = requester, depot = depot, stock = stock, orders = orders, item = item, legs = {},
@@ -328,8 +334,8 @@ local function tie()
   local u2 = gate(y_surface, y, "single", "CS gate U2")
   power(y_surface, y + 22)
   local requester, _, orders = stop(y_surface, {y - 1, 201}, south, "CS tie requester", 2, {}, {{"copper-ore", -40}}, y + 1)
-  remote.call("bte-stargate-test", "pair", t1.unit_number, u1.unit_number)
-  remote.call("bte-stargate-test", "pair", t2.unit_number, u2.unit_number)
+  connect(t1, u1)
+  connect(t2, u2)
   return {name = "tie-break", surfaces = {"bte-cs-tie-x", "bte-cs-tie-y"}, loco = train(x_surface, "CS tie depot", lane),
     provider = provider, requester = requester, depot = depot, stock = stock, orders = orders, item = "copper-ore", legs = {},
     want = "CS gate T2 > CS tie requester | CS gate U2 > CS tie depot"}
@@ -369,8 +375,8 @@ local function two_track()
   stop(r_away, {5, 25}, north, "CS rhd penalty away", nil, nil, nil, 3)
   local requester, _, orders = stop(r_away, {-3, 161}, south, "CS rhd requester", 2, {}, {{"steel-plate", -40}}, -1)
 
-  remote.call("bte-stargate-test", "pair", r1.unit_number, s1.unit_number)
-  remote.call("bte-stargate-test", "pair", r2.unit_number, s2.unit_number)
+  connect(r1, s1)
+  connect(r2, s2)
   return {name = "two-track RHD", surfaces = {"bte-cs-rhd-home", "bte-cs-rhd-away"},
     loco = train(r_home, "CS rhd depot", -1, 200, false, 1, true),
     provider = provider, requester = requester, depot = depot, stock = stock, orders = orders, item = "steel-plate", legs = {},
@@ -388,14 +394,15 @@ local function broken_rail()
   local away = game.surfaces[case.surfaces[2]]
   local e2 = gate(away, 24, "single", "CS gate cut E2")
   power(away, 56)
-  remote.call("bte-stargate-test", "pair", d2.unit_number, e2.unit_number)
+  connect(d2, e2)
   case.home.find_entity("straight-rail", {1, 51}).destroy()
   case.repair_at = 2200
   return case
 end
 
 script.on_init(function()
-  for _, name in pairs({"bte-stargate-experimental-gates", "bte-stargate-controlled-jumps", "bte-stargate-rail-transit"}) do
+  for _, name in pairs({"bte-stargate-experimental-gates", "bte-stargate-duplex", "bte-stargate-rail-transit",
+      "bte-stargate-double-track", "bte-stargate-multiple-gates", "bte-stargate-unlimited"}) do
     game.forces.player.technologies[name].researched = true
   end
   -- moving: its train is let go late, already at speed, heading north away from its depot towards
@@ -513,8 +520,13 @@ script.on_event(defines.events.on_tick, function(event)
   -- The lost train, once it is half through the gate: every carriage is destroyed.
   if not lost.destroyed then
     local home = #lost.home.find_entities_filtered({type = {"locomotive", "cargo-wagon"}})
-    local away = #game.surfaces[lost.surfaces[2]].find_entities_filtered({type = {"locomotive", "cargo-wagon"}})
+    -- Carriages wait in limbo between the gates, so "half through" counts those there as well.
+    local parked = remote.call("bte-stargate-test", "parked", lost.home.name)
+    local away = #game.surfaces[lost.surfaces[2]].find_entities_filtered({type = {"locomotive", "cargo-wagon"}}) + #parked
     if home > 0 and away > 0 then
+      for _, car in pairs(parked) do
+        car.destroy({raise_destroy = true})
+      end
       for _, name in pairs(lost.surfaces) do
         for _, car in pairs(game.surfaces[name].find_entities_filtered({type = {"locomotive", "cargo-wagon"}})) do
           car.destroy({raise_destroy = true})

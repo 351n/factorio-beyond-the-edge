@@ -1,12 +1,16 @@
 local Construction = require("scripts.construction")
+local Progression = require("scripts.progression")
 local Gate = require("scripts.gate")
 local Gui = require("scripts.gui")
 local Transfer = require("scripts.transfer")
 local Destinations = require("scripts.destinations")
 local Railway = require("scripts.railway")
+local Riders = require("scripts.rail_riders")
 local Routes = require("scripts.routes")
 local Ltn = require("scripts.ltn")
 local Cybersyn = require("scripts.cybersyn")
+local Hazards = require("scripts.hazards")
+local Review = require("scripts.settings_review")
 
 -- Enrolled logistic-train dispatcher integrations. Adding a new train manager is a matter of adding
 -- its adapter module here; inactive mods are filtered out at load so vanilla runs pay zero cost.
@@ -19,11 +23,16 @@ for _, mod in ipairs(DISPATCHERS) do
 end
 
 if #ACTIVE_DISPATCHERS > 0 then
-  Railway.hooks.sent = function(candidates, clone, car, neighbours)
+  Railway.hooks.parked = function(candidates, clone, car, neighbours)
     for i = 1, #ACTIVE_DISPATCHERS do
-      if ACTIVE_DISPATCHERS[i].carriage_sent(candidates, clone, car, neighbours) then
+      if ACTIVE_DISPATCHERS[i].parked(candidates, clone, car, neighbours) then
         return
       end
+    end
+  end
+  Railway.hooks.released = function(car, clone)
+    for i = 1, #ACTIVE_DISPATCHERS do
+      ACTIVE_DISPATCHERS[i].released(car, clone)
     end
   end
   Railway.hooks.arrived = function(train)
@@ -34,13 +43,13 @@ if #ACTIVE_DISPATCHERS > 0 then
 end
 
 -- A gate going: active dispatchers hear of it while its entity is still valid, then its rails are cleared.
-local function gate_removed(id, record)
+local function gate_removed(id, record, deleting_surface)
   for i = 1, #ACTIVE_DISPATCHERS do
     if ACTIVE_DISPATCHERS[i].gate_removed then
       ACTIVE_DISPATCHERS[i].gate_removed(id)
     end
   end
-  Railway.gate_removed(id, record)
+  Railway.gate_removed(id, record, deleting_surface)
 end
 
 local UPDATE_TICKS = 30
@@ -48,12 +57,12 @@ local SITE = "bte-stargate-construction-site"
 local ASSEMBLING = "bte-stargate-assembling"
 local GATE = "bte-stargate"
 local COMPANIONS = {
-  "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block",
+  "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block", "bte-stargate-receive-block",
   "bte-stargate-body", "bte-stargate-top", "bte-stargate-veil", "bte-stargate-veil-top",
   "bte-stargate-site-frost", "bte-stargate-thermometer", "bte-stargate-capacitor",
   "bte-stargate-rail", "bte-stargate-rail-hidden", "bte-stargate-station",
   "bte-stargate-exit-signal", "bte-stargate-entry-signal", "bte-stargate-entry-control",
-  "bte-stargate-tug"
+  "bte-stargate-tug", "bte-stargate-circuit-output", "bte-stargate-console"
 }
 local CLONED = {
   {filter = "name", name = SITE},
@@ -66,7 +75,9 @@ end
 local BUILT = {
   {filter = "name", name = SITE},
   {filter = "name", name = ASSEMBLING},
-  {filter = "name", name = GATE}
+  {filter = "name", name = GATE},
+  -- A site's ghost is checked when placed, before a kit is shipped to an occupied planet.
+  {filter = "ghost_name", name = SITE}
 }
 local REMOVED = {
   {filter = "name", name = SITE},
@@ -90,9 +101,11 @@ local function rebuild()
   Construction.rebuild()
   Gate.rebuild(gate_removed)
   Gui.init_storage()
-  Transfer.init_storage()
+  Transfer.rebuild()
   Railway.rebuild()
   Routes.init_storage()
+  Progression.apply_settings()
+  Progression.discover()
   if storage.ltn then
     storage.ltn.links = {}
   end
@@ -107,12 +120,21 @@ end
 
 script.on_init(function()
   rebuild()
+  Review.init()
   register_dispatchers()
 end)
-script.on_configuration_changed(rebuild)
+script.on_configuration_changed(function(data)
+  rebuild()
+  Review.configuration_changed(data)
+end)
 script.on_load(register_dispatchers)
 
-local function built(entity)
+local function built(entity, event)
+  if entity.type == "entity-ghost" then
+    Construction.admit(entity, event)
+    return
+  end
+  if entity.type ~= "train-stop" and not Construction.admit(entity, event) then return end
   if entity.name == GATE then
     Gate.register(entity)
   elseif entity.name == ASSEMBLING then
@@ -124,9 +146,9 @@ local function built(entity)
   end
 end
 
-local function removed(entity)
+local function removed(entity, died)
   if entity.name == GATE then
-    Gate.removed(entity, gate_removed)
+    Gate.removed(entity, gate_removed, died)
   elseif entity.name == SITE or entity.name == ASSEMBLING then
     Construction.removed(entity)
   else
@@ -142,7 +164,7 @@ for _, event in pairs({
   defines.events.script_raised_revive
 }) do
   script.on_event(event, function(event_data)
-    built(event_data.entity)
+    built(event_data.entity, event_data)
   end, BUILT)
 end
 
@@ -154,7 +176,7 @@ for _, event in pairs({
   defines.events.on_space_platform_mined_entity
 }) do
   script.on_event(event, function(event_data)
-    removed(event_data.entity)
+    removed(event_data.entity, event_data.name == defines.events.on_entity_died)
   end, REMOVED)
 end
 
@@ -194,10 +216,14 @@ script.on_nth_tick(UPDATE_TICKS, function()
     end
   end
   Gui.update()
+  Review.update()
 end)
 -- Gates fed in full run their steady draw without the script (scripts/power_bank.lua, direct mode);
 -- this checks the network gave it.
-script.on_nth_tick(60, Gate.check_power)
+script.on_nth_tick(60, function()
+  Gate.check_power()
+  Progression.discover()
+end)
 script.on_nth_tick(Gate.TRANSFER_TICKS, function()
   Gate.update(Transfer.start)
   Railway.check()
@@ -206,6 +232,7 @@ end)
 -- only while someone travels, and so is a closing veil's fade, only while one fades.
 script.on_event(defines.events.on_tick, function()
   Gate.collect()
+  Gate.tick()
   if (storage.transfers and next(storage.transfers)) or (storage.exits and next(storage.exits)) then
     Transfer.update()
   end
@@ -215,9 +242,16 @@ script.on_event(defines.events.on_tick, function()
   if storage.veil_fades and next(storage.veil_fades) then
     Gate.fade_veils()
   end
+  if Hazards.pending() then
+    Hazards.update()
+  end
 end)
 
-script.on_event({defines.events.on_cutscene_cancelled, defines.events.on_cutscene_finished}, Transfer.on_cutscene_cancelled)
+script.on_event({defines.events.on_cutscene_cancelled, defines.events.on_cutscene_finished}, function(event_data)
+  if not Riders.reshow(event_data) then
+    Transfer.on_cutscene_cancelled(event_data)
+  end
+end)
 script.on_event(defines.events.on_gui_opened, Gui.on_opened)
 -- A gate's station renamed (by a mod, or from an old save's train stop window) renames the gate; any train-stop rename can
 -- create or resolve a station-name collision with a gate.
@@ -234,31 +268,62 @@ script.on_event(defines.events.on_entity_renamed, function(event_data)
   end
 end)
 script.on_event(defines.events.on_gui_closed, Gui.on_closed)
-script.on_event(defines.events.on_gui_click, Gui.on_click)
+script.on_event(defines.events.on_gui_click, function(event_data)
+  if not Review.on_click(event_data) then Gui.on_click(event_data) end
+end)
 script.on_event(defines.events.on_gui_text_changed, Gui.on_text_changed)
 script.on_event(defines.events.on_gui_confirmed, Gui.on_confirmed)
 script.on_event(defines.events.on_gui_selection_state_changed, Gui.on_selection_changed)
 script.on_event(defines.events.on_gui_elem_changed, Gui.on_elem_changed)
-script.on_event(defines.events.on_gui_checked_state_changed, Gui.on_checked)
+script.on_event(defines.events.on_gui_checked_state_changed, function(event_data)
+  if not Review.on_checked(event_data) then Gui.on_checked(event_data) end
+end)
+script.on_event(defines.events.on_runtime_mod_setting_changed, Review.setting_changed)
+script.on_event(defines.events.on_gui_switch_state_changed, Gui.on_switch)
 script.on_event(defines.events.on_player_changed_surface, Gui.on_surface_changed)
 script.on_event(defines.events.on_player_controller_changed, function(event_data)
   Gui.on_controller_changed(event_data)
-  Transfer.on_controller_changed(event_data)
+  if not Riders.reshow(event_data) then
+    Transfer.on_controller_changed(event_data)
+  end
 end)
-script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, Gui.on_display_changed)
+script.on_event(defines.events.on_pre_player_left_game, Riders.disconnect)
+script.on_event(defines.events.on_player_joined_game, function(event_data)
+  Riders.reshow(event_data)
+  Review.joined(event_data)
+end)
+script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, function(event)
+  Gui.on_display_changed(event)
+  local player = game.get_player(event.player_index)
+  if player then Review.fit(player) end
+end)
 script.on_event(defines.events.on_research_finished, function()
   Gui.update()
 end)
 script.on_event(defines.events.on_pre_surface_deleted, function(event_data)
   Construction.surface_deleted(event_data.surface_index)
-  Gate.surface_deleted(event_data.surface_index, gate_removed)
+  Gate.surface_deleted(event_data.surface_index, function(id, record)
+    gate_removed(id, record, event_data.surface_index)
+  end)
   Destinations.clear_cache()
+end)
+script.on_event(defines.events.on_force_created, function(event_data)
+  Transfer.on_force_created(event_data)
+  Progression.apply_settings()
+end)
+script.on_event(defines.events.on_forces_merging, function(event)
+  -- Keep installed station layouts and their controls usable by the surviving force.
+  for name, tech in pairs(event.source.technologies) do
+    if name:sub(1, 13) == "bte-stargate-" and tech.researched then
+      event.destination.technologies[name].researched = true
+    end
+  end
 end)
 script.on_event(defines.events.on_surface_deleted, function()
   Destinations.clear_cache()
 end)
-script.on_event(defines.events.on_forces_merging, function(event_data)
-  Gate.forces_merging(event_data.source, event_data.destination)
+script.on_event(defines.events.on_forces_merged, function()
+  Progression.discover()
   Destinations.clear_cache()
   Routes.invalidate()
 end)
@@ -267,161 +332,5 @@ end)
 -- (and the demo video director in media-posts/, which pairs a gate on camera).
 if script.active_mods["bte-stargate-runtime-test"] or script.active_mods["bte-stargate-ltn-test"]
   or script.active_mods["bte-stargate-cybersyn-test"] or script.active_mods["bte-video-director"] then
-  -- A chunk list ({{x, y}, ...}) as a "charted" check for Destinations, or nil.
-  local function charted_set(charted)
-    if not charted then
-      return nil
-    end
-    local set = {}
-    for _, chunk in pairs(charted) do
-      set[chunk[1] .. "," .. chunk[2]] = true
-    end
-    return function(_, chunk) return set[chunk.x .. "," .. chunk.y] == true end
-  end
-
-  remote.add_interface("bte-stargate-test", {
-    set_name = function(id, name)
-      Gate.set_name(Gate.get(id), name)
-    end,
-    -- The gate networks Cybersyn 2 sees, as surface name to the name of its network's first surface.
-    -- The trains Cybersyn 2 has handed over that are still on their way, or were lost.
-    cybersyn_records = function()
-      local count = 0
-      local cs = storage.cybersyn
-      for _, list in pairs({cs and cs.trains or {}, cs and cs.moving or {}, cs and cs.failed or {}}) do
-        for _ in pairs(list) do
-          count = count + 1
-        end
-      end
-      return count
-    end,
-    cybersyn_networks = function()
-      local result = {}
-      for surface, root in pairs(storage.cybersyn and storage.cybersyn.networks or {}) do
-        result[game.get_surface(surface).name] = game.get_surface(root).name
-      end
-      return result
-    end,
-    ltn_links = function()
-      return table_size(storage.ltn and storage.ltn.links or {})
-    end,
-    ltn_records = function()
-      local ltn = storage.ltn
-      return table_size(ltn and ltn.homes or {}) + table_size(ltn and ltn.moving or {})
-    end,
-    state = function(id)
-      local record = Gate.get(id)
-      return record and {name = record.name, partner = record.partner, enabled = record.enabled, open = record.open}
-    end,
-    pair = function(a, b)
-      return Gate.pair(Gate.get(a), b and Gate.get(b))
-    end,
-    can_pair = function(force)
-      return Gate.can_pair(game.forces[force])
-    end,
-    can_station = function(force)
-      return Railway.can_enable(game.forces[force])
-    end,
-    rebuild = rebuild,
-    force_legacy_state = function(a, b, mode)
-      local ra, rb = Gate.get(a), b and Gate.get(b) or nil
-      if ra and rb then
-        ra.partner, rb.partner = b, a
-      end
-      if ra and mode then
-        ra.railway = mode
-      end
-    end,
-    set_enabled = function(id, enabled)
-      Gate.set_enabled(Gate.get(id), enabled)
-    end,
-    set_keep_charged = function(id, keep)
-      Gate.set_keep_charged(Gate.get(id), keep)
-    end,
-    rail_transfers = function()
-      return #storage.rail_transfers
-    end,
-    rail_guards = function()
-      return table_size(storage.rail_guard or {})
-    end,
-    active_gates = function()
-      return table_size(storage.active_gates or {})
-    end,
-    exits = function()
-      return table_size(storage.exits or {})
-    end,
-    keep_charged = function(id)
-      local record = Gate.get(id)
-      return record and record.keep_charged == true
-    end,
-    write_condition_values = function(id, signal, comparator_index, constant_text)
-      Gui.write_condition_values(Gate.get(id), signal, comparator_index, constant_text)
-    end,
-    set_station = function(id, mode)
-      return Railway.set_mode(Gate.get(id), mode)
-    end,
-    -- Makes a station gate look built by an earlier layout: no hidden rails, the station at the ring.
-    forget_layout = function(id)
-      local record = Gate.get(id)
-      for _, rail in pairs(record.rails) do
-        if rail.valid and rail.name == "bte-stargate-rail-hidden" then
-          rail.destroy()
-        end
-      end
-      record.station.teleport({record.station.position.x, record.station.position.y - 4})
-      record.rail_layout = nil
-    end,
-    station = function(id)
-      return Railway.station(Gate.get(id))
-    end,
-    can_enter = function(entity, id)
-      return Transfer.can_enter(entity, {entity = {unit_number = id}})
-    end,
-    mark_arrived = function(entity, id)
-      Transfer.mark_arrived(entity, Gate.get(id).entity)
-    end,
-    is_open = function(id)
-      return Gate.is_open(Gate.get(id))
-    end,
-    circuit_allows = function(id)
-      return Gate.circuit_allows(Gate.get(id))
-    end,
-    charge = function(id)
-      return Gate.charge(Gate.get(id))
-    end,
-    -- Empties the store and returns what arrived from the network in the last update.
-    take_charge = function(id)
-      return Gate.take_charge(Gate.get(id))
-    end,
-    set_charge = function(id, joules)
-      local store = Gate.get(id).bank
-      store.charge = joules
-      store.decay_from = nil
-    end,
-    bank = function(id)
-      return Gate.get(id).bank
-    end,
-    power_flow = function(id)
-      return Gate.power_flow(Gate.get(id))
-    end,
-    destinations = function(force)
-      local names = {}
-      for _, surface in pairs(Destinations.surfaces(game.forces[force])) do
-        names[#names + 1] = surface.name
-      end
-      return names
-    end,
-    -- `charted`, if given, lists the chunks to treat as charted ({{x, y}, ...}); headless runs never chart.
-    uncharted_candidates = function(force, surface, charted)
-      return Destinations.candidate_count(game.forces[force], game.get_surface(surface), charted_set(charted))
-    end,
-    random_location = function(force, surface, name, charted)
-      local position = Destinations.location(game.forces[force], game.get_surface(surface), name, charted_set(charted))
-      return position and {x = position.x or position[1], y = position.y or position[2]}
-    end,
-    destination = function(id, x, y)
-      local surface, position = Gate.destination(Gate.get(id), {x = x, y = y})
-      return surface and {surface = surface.name, x = position.x or position[1], y = position.y or position[2]}
-    end
-  })
+  require("scripts.test_interface")(rebuild)
 end
