@@ -9,8 +9,22 @@ local Riders = require("scripts.rail_riders")
 local Routes = require("scripts.routes")
 local Review = require("scripts.settings_review")
 
+---@param rebuild fun()
 return function(rebuild)
+  ---@class StationTestGate : StargateRecord
+  ---@field station LuaEntity
+  ---@field rails LuaEntity[]
+
+  -- Mutating test calls require a live fixture. State queries can also probe removed gates.
+  ---@param id integer
+  ---@return StargateRecord
+  local function fixture(id)
+    return assert(Gate.get(id))
+  end
+
   -- A chunk list ({{x, y}, ...}) as a "charted" check for Destinations, or nil.
+  ---@param charted integer[][]?
+  ---@return GateCharted?
   local function charted_set(charted)
     if not charted then
       return nil
@@ -19,12 +33,16 @@ return function(rebuild)
     for _, chunk in pairs(charted) do
       set[chunk[1] .. "," .. chunk[2]] = true
     end
+    ---@param chunk GateChunk
+    ---@return boolean
     return function(_, chunk) return set[chunk.x .. "," .. chunk.y] == true end
   end
 
   remote.add_interface("bte-stargate-test", {
+    ---@param id integer
+    ---@param name string
     set_name = function(id, name)
-      Gate.set_name(Gate.get(id), name)
+      Gate.set_name(fixture(id), name)
     end,
     -- The gate networks Cybersyn 2 sees, as surface name to the name of its network's first surface.
     -- The trains Cybersyn 2 has handed over that are still on their way, or were lost.
@@ -41,7 +59,7 @@ return function(rebuild)
     cybersyn_networks = function()
       local result = {}
       for surface, root in pairs(storage.cybersyn and storage.cybersyn.networks or {}) do
-        result[game.get_surface(surface).name] = game.get_surface(root).name
+        result[game.surfaces[surface].name] = game.get_surface(root).name
       end
       return result
     end,
@@ -52,6 +70,8 @@ return function(rebuild)
       local ltn = storage.ltn
       return table_size(ltn and ltn.homes or {}) + table_size(ltn and ltn.moving or {})
     end,
+    ---@param id integer
+    ---@return GateTestState?
     state = function(id)
       local record = Gate.get(id)
       return record and {name = record.name, partner = record.partner, enabled = record.enabled, open = record.open,
@@ -60,20 +80,33 @@ return function(rebuild)
         last_shutdown = record.last_shutdown, railway = record.railway, receiving = record.receiving,
         console = record.console and record.console.valid and record.console.color or nil}
     end,
+    ---@param a integer
+    ---@param b integer?
+    ---@return boolean,LocalisedString?
     pair = function(a, b)
-      return Gate.pair(Gate.get(a), b and Gate.get(b))
+      return Gate.pair(fixture(a), b and Gate.get(b))
     end,
+    ---@param id integer
+    ---@param duplex boolean
+    ---@return boolean,LocalisedString?
     set_duplex = function(id, duplex)
-      return Gate.direction(Gate.get(id), duplex)
+      return Gate.direction(fixture(id), duplex)
     end,
+    ---@param id integer
+    ---@param ticks integer
     elapsed = function(id, ticks)
       local link = Gate.get(id).link
       link.opened = game.tick - ticks
     end,
+    ---@param force string
+    ---@return boolean
     can_station = function(force)
       return Railway.can_enable(game.forces[force])
     end,
     rebuild = rebuild,
+    ---@param a integer
+    ---@param b integer?
+    ---@param mode GateLayout?
     force_legacy_state = function(a, b, mode)
       local ra, rb = Gate.get(a), b and Gate.get(b) or nil
       if ra and rb then
@@ -86,11 +119,16 @@ return function(rebuild)
         storage.addresses[record.id], record.id = nil, nil
       end
     end,
+    ---@param id integer
+    ---@param enabled boolean
+    ---@return boolean,LocalisedString?
     set_enabled = function(id, enabled)
-      return Gate.set_enabled(Gate.get(id), enabled)
+      return Gate.set_enabled(fixture(id), enabled)
     end,
+    ---@param id integer
+    ---@param keep boolean
     set_keep_charged = function(id, keep)
-      Gate.set_keep_charged(Gate.get(id), keep)
+      Gate.set_keep_charged(fixture(id), keep)
     end,
     rail_transfers = function()
       return #storage.rail_transfers
@@ -119,6 +157,7 @@ return function(rebuild)
     rider_disconnect = Riders.disconnect,
     rider_reconnect = Riders.reshow,
     -- Takes parking slots until `leave` are free, or gives back those taken (`leave` nil).
+    ---@param leave integer?
     hog_slots = function(leave)
       local pool = storage.rail_slots
       if leave then
@@ -131,6 +170,8 @@ return function(rebuild)
       end
     end,
     -- The carriages parked in limbo by transfers out of or into a gate on surface `name`.
+    ---@param name string
+    ---@return LuaEntity[]
     parked = function(name)
       local cars = {}
       for _, transfer in pairs(storage.rail_transfers) do
@@ -154,30 +195,51 @@ return function(rebuild)
     exits = function()
       return table_size(storage.exits or {})
     end,
+    ---@param id integer
+    ---@return boolean?
     keep_charged = function(id)
       local record = Gate.get(id)
       return record and record.keep_charged == true
     end,
     -- Circuit settings as the window sets them: "address_on" or "read_on" to a boolean, or "signal"
     -- with a key (G or an output) and a SignalID, nil to clear it.
+    ---@param id integer
+    ---@param field string
+    ---@param value Any?
+    ---@param signal SignalID?
     set_circuit = function(id, field, value, signal)
       local record = Gate.get(id)
-      if field == "signal" then Circuits.set_signal(record, value, signal) else record[field] = value end
+      if field == "signal" then
+        ---@cast value string
+        Circuits.set_signal(fixture(id), value, signal)
+      else
+        record[field] = value
+      end
     end,
+    ---@param id integer
+    ---@param signal SignalID?
+    ---@param comparator_index integer
+    ---@param constant_text string
+    ---@param key string
     write_condition_values = function(id, signal, comparator_index, constant_text, key)
-      Gui.write_condition_values(Gate.get(id), signal, comparator_index, constant_text, key)
+      Gui.write_condition_values(fixture(id), signal, comparator_index, constant_text, key)
       -- Tests write a condition to use it, as a player ticks its box.
-      Gui.use_condition(Gate.get(id), key or "activate", true)
+      Gui.use_condition(fixture(id), key or "activate", true)
     end,
     selection_changed = Gui.on_selection_changed,
     -- Opens a gate's window as a click would; graphics probes screenshot it.
+    ---@param player_index integer
+    ---@param id integer
     open_window = function(player_index, id)
       Gui.on_opened({player_index = player_index, entity = Gate.get(id).entity})
     end,
     -- Answers the settings review for a force without a player.
+    ---@param states GateSettings
+    ---@return LocalisedString[]
     review_changes = function(states)
       return Review.changes(states)
     end,
+    ---@param states GateSettings
     review_apply = function(states)
       Review.apply(states)
     end,
@@ -185,6 +247,8 @@ return function(rebuild)
       Review.cancel()
       return storage.review_held == nil
     end,
+    ---@param key string
+    ---@param value Any?
     set_setting = function(key, value)
       local states = {}
       for _, k in ipairs({"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited"}) do
@@ -197,6 +261,7 @@ return function(rebuild)
       return table_size(storage.downgrades or {})
     end,
     -- on: true to spare every burst, or a list of the only surface names where it stays deadly.
+    ---@param on boolean|table<integer,boolean>|string[]
     harmless_kawoosh = function(on)
       if type(on) == "table" then
         local set = {}
@@ -206,8 +271,14 @@ return function(rebuild)
       storage.test_harmless_kawoosh = on or nil
     end,
     -- Ticks a checkbox or presses a button in the settings review through its real handlers.
+    ---@param player_index integer
+    ---@param name string
+    ---@param state boolean?
+    ---@return boolean
     review_gui = function(player_index, name, state)
       local window = game.get_player(player_index).gui.screen.bte_stargate_review_window
+      ---@param element LuaGuiElement
+      ---@return LuaGuiElement?
       local function find(element)
         if element.name == name then return element end
         for _, child in pairs(element.children) do
@@ -224,23 +295,31 @@ return function(rebuild)
       end
       return Review.on_click(event)
     end,
+    ---@param player_index integer
     show_review = function(player_index)
       local states = {}
       for _, key in ipairs({"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited"}) do
         states[key] = settings.global["bte-stargate-" .. key].value
       end
-      Review.show(game.get_player(player_index), states)
+      Review.show(game.players[player_index], states)
     end,
     -- As if changed under Mod settings by a player.
+    ---@param key string
+    ---@param value Any?
     change_setting = function(key, value)
       settings.global["bte-stargate-" .. key] = {value = value}
     end,
+    ---@param id integer
+    ---@param mode GateLayout?
+    ---@return boolean,LocalisedString?
     set_station = function(id, mode)
-      return Railway.set_mode(Gate.get(id), mode)
+      return Railway.set_mode(fixture(id), mode)
     end,
     -- Makes a station gate look built by an earlier layout: no hidden rails, the station at the ring.
+    ---@param id integer
     forget_layout = function(id)
       local record = Gate.get(id)
+      ---@cast record StationTestGate
       for _, rail in pairs(record.rails) do
         if rail.valid and rail.name == "bte-stargate-rail-hidden" then
           rail.destroy()
@@ -249,23 +328,38 @@ return function(rebuild)
       record.station.teleport({record.station.position.x, record.station.position.y - 4})
       record.rail_layout = nil
     end,
+    ---@param id integer
+    ---@return LuaEntity?
     station = function(id)
-      return Railway.station(Gate.get(id))
+      return Railway.station(fixture(id))
     end,
+    ---@param entity LuaEntity
+    ---@param id integer
+    ---@return boolean
     can_enter = function(entity, id)
       return Transfer.can_enter(entity, {entity = {unit_number = id}})
     end,
+    ---@param entity LuaEntity
+    ---@param id integer
     mark_arrived = function(entity, id)
       Transfer.mark_arrived(entity, Gate.get(id).entity)
     end,
+    ---@param id integer
+    ---@return boolean?
     is_open = function(id)
-      return Gate.is_open(Gate.get(id))
+      return Gate.is_open(fixture(id))
     end,
     -- Reads or writes one field of a gate's record, for audits of internal state.
+    ---@param id integer
+    ---@param key string
+    ---@return unknown
     field = function(id, key)
       local record = Gate.get(id)
       return record and record[key]
     end,
+    ---@param id integer
+    ---@param key string
+    ---@param value Any?
     set_field = function(id, key, value)
       Gate.get(id)[key] = value
     end,
@@ -277,35 +371,53 @@ return function(rebuild)
       end
       return list
     end,
+    ---@param id integer
+    ---@param signal SignalID?
+    ---@return number?
     circuit_input = function(id, signal)
-      return Circuits.input(Gate.get(id), signal)
+      return Circuits.input(fixture(id), signal)
     end,
+    ---@param id integer
+    ---@return {activate:CircuitCondition?,deactivate:CircuitCondition?}
     circuits_init = function(id)
-      Circuits.init(Gate.get(id))
+      Circuits.init(fixture(id))
       local record = Gate.get(id)
+      ---@cast record -nil
       return {activate = record.activate, deactivate = record.deactivate}
     end,
     enforce = function()
       Review.enforce()
     end,
+    ---@param id integer
+    ---@return number
     charge = function(id)
-      return Gate.charge(Gate.get(id))
+      return Gate.charge(fixture(id))
     end,
     -- Empties the store and returns what arrived from the network in the last update.
+    ---@param id integer
+    ---@return number
     take_charge = function(id)
-      return Gate.take_charge(Gate.get(id))
+      return Gate.take_charge(fixture(id))
     end,
+    ---@param id integer
+    ---@param joules number
     set_charge = function(id, joules)
       local store = Gate.get(id).bank
       store.charge = joules
       store.decay_from = nil
     end,
+    ---@param id integer
+    ---@return GateBank
     bank = function(id)
       return Gate.get(id).bank
     end,
+    ---@param id integer
+    ---@return {tick:integer,upkeep:number,leak:number,charging:number}
     power_flow = function(id)
-      return Gate.power_flow(Gate.get(id))
+      return Gate.power_flow(fixture(id))
     end,
+    ---@param force string
+    ---@return string[]
     destinations = function(force)
       local names = {}
       for _, surface in pairs(Destinations.surfaces(game.forces[force])) do
@@ -314,15 +426,29 @@ return function(rebuild)
       return names
     end,
     -- `charted`, if given, lists the chunks to treat as charted ({{x, y}, ...}); headless runs never chart.
+    ---@param force string
+    ---@param surface string
+    ---@param charted integer[][]?
+    ---@return integer
     uncharted_candidates = function(force, surface, charted)
-      return Destinations.candidate_count(game.forces[force], game.get_surface(surface), charted_set(charted))
+      return Destinations.candidate_count(game.forces[force], game.surfaces[surface], charted_set(charted))
     end,
+    ---@param force string
+    ---@param surface string
+    ---@param name string?
+    ---@param charted integer[][]?
+    ---@return {x:number,y:number}?
     random_location = function(force, surface, name, charted)
-      local position = Destinations.location(game.forces[force], game.get_surface(surface), name, charted_set(charted))
+      local position = Destinations.location(game.forces[force], game.surfaces[surface], name, charted_set(charted))
       return position and {x = position.x or position[1], y = position.y or position[2]}
     end,
+    ---@param id integer
+    ---@param x number
+    ---@param y number
+    ---@return {surface:string,x:number,y:number}?
     destination = function(id, x, y)
-      local surface, position = Gate.destination(Gate.get(id), {x = x, y = y})
+      local surface, position = Gate.destination(fixture(id), {x = x, y = y})
+      ---@cast position -nil
       return surface and {surface = surface.name, x = position.x or position[1], y = position.y or position[2]}
     end
   })

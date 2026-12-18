@@ -19,10 +19,17 @@ if CLIP.scene then
   return
 end
 
+---@param from MapPosition.struct
+---@param to MapPosition.struct
+---@param rate number
+---@return MapPosition.struct
 local function ease_to(from, to, rate)
   return {x = from.x + (to.x - from.x) * rate, y = from.y + (to.y - from.y) * rate}
 end
 
+---@param p LuaPlayer
+---@param surface LuaSurface|string
+---@param on boolean
 local function blackout(p, surface, on)
   if storage.black and (not on or storage.black_surface ~= surface) then
     storage.black.destroy()
@@ -35,6 +42,7 @@ local function blackout(p, surface, on)
   end
 end
 
+---@param p LuaPlayer
 local function hide_gui(p)
   local v = p.game_view_settings
   for _, key in pairs{"show_controller_gui", "show_minimap", "show_research_info", "show_side_menu",
@@ -52,6 +60,7 @@ local function hide_gui(p)
   end
 end
 
+---@param name string
 local function event(name)
   if not storage.events[name] then
     storage.events[name] = storage.n
@@ -60,8 +69,11 @@ local function event(name)
 end
 
 -- The far end of `loco`'s train: the carriage that goes into a gate last.
+---@param loco LuaEntity
+---@return LuaEntity?
 local function tail_of(loco)
   local train = loco.train
+  ---@cast train -nil
   return train.front_stock == loco and train.back_stock or train.front_stock
 end
 
@@ -72,6 +84,7 @@ local function track()
     if ev.sent and not ev.stopped and loco.train.state == defines.train_state.wait_station then
       event("stopped")
       local t = loco.train
+      ---@cast t -nil
       log("DIRECTOR at " .. tostring(t.station and t.station.backer_name) .. " fluid " .. t.get_fluid_count() .. " " .. serpent.line(loco.position))
       storage.tail = tail_of(loco)
     elseif ev.stopped and not ev.loaded and loco.train.state == defines.train_state.on_the_path then
@@ -118,11 +131,14 @@ local function current_shot()
 end
 
 -- Where the camera aims: just ahead of the locomotive, or the shot's hold point while it holds.
+---@param shot GateShot
+---@return MapPosition.struct?
 local function target(shot)
   local loco = storage.loco
   if not (loco and loco.valid and loco.surface.name == shot.surface) or shot.hold_only then
     return shot.hold
   end
+  ---@cast shot GateShot
   local p = loco.position
   local last = storage.last or p
   local vx, vy = p.x - last.x, p.y - last.y
@@ -164,6 +180,7 @@ script.on_event(defines.events.on_tick, function()
     local train = game.train_manager.get_train_by_id(CLIP.train)
     -- Empty (its fluid wagons arrive full of molten iron), so it stops to fill up at its export
     -- station on Vulcanus instead of going straight back through the gate.
+    ---@cast train -nil
     for _, wagon in pairs(train.fluid_wagons) do
       wagon.clear_fluid_inside()
     end
@@ -178,6 +195,7 @@ script.on_event(defines.events.on_tick, function()
   local second = CLIP.second
   if second and n == second.at then
     local train = game.train_manager.get_train_by_id(second.train)
+    ---@cast train -nil
     for _, wagon in pairs(train.fluid_wagons) do
       wagon.clear_fluid_inside()
     end
@@ -214,7 +232,7 @@ script.on_event(defines.events.on_tick, function()
     end
     storage.shot, storage.last = shot, nil
   end
-  local aim = target(shot)
+  local aim = assert(target(shot))
   -- After a hold, ease in slowly over `glide` ticks rather than snapping onto the train.
   local rate = shot.ease or 0.06
   if shot.hold_ticks then

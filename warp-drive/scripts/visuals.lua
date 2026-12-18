@@ -8,6 +8,10 @@
 --
 -- Sheets and frame counts come from tools/sprites/models/warp-drive.js, where one 16-frame loop
 -- lasts 64 ticks (0.25 frames per tick).
+---@class WarpGlow : LuaRenderObject
+---@field animation_speed number
+---@field animation_offset number
+
 local Visuals = {}
 
 local PREFIX = "bte-warp-drive-"
@@ -31,6 +35,7 @@ local CHARGING_MIN_GLOW = 0.7
 -- Speed or brightness changes smaller than this are not worth reissuing.
 local CHANGE_TOLERANCE = 0.02
 
+---@param record WarpRecord
 local function destroy_objects(record)
   for _, field in pairs({"visual_interior", "visual_glow"}) do
     local object = record[field]
@@ -43,6 +48,7 @@ end
 
 --- Removes the overlays and forgets their state, so the next update recreates them; used on
 --- removal and after configuration changes, which may replace the animation prototypes.
+---@param record WarpRecord
 function Visuals.reset(record)
   if not record then
     return
@@ -54,6 +60,8 @@ function Visuals.reset(record)
   record.visual_activation_until = nil -- legacy field from the separate activation overlay
 end
 
+---@param record WarpRecord
+---@return string
 local function wanted_state(record)
   if record.state == "warp" then
     return "warp"
@@ -65,10 +73,21 @@ end
 
 -- LuaRendering shows frame (tick * speed + offset) modulo the frame count. Keeping the frame at
 -- `tick` where it was when the speed changes avoids a jump.
+---@param frame number
+---@param speed number
+---@param frames integer
+---@return number
 local function offset_for(frame, speed, frames)
   return (frame - game.tick * speed) % frames
 end
 
+---@param record WarpRecord
+---@param state string
+---@param suffix string
+---@param speed number
+---@param offset number
+---@param tint Color?
+---@return LuaRenderObject
 local function draw(record, state, suffix, speed, offset, tint)
   local entity = record.entity
   return rendering.draw_animation({
@@ -82,6 +101,9 @@ local function draw(record, state, suffix, speed, offset, tint)
   })
 end
 
+---@param state string
+---@param level number
+---@return Color
 local function glow_tint(state, level)
   local color = STATES[state].color or {1, 1, 1}
   return {r = color[1] * level, g = color[2] * level, b = color[3] * level, a = level}
@@ -89,6 +111,8 @@ end
 
 --- Brings the overlays in line with the record's state. `level` (0 to 1) is charging progress,
 --- or detector power while researching; it speeds up and brightens the charging or detecting overlay.
+---@param record WarpRecord
+---@param level number
 function Visuals.update(record, level)
   local entity = record.entity
   if not entity or not entity.valid then
@@ -124,6 +148,8 @@ function Visuals.update(record, level)
   end
   if math.abs(speed - record.visual_speed) > CHANGE_TOLERANCE * record.visual_speed then
     local glow = record.visual_glow
+    -- Both values are present on animation render objects.
+    ---@cast glow WarpGlow
     local frame = game.tick * glow.animation_speed + glow.animation_offset
     local offset = offset_for(frame, speed, config.frames)
     for _, object in pairs({record.visual_interior, glow}) do

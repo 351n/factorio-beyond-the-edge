@@ -2,6 +2,152 @@ local Anomalies = require("scripts.anomalies")
 local Shockwaves = require("scripts.shockwaves")
 local Visuals = require("scripts.visuals")
 
+---@alias WarpMode 'warp'|'detector'
+
+---@alias WarpPhase 'idle'|'charging'|'warp'|'cooldown'|'detecting'|'detector-offline'
+
+---@class WarpConditionInput
+---@field enabled boolean?
+---@field first_signal SignalID?
+---@field second_signal SignalID?
+---@field comparator string?
+---@field constant integer?
+
+---@class WarpTags
+---@field bte_warp_drive_activate WarpConditionInput?
+---@field bte_warp_drive_deactivate WarpConditionInput?
+---@field bte_warp_drive_detector_start WarpConditionInput?
+---@field bte_warp_drive_detector_stop WarpConditionInput?
+---@field bte_warp_drive_output_warp_enabled boolean?
+---@field bte_warp_drive_output_distance_enabled boolean?
+---@field bte_warp_drive_output_speed_enabled boolean?
+---@field bte_warp_drive_output_charge_enabled boolean?
+---@field bte_warp_drive_output_tachyon_density_enabled boolean?
+---@field bte_warp_drive_mode WarpMode?
+---@field bte_warp_drive_output_warp_signal SignalID?
+---@field bte_warp_drive_output_distance_signal SignalID?
+---@field bte_warp_drive_output_speed_signal SignalID?
+---@field bte_warp_drive_output_charge_signal SignalID?
+---@field bte_warp_drive_output_tachyon_density_signal SignalID?
+
+---@class WarpCondition : WarpConditionInput
+---@field enabled boolean
+---@field first_signal SignalID?
+---@field second_signal SignalID?
+---@field comparator string
+---@field constant integer
+
+---@class WarpBounds
+---@field left number
+---@field right number
+---@field top number
+---@field bottom number
+---@field platform_top number
+---@field has_foundation boolean
+---@field asteroid_strip BoundingBox
+
+---@class WarpRecord
+---@field entity LuaEntity
+---@field surface LuaSurface|false|nil
+---@field platform LuaSpacePlatform|false|nil
+---@field platform_index integer
+---@field cooldown_until integer
+---@field state WarpPhase
+---@field mode WarpMode
+---@field direction number
+---@field activate WarpCondition
+---@field deactivate WarpCondition
+---@field detector_start WarpCondition
+---@field detector_stop WarpCondition
+---@field detector_on boolean
+---@field output_warp_enabled boolean
+---@field output_charge_enabled boolean
+---@field output_tachyon_density_enabled boolean
+---@field output_distance_enabled boolean
+---@field output_speed_enabled boolean
+---@field output_warp_signal SignalID
+---@field output_charge_signal SignalID
+---@field output_tachyon_density_signal SignalID
+---@field output_distance_signal SignalID
+---@field output_speed_signal SignalID
+---@field bank PowerBankState?
+---@field power_options PowerBankOptions?
+---@field power_options_buf PowerBankOptions?
+---@field animation LuaEntity?
+---@field circuit_output LuaEntity?
+---@field wired_output LuaEntity?
+---@field detector LuaEntity?
+---@field support LuaEntity?
+---@field charge LuaEntity?
+---@field field_hum LuaEntity?
+---@field power LuaEntity?
+---@field output_section LuaLogisticSection?
+---@field last_signals table<string,number>?
+---@field last_distance number?
+---@field warp_level number?
+---@field requested_warp_level number?
+---@field detector_power number?
+---@field detector_power_ratio number?
+---@field support_power number?
+---@field support_demand_watts number?
+---@field power_input_count number?
+---@field power_sample_watts number?
+---@field power_sample_support_watts number?
+---@field reserve_energy number?
+---@field migrated_reserve_energy number?
+---@field support_sample_demand_watts number?
+---@field support_sample_joules number?
+---@field support_sample_watts number?
+---@field warp_target number?
+---@field support_check_after integer?
+---@field speed_exit_at integer?
+---@field warp_sound_next_tick integer?
+---@field warp_background_sound_index integer?
+---@field charge_sound_next_tick integer?
+---@field charge_sound_step integer?
+---@field power_network_id integer?
+---@field practical_cached boolean?
+---@field power_disabled boolean?
+---@field power_idled boolean?
+---@field bounds_dirty boolean?
+---@field asteroid_sweep boolean?
+---@field name_tagged boolean?
+---@field last_exit_reason string?
+---@field warp_warning 'power'|'speed'|nil
+---@field power_mode 'experimental'|'practical'|nil
+---@field warp_ramp_state 'stabilizing'|'reserve'|'power-limited'|'accelerating'|'engine-limited'|nil
+---@field lightning_bounds WarpBounds?
+---@field anomaly_bounds WarpBounds?
+---@field anomalies WarpAnomaly[]?
+---@field anomaly_tick integer?
+---@field anomaly_field_since integer?
+---@field anomaly_field_until integer?
+---@field shockwave_tick integer?
+---@field shockwaves_sent integer?
+---@field last_arc_spike integer?
+---@field visual_activation_until integer?
+---@field shockwave_reach number?
+---@field next_charge_arc_tick number?
+---@field visual_glow_level number?
+---@field visual_speed number?
+---@field shockwaves WarpRing[]?
+---@field arc_spike_ready integer[]?
+---@field arc_spike_target integer[]?
+---@field visual_glow LuaRenderObject?
+---@field visual_interior LuaRenderObject?
+---@field visual_state string?
+
+---@class LegacyWarpRecord : WarpRecord
+---@field enabled boolean?
+---@field circuit_enabled boolean?
+---@field empty_engage_signal_migrated boolean?
+---@field output_detector_power_enabled boolean?
+---@field circuit_first_signal SignalID?
+---@field circuit_second_signal SignalID?
+---@field output_detector_power_signal SignalID?
+---@field circuit_comparator string?
+---@field circuit_constant integer?
+
 local Drive = {}
 
 local DRIVE_NAME = "bte-warp-drive-controller"
@@ -81,6 +227,7 @@ function Drive.init_storage()
   storage.drives = storage.drives or {}
 end
 
+---@return table<integer,WarpRecord>
 function Drive.records()
   Drive.init_storage()
   return storage.drives
@@ -88,6 +235,7 @@ end
 
 -- Drives needing per-tick work (charging/probing bank, shockwaves, anomalies, or active warp).
 -- Built lazily so saves reloaded without a version bump migrate on their first tick.
+---@return table<integer,WarpRecord>
 function Drive.active_records()
   local active = storage.active_drives
   if not active then
@@ -100,27 +248,35 @@ function Drive.active_records()
   return active
 end
 
+---@param record WarpRecord
 function Drive.wake(record)
   if record and record.platform_index then
     Drive.active_records()[record.platform_index] = record
   end
 end
 
+---@param record WarpRecord
 function Drive.sleep(record)
   if record and record.platform_index and storage.active_drives then
     storage.active_drives[record.platform_index] = nil
   end
 end
 
+---@param platform_index integer
+---@return WarpRecord?
 function Drive.get(platform_index)
   return Drive.records()[platform_index]
 end
 
+---@param value number
+---@return integer
 local function clamp_int32(value)
   return math.max(-2147483648, math.min(2147483647, math.floor(value)))
 end
 
 --- A copy of an activate or deactivate circuit condition with every field normalized.
+---@param condition WarpConditionInput?
+---@return WarpCondition
 function Drive.normalize_condition(condition)
   condition = type(condition) == "table" and condition or {}
   return {
@@ -137,6 +293,7 @@ end
 -- warp as soon as it turned false after it. Convert that condition into start/activate conditions
 -- plus their exact inverse as stop/deactivate conditions, so migrated circuits keep their
 -- behaviour; automatic warp control has no equivalent and becomes manual.
+---@param record LegacyWarpRecord
 local function migrate_legacy_engagement(record)
   local first = record.circuit_first_signal
   -- Older versions also silently supplied signal E; that default is cleared, not migrated.
@@ -146,6 +303,7 @@ local function migrate_legacy_engagement(record)
   end
   local circuit = record.circuit_enabled == true
   local comparator = CIRCUIT_COMPARATORS[CIRCUIT_COMPARATOR_INDEX[record.circuit_comparator] or 1]
+  ---@type WarpConditionInput
   local condition = {
     enabled = circuit,
     first_signal = first,
@@ -173,7 +331,12 @@ local function migrate_legacy_engagement(record)
   record.empty_engage_signal_migrated = nil
 end
 
+---@param record WarpRecord|LegacyWarpRecord|{}
+---@param entity LuaEntity
+---@param platform LuaSpacePlatform
+---@return WarpRecord
 function Drive.normalize_record(record, entity, platform)
+  ---@cast record LegacyWarpRecord
   record.entity = entity
   record.surface = entity.surface
   record.platform = platform
@@ -216,6 +379,7 @@ function Drive.normalize_record(record, entity, platform)
   return record
 end
 
+---@param record WarpRecord
 function Drive.destroy_support(record)
   if not record then
     return
@@ -231,6 +395,7 @@ function Drive.destroy_support(record)
   end
 end
 
+---@param record WarpRecord
 function Drive.destroy_detector(record)
   if record and record.detector and record.detector.valid then
     record.detector.destroy()
@@ -242,6 +407,7 @@ function Drive.destroy_detector(record)
   end
 end
 
+---@param record WarpRecord
 function Drive.destroy_charge(record)
   if record and record.charge and record.charge.valid then
     record.charge.destroy()
@@ -251,6 +417,7 @@ function Drive.destroy_charge(record)
   end
 end
 
+---@param record WarpRecord
 local function destroy_power(record)
   if record and record.power and record.power.valid then
     record.power.destroy()
@@ -262,6 +429,7 @@ local function destroy_power(record)
   end
 end
 
+---@param record WarpRecord
 local function destroy_circuit_output(record)
   if record and record.circuit_output and record.circuit_output.valid then
     record.circuit_output.destroy()
@@ -274,6 +442,7 @@ local function destroy_circuit_output(record)
   end
 end
 
+---@param record WarpRecord
 local function destroy_animation(record)
   if record and record.animation and record.animation.valid then
     record.animation.destroy()
@@ -283,6 +452,7 @@ local function destroy_animation(record)
   end
 end
 
+---@param record WarpRecord
 function Drive.destroy_field_hum(record)
   if record and record.field_hum and record.field_hum.valid then
     record.field_hum.destroy()
@@ -292,6 +462,7 @@ function Drive.destroy_field_hum(record)
   end
 end
 
+---@param record WarpRecord
 function Drive.destroy_companions(record)
   Drive.destroy_support(record)
   Drive.destroy_detector(record)
@@ -303,6 +474,10 @@ function Drive.destroy_companions(record)
   Visuals.reset(record)
 end
 
+---@param record WarpRecord
+---@param field string
+---@param name string
+---@return LuaEntity?
 local function find_companion(record, field, name)
   local entity = record and record.entity
   if not entity or not entity.valid then
@@ -331,6 +506,7 @@ end
 
 -- Rebuilds and scripted controller replacement can invalidate stored references. Preserve
 -- exactly one colocated companion of each type and remove all other companions on the platform.
+---@param record WarpRecord
 local function recover_orphan_companions(record)
   local entity = record and record.entity
   if not entity or not entity.valid then
@@ -364,6 +540,11 @@ local function recover_orphan_companions(record)
   record.charge = nil
 end
 
+---@param record WarpRecord
+---@param field string
+---@param name string
+---@param direction defines.direction?
+---@return LuaEntity?,boolean
 local function create_companion(record, field, name, direction)
   local existing = record[field]
   if existing and existing.valid then
@@ -389,16 +570,22 @@ local function create_companion(record, field, name, direction)
   return record[field], true
 end
 
+---@param record WarpRecord
+---@return LuaEntity?
 function Drive.ensure_support(record)
   local companion = create_companion(record, "support", SUPPORT_NAME)
   return companion
 end
 
+---@param record WarpRecord
+---@return LuaEntity?
 function Drive.ensure_detector(record)
   local companion = create_companion(record, "detector", DETECTOR_NAME)
   return companion
 end
 
+---@param record WarpRecord
+---@return LuaEntity?
 function Drive.ensure_power(record)
   local power, created = create_companion(record, "power", POWER_NAME)
   if created and power then
@@ -419,11 +606,15 @@ function Drive.ensure_power(record)
 end
 
 --- The positional warp-field hum: a companion that exists only while warp holds.
+---@param record WarpRecord
+---@return LuaEntity?
 function Drive.ensure_field_hum(record)
   local companion = create_companion(record, "field_hum", FIELD_HUM_NAME)
   return companion
 end
 
+---@param record WarpRecord
+---@return LuaEntity?
 function Drive.ensure_animation(record)
   local existing = record.animation
   if existing and existing.valid then
@@ -435,6 +626,9 @@ function Drive.ensure_animation(record)
   return companion
 end
 
+---@param source LuaEntity
+---@param target LuaEntity
+---@param wire_id defines.wire_connector_id
 local function connect_circuit_wire(source, target, wire_id)
   -- Internal script-origin wires make the composite independent of player wire reach while
   -- retaining the controller's visible connectors for external red and green networks.
@@ -445,6 +639,8 @@ local function connect_circuit_wire(source, target, wire_id)
   end
 end
 
+---@param record WarpRecord
+---@return LuaEntity?
 function Drive.ensure_circuit_output(record)
   local output, created = create_companion(record, "circuit_output", CIRCUIT_OUTPUT_NAME)
   if output and (created or record.wired_output ~= output) then
@@ -460,6 +656,8 @@ function Drive.ensure_circuit_output(record)
   return output
 end
 
+---@param record WarpRecord
+---@return Tags
 function Drive.serialize_settings(record)
   return {
     bte_warp_drive_mode = record.mode,
@@ -480,6 +678,8 @@ function Drive.serialize_settings(record)
   }
 end
 
+---@param blueprint LuaItemStack|LuaRecord|nil
+---@param mapping LuaLazyLoadedValue|table<integer,LuaEntity>|nil
 function Drive.tag_blueprint(blueprint, mapping)
   if not blueprint
       or (blueprint.object_name == "LuaItemStack" and not blueprint.valid_for_read)
@@ -506,11 +706,15 @@ function Drive.tag_blueprint(blueprint, mapping)
   end
 end
 
+---@param record WarpRecord
+---@param tags Tags?
+---@return boolean
 function Drive.apply_settings(record, tags)
   if not record or not tags then
     return false
   end
   local applied = false
+  ---@cast tags WarpTags
   if tags.bte_warp_drive_mode == "warp" or tags.bte_warp_drive_mode == "detector" then
     if record.state ~= "warp" and record.state ~= "charging" then
       record.mode = tags.bte_warp_drive_mode
@@ -532,6 +736,7 @@ function Drive.apply_settings(record, tags)
   record.output_speed_enabled = tags.bte_warp_drive_output_speed_enabled ~= false
   record.output_speed_signal = tags.bte_warp_drive_output_speed_signal or SPEED_SIGNAL
   record.output_tachyon_density_enabled = tags.bte_warp_drive_output_tachyon_density_enabled == true
+  ---@cast record LegacyWarpRecord
   record.output_tachyon_density_signal = tags.bte_warp_drive_output_tachyon_density_signal
     or TACHYON_DENSITY_SIGNAL
   record.output_detector_power_enabled = nil
@@ -539,6 +744,9 @@ function Drive.apply_settings(record, tags)
   return true
 end
 
+---@param entity LuaEntity
+---@param tags Tags?
+---@return WarpRecord?
 function Drive.register(entity, tags)
   if not entity or not entity.valid or entity.name ~= DRIVE_NAME then
     return nil
@@ -574,6 +782,8 @@ function Drive.register(entity, tags)
   return record
 end
 
+---@param event {entity:LuaEntity,tags:Tags?}
+---@return WarpRecord?
 function Drive.register_from_event(event)
   return Drive.register(event.entity, event.tags)
 end
@@ -581,6 +791,7 @@ end
 -- Map-editor and scripted area clones copy both the controller and its hidden companions in
 -- arbitrary order. Destroy cloned companions unconditionally so Drive.register creates fresh,
 -- properly wired ones only when the cloned controller lands on an unoccupied platform.
+---@param event EventData.on_entity_cloned
 function Drive.on_entity_cloned(event)
   local destination = event.destination
   if not destination or not destination.valid then
@@ -612,6 +823,9 @@ end
 local NAME_TAG_PATTERN = " %[color=cyan%]WARP%-[%d%.]+%[/color%]$"
 
 --- Tags `platform`'s name with warp `level`, or removes the tag when `level` is nil.
+---@param platform LuaSpacePlatform
+---@param level number?
+---@param record WarpRecord?
 function Drive.set_name_tag(platform, level, record)
   if record and not level and not record.name_tagged then
     return
@@ -627,6 +841,8 @@ function Drive.set_name_tag(platform, level, record)
   end
 end
 
+---@param platform_index integer
+---@return LuaSpacePlatform?
 local function find_platform(platform_index)
   for _, force in pairs(game.forces) do
     for _, platform in pairs(force.platforms) do
@@ -637,6 +853,8 @@ local function find_platform(platform_index)
   end
 end
 
+---@param platform_index integer
+---@param record WarpRecord
 function Drive.remove(platform_index, record)
   local drives = Drive.records()
   local current = drives[platform_index]
@@ -655,6 +873,7 @@ function Drive.remove(platform_index, record)
   end
 end
 
+---@param entity LuaEntity
 function Drive.unregister_entity(entity)
   if not entity or entity.name ~= DRIVE_NAME then
     return
@@ -711,6 +930,9 @@ local SLOT_FILTER = {value = {type = "virtual", name = "signal-W", quality = "no
 
 -- The controller owns visible circuit connectors while a hidden constant combinator owns
 -- their values, allowing lifecycle repair without replacing player-created wires.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@param get_tachyon_density number|(fun(platform:LuaSpacePlatform):number)
 function Drive.update_output_signals(record, platform, get_tachyon_density)
   local output = Drive.ensure_circuit_output(record)
   if not output then
@@ -719,6 +941,7 @@ function Drive.update_output_signals(record, platform, get_tachyon_density)
   local section = record.output_section
   if not (section and section.valid) then
     local behavior = output.get_or_create_control_behavior()
+    ---@cast behavior LuaConstantCombinatorControlBehavior?
     section = behavior and (behavior.get_section(1) or behavior.add_section())
     if not section then
       return
@@ -768,6 +991,7 @@ function Drive.update_output_signals(record, platform, get_tachyon_density)
   end
   if record.output_tachyon_density_enabled then
     local density = type(get_tachyon_density) == "function" and get_tachyon_density(platform) or get_tachyon_density
+    ---@cast density number
     count = count + 1
     SLOT_SIGNALS[count] = record.output_tachyon_density_signal or TACHYON_DENSITY_SIGNAL
     SLOT_VALUES[count] = clamp_int32(math.max(0, density or 0))

@@ -7,12 +7,16 @@ local empty_sprite = {filename = "__core__/graphics/empty.png", width = 1, heigh
 -- matching .lua file with the width, height, shift, and line_length util.sprite_load reads.
 local sprite_path = "__bte-warp-drive__/graphics/entity/warp-drive/warp-drive-"
 
+---@param name string
+---@param options Animation?
+---@return Animation
 local function sprite_layer(name, options)
   options = options or {}
   options.scale = options.scale or 0.5
   return util.sprite_load(sprite_path .. name, options)
 end
 
+---@return Sprite4Way
 local function empty_directional_sprites()
   return {
     north = empty_sprite,
@@ -24,6 +28,7 @@ end
 
 -- The static hull and its shadow. Everything that moves is drawn over it: status lamps by the
 -- animation companion, and the per-state core overlays by scripts/visuals.lua.
+---@return Sprite
 local function hull_sprite()
   return {
     layers = {
@@ -33,6 +38,7 @@ local function hull_sprite()
   }
 end
 
+---@return Sprite4Way
 local function hull_directional_sprites()
   local sprite = hull_sprite()
   return {
@@ -44,6 +50,7 @@ local function hull_directional_sprites()
 end
 
 -- The insulator tips of the circuit terminal south-west of the dais, red east of green.
+---@return WireConnectionPoint[]
 local function drive_wire_connection_points()
   local point = {
     wire = {red = {-1.29, 2.6}, green = {-1.47, 2.6}},
@@ -56,6 +63,9 @@ local function drive_wire_connection_points()
   return points
 end
 
+---@param name string
+---@param options Animation?
+---@return Animation
 local function glow_layer(name, options)
   options = options or {}
   options.blend_mode = "additive"
@@ -293,6 +303,9 @@ warp_lightning.attractor_hit_effect = nil
 warp_lightning.graphics_set.explosion = nil
 
 -- Warp field effects from tools/sprites/models/warp-field.js: neutral white light, tinted per use.
+---@param name string
+---@param options Animation?
+---@return Animation
 local function field_layer(name, options)
   options = options or {}
   options.scale = options.scale or 0.5
@@ -301,6 +314,9 @@ local function field_layer(name, options)
   return util.sprite_load("__bte-warp-drive__/graphics/entity/warp-field/warp-field-" .. name, options)
 end
 
+---@param color number[]
+---@param k number
+---@return number[]
 local function scaled(color, k)
   return {color[1] * k, color[2] * k, color[3] * k, 1}
 end
@@ -382,7 +398,10 @@ detector_load.name = "bte-warp-drive-detector-load"
 detector_load.energy_source.buffer_capacity = "166.667MJ"
 detector_load.energy_source.input_flow_limit = "1GW"
 
+---@class WarpOutputPrototype : ConstantCombinatorPrototype
+---@field item_slot_count integer
 local circuit_output = table.deepcopy(combinator_source)
+---@cast circuit_output WarpOutputPrototype
 circuit_output.name = "bte-warp-drive-circuit-output"
 circuit_output.localised_name = {"entity-name.bte-warp-drive"}
 circuit_output.flags = {"not-on-map", "not-blueprintable", "not-deconstructable", "not-flammable", "not-repairable"}
@@ -437,6 +456,8 @@ end
 -- Charging zap, as on the Stargate: runtime playback can only attenuate, so the accumulator's
 -- discharge sound gets its own copy at three times full volume (the accumulator's own is 0.6).
 local zap = table.deepcopy(data.raw.accumulator.accumulator.close_sound)
+-- Base supplies a single sound definition. This copy becomes a named sound.
+---@cast zap SoundPrototype
 zap.type, zap.name, zap.volume = "sound", "bte-warp-drive-charge-zap", 3.0
 zap.category = "game-effect"
 data:extend({zap})

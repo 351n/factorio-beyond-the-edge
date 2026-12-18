@@ -27,10 +27,12 @@ local DRIVE_COUNT = EXPECT_LOCAL and 1 or 2
 -- 2 * share via remote planetary transfer (+200%).
 local FULL_BOOST_PER_DRIVE = EXPECT_LOCAL and 20 or 2
 
+---@param message string
 local function fail(message)
   error("WARP_TEST_FAIL: " .. message)
 end
 
+---@param technology LuaTechnology
 local function research_prerequisites(technology)
   for _, prerequisite in pairs(technology.prerequisites) do
     if not prerequisite.researched then
@@ -42,6 +44,8 @@ end
 
 -- The first available technology, by name, with enough units to outlast the test and packs an
 -- ordinary laboratory accepts.
+---@param force LuaForce
+---@return LuaTechnology?
 local function pick_technology(force)
   local lab_inputs = {}
   for _, name in pairs(prototypes.entity["lab"].lab_inputs) do
@@ -71,6 +75,7 @@ local function pick_technology(force)
   fail("no technology is available to boost")
 end
 
+---@param watts number
 local function set_platform_power(watts)
   for _, source in pairs(storage.platform_sources) do
     source.power_production = watts / 60
@@ -79,12 +84,17 @@ local function set_platform_power(watts)
   end
 end
 
+---@param force LuaForce
+---@param index integer
+---@param technology LuaTechnology
+---@return LuaSpacePlatform?,LuaEntity?
 local function build_platform(force, index, technology)
   local platform = force.create_space_platform({
     name = "Warp boost test " .. index,
     planet = "nauvis",
     starter_pack = "space-platform-starter-pack"
   })
+  ---@cast platform -nil
   platform.apply_starter_pack()
   local platform_tiles = {}
   for x = -16, 16 do
@@ -121,6 +131,7 @@ local function build_platform(force, index, technology)
         fail("could not create platform laboratory for local boost test")
       end
       for _, ingredient in pairs(technology.research_unit_ingredients) do
+        ---@cast lab -nil
         lab.insert({name = ingredient.name, count = 200})
       end
     end
@@ -132,17 +143,17 @@ local function build_platform(force, index, technology)
 end
 
 script.on_init(function()
-  local force = game.forces.player
+  local force = game.forces["player"]
   local practical = force.technologies[TECHNOLOGY]
   research_prerequisites(practical)
   practical.researched = true
-  local technology = pick_technology(force)
+  local technology = assert(pick_technology(force))
   force.research_queue = {technology.name}
   if not force.current_research or force.current_research.name ~= technology.name then
     fail("could not select " .. technology.name .. " as the active research")
   end
 
-  local nauvis = game.surfaces.nauvis
+  local nauvis = game.surfaces["nauvis"]
   local tiles = {}
   for x = 16, 56 do
     for y = 16, 40 do
@@ -195,7 +206,7 @@ script.on_event(defines.events.on_tick, function()
 end)
 
 script.on_nth_tick(10, function()
-  local force = game.forces.player
+  local force = game.forces["player"]
   local samples = storage.samples
   if force.current_research == nil or force.current_research.name ~= storage.technology then
     fail("the boosted research stopped being active")

@@ -1,3 +1,7 @@
+---@alias WarpStep {[1]:string, after:number?, timeout:number?, run:(fun())?, until_:(fun():boolean?)?}
+
+---@alias WarpScene {[integer]:WarpStep, keep_gui:boolean?, setup:(fun())?, total:integer?}
+
 -- The director's helpers and step runner. All state lives in storage.
 local D = {}
 
@@ -9,39 +13,59 @@ D.CY = (VIEW.hide_top - VIEW.border) / 2
 D.TOP, D.BORDER = VIEW.hide_top, VIEW.border
 local PRE = 90  -- ticks of black at the start, so the edit finds the first frame
 
+---@param f number
+---@return number
 local function ease(f) return f * f * (3 - 2 * f) end
 
+---@return LuaSpacePlatform
 function D.platform()
-  for _, pl in pairs(game.forces.player.platforms) do
+  for _, pl in pairs(game.forces["player"].platforms) do
     if pl.name:find(D.PLATFORM, 1, true) == 1 then return pl end
   end
+  error("Missing director platform: " .. D.PLATFORM)
 end
 
+---@return LuaSurface
 function D.surface() return D.platform().surface end
+---@return LuaEntity
 function D.drive() return D.surface().find_entities_filtered{name = "bte-warp-drive-controller"}[1] end
 -- The speed limit: the constant combinator beside the drive, sending V (epic) in km/s.
+---@return LuaEntity
 function D.combinator() return D.surface().find_entities_filtered{name = "constant-combinator", position = {5.5, -38.5}}[1] end
+---@return LuaPlayer
 function D.player() return game.players[1] end
+---@return number
 function D.now() return (game.tick - storage.start) / 60 end
 -- Engine speed in km/s (platform.speed is in tiles per tick; the panel shows it times 60).
+---@return number
 function D.speed() return D.platform().speed * 60 end
 
 -- The drive's mode ("warp" or "detector"), through Warp Drive's test interface (record.sh).
+---@param mode string
+---@return boolean
 function D.set_mode(mode)
   return remote.call("bte-warp-drive-runtime-test", "set_mode", D.platform().index, mode)
 end
 -- Engages warp through the test interface; true when it started charging.
+---@return boolean
 function D.engage()
   return remote.call("bte-warp-drive-runtime-test", "engage", D.platform().index)
 end
-function D.hub() return D.platform().hub end
+---@return LuaEntity
+function D.hub() return assert(D.platform().hub) end
 
+---@param fmt string
+---@param ... Any?
 function D.log(fmt, ...) log("DIRECTOR " .. string.format(fmt, ...)) end
+---@param name string
 function D.mark(name) D.log("mark %s %.3f", name, D.now()) end
+---@param name string
 function D.snap(name) D.log("snap %s", name) end
 -- Real input, played by record.sh in 1080p pixels of the filmed area.
+---@param ... Any?
 function D.input(...) D.log("input %s", table.concat({...}, " ")) end
 
+---@param p LuaPlayer
 function D.hide_gui(p)
   local v = p.game_view_settings
   -- The fewest panels hidden that keep the remote view's surface list on the left (it shows the
@@ -58,15 +82,23 @@ function D.hide_gui(p)
 end
 
 -- Camera: {x, y, zoom}, held, or eased from one place to another over `secs` (zoom on a log scale).
+---@param x number
+---@param y number
+---@param z number
 function D.view(x, y, z)
   storage.cam = {from = {x, y, z}, to = {x, y, z}, a = game.tick, b = game.tick}
 end
 
+---@param x number
+---@param y number
+---@param z number
+---@param secs number|true|nil
 function D.move(x, y, z, secs)
   local c = D.cam_now()
   storage.cam = {from = c, to = {x, y, z}, a = game.tick, b = game.tick + math.floor(secs * 60 + 0.5)}
 end
 
+---@return number[]
 function D.cam_now()
   local c = storage.cam
   local f = c.b > c.a and ease(math.min(1, math.max(0, (game.tick - c.a) / (c.b - c.a)))) or 1
@@ -75,6 +107,7 @@ function D.cam_now()
     math.exp(math.log(p[3]) + (math.log(q[3]) - math.log(p[3])) * f)}
 end
 
+---@param p LuaPlayer
 local function apply_camera(p)
   if storage.free_camera then return end
   local c = D.cam_now()
@@ -82,11 +115,13 @@ local function apply_camera(p)
   p.zoom = c[3]
 end
 
+---@param entity LuaEntity
 function D.open(entity) D.player().opened = entity end
 function D.close() D.player().opened = nil end
 
 -- Runs the steps in order. A step: {name, after = seconds since the previous step, or
 -- until = function() -> true, run = function()}. `until` steps also wait for `after` first.
+---@param steps WarpScene
 function D.tick(steps)
   local p = D.player()
   if not p then return end

@@ -2,6 +2,7 @@
 -- The runtime test selects named phases through this interface; this earlier handler then
 -- establishes platform speed before Warp Drive observes that phase on the same tick.
 remote.add_interface("aaa-bte-warp-drive-speed-test", {
+  ---@param phase string
   set_phase = function(phase)
     storage.phase = phase
     storage.phase_started_at = game.tick
@@ -11,7 +12,7 @@ remote.add_interface("aaa-bte-warp-drive-speed-test", {
 script.on_event(defines.events.on_tick, function()
   local phase = storage.phase
   local elapsed = game.tick - (storage.phase_started_at or game.tick)
-  for _, platform in pairs(game.forces.player.platforms) do
+  for _, platform in pairs(game.forces["player"].platforms) do
     if phase == "detector_gui" or phase == "practical_transition"
         or (phase == "warp_ramp" and elapsed <= 10) then
       platform.speed = 50 / 60

@@ -1,3 +1,5 @@
+---@alias GateRemovals table<integer,{entity:LuaEntity,unit_number:integer,name:string?}>
+
 -- The settings review: one window listing every Stargate map setting with what it does, the
 -- research it governs, and what applying the chosen values would change in this game.
 -- It opens for everyone when a release adds settings, and for one admin when a change made
@@ -20,14 +22,20 @@ local RESEARCH = {
   ["allow-unlimited"] = {"unlimited"}
 }
 
+---@param key string
+---@param ... LocalisedString
+---@return LocalisedString
 local function text(key, ...)
   return {"bte-stargate-review." .. key, ...}
 end
 
+---@param key string
+---@return boolean
 local function setting(key)
-  return settings.global["bte-stargate-" .. key].value
+  return settings.global["bte-stargate-" .. key].value == true
 end
 
+---@return GateSettings
 local function current()
   local states = {}
   for _, key in ipairs(SETTINGS) do states[key] = setting(key) end
@@ -35,11 +43,14 @@ local function current()
 end
 
 -- The values last applied. A change under Mod settings is compared with these.
+---@return GateSettings
 local function applied()
   storage.applied_settings = storage.applied_settings or current()
   return storage.applied_settings
 end
 
+---@param record StargateRecord
+---@return boolean?
 local function double(record)
   return record.railway and record.railway ~= "single"
 end
@@ -49,6 +60,7 @@ end
 -- keyed by unit number; sites carry only their entity. In a base game a force that knows one world
 -- keeps a second gate there, as Progression.may_build allows it.
 local SITES = {"bte-stargate-construction-site", "bte-stargate-assembling"}
+---@return GateRemovals
 local function extra_gates()
   local by_surface, extra = {}, {}
   local list = {}
@@ -83,12 +95,16 @@ local function extra_gates()
   return extra
 end
 
+---@param states GateSettings
+---@return GateRemovals
 local function removals(states)
   return Progression.banned("multiple-gates", states) and extra_gates() or {}
 end
 
 -- Store only stable identities in GUI tags. A site can finish or another player can replace
 -- a gate while the review is open, even when the number shown in the preview stays the same.
+---@param extra GateRemovals
+---@return string
 local function removal_signature(extra)
   local ids = {}
   for id in pairs(extra) do ids[#ids + 1] = id end
@@ -98,9 +114,15 @@ end
 
 -- What applying these setting values would change in this game, as warning lines.
 -- An empty list means nothing existing changes.
+---@param states GateSettings
+---@param extra GateRemovals?
+---@return LocalisedString[]
 local function changes(states, extra)
   local before = applied()
+  ---@type LocalisedString[]
   local lines = {}
+  ---@param key string
+  ---@return boolean
   local function lost(key)
     return Progression.banned(key, states) and not Progression.banned(key, before)
   end
@@ -136,6 +158,9 @@ end
 
 Review.changes = changes
 
+---@param element LuaGuiElement
+---@param name string
+---@return LuaGuiElement?
 local function find(element, name)
   if element.name == name then return element end
   for _, child in pairs(element.children) do
@@ -144,12 +169,18 @@ local function find(element, name)
   end
 end
 
+---@param window LuaGuiElement
+---@return GateSettings
 local function states_of(window)
   local states = {}
   for _, key in ipairs(SETTINGS) do states[key] = find(window, PREFIX .. key).state end
   return states
 end
 
+---@param parent LuaGuiElement
+---@param caption LocalisedString
+---@param width integer?
+---@return LuaGuiElement
 local function para(parent, caption, width)
   local label = parent.add({type = "label", caption = caption})
   label.style.single_line = false
@@ -157,6 +188,7 @@ local function para(parent, caption, width)
   return label
 end
 
+---@param window LuaGuiElement
 function Review.refresh(window)
   local states = states_of(window)
   local extra = removals(states)
@@ -165,6 +197,7 @@ function Review.refresh(window)
   local ok = #lines == 0
   find(window, PREFIX .. "status_icon").sprite = ok and "utility/status_working" or "utility/status_yellow"
   local box = find(window, PREFIX .. "status_lines")
+  ---@cast box -nil
   box.clear()
   if ok then
     lines = {text("no-changes")}
@@ -180,6 +213,7 @@ function Review.refresh(window)
   end
 end
 
+---@param player LuaPlayer
 local function close(player)
   local window = player.gui.screen[WINDOW]
   if window then window.destroy() end
@@ -187,6 +221,8 @@ end
 
 -- Caps the settings list's height at the screen's, less the title bar, the fixed intro and
 -- status above and below it, the buttons, and the frame padding.
+---@param player LuaPlayer
+---@param scroll LuaGuiElement?
 function Review.fit(player, scroll)
   scroll = scroll or (player.gui.screen[WINDOW] and player.gui.screen[WINDOW].children[1].children[1][PREFIX .. "scroll"])
   if scroll and scroll.valid then
@@ -195,6 +231,8 @@ function Review.fit(player, scroll)
 end
 
 -- states: the values to show, which may differ from the current settings (a held-back change).
+---@param player LuaPlayer
+---@param states GateSettings
 local function show(player, states)
   close(player)
   local admin = player.admin
@@ -226,6 +264,7 @@ local function show(player, states)
     para(details, text(key .. "-on"), 500)
     para(details, text(key .. "-off"), 500)
     if RESEARCH[key] then
+      ---@type LocalisedString[]
       local names = {""}
       for j, tech in ipairs(RESEARCH[key]) do
         names[#names + 1] = j == 1 and "" or ", "
@@ -263,6 +302,7 @@ Review.show = show
 -- Bring gates in line with the research they may use: destroy extra gates, close two-way
 -- connections now, give unlimited connections a limit, and queue layout and direction changes
 -- until each pair is idle, because a layout cannot change under a crossing (Railway.layout_locked).
+---@param confirmed GateRemovals?
 function Review.enforce(confirmed)
   Progression.apply_settings()
   storage.downgrades = storage.downgrades or {}
@@ -293,11 +333,12 @@ function Review.update()
     local record = Gate.get(id)
     local force = record and record.entity.force
     -- Permissions can change again while waiting for the last train to clear.
+    ---@cast force -nil
     local change_direction = record and record.duplex and not Progression.has(force, "duplex")
     local change_layout = record and double(record) and not Progression.has(force, "double-track")
     if not change_direction and not change_layout then
       storage.downgrades[id] = nil
-    elseif not Railway.layout_locked(record) then
+    elseif record and not Railway.layout_locked(record) then
       if (not change_layout or Railway.set_mode(record, "single"))
           and (not change_direction or Gate.direction(record, false)) then
         storage.downgrades[id] = nil
@@ -307,6 +348,8 @@ function Review.update()
 end
 
 -- Write the values, then enforce once with all of them in place.
+---@param states GateSettings
+---@param confirmed GateRemovals?
 function Review.apply(states, confirmed)
   storage.review_writing = true
   for _, key in ipairs(SETTINGS) do
@@ -350,12 +393,14 @@ function Review.configuration_changed()
   for _, player in pairs(game.connected_players) do show(player, current()) end
 end
 
+---@param event EventData.on_player_joined_game
 function Review.joined(event)
-  if storage.review_pending then show(game.get_player(event.player_index), current()) end
+  if storage.review_pending then show(game.players[event.player_index], current()) end
 end
 
 -- A change under Mod settings. One that alters existing gates is reverted and shown to the
 -- admin who made it, to confirm. Any other change applies at once.
+---@param event EventData.on_runtime_mod_setting_changed
 function Review.setting_changed(event)
   if storage.review_writing or not event.setting:find("^bte%-stargate%-") then return end
   local key = event.setting:sub(#"bte-stargate-" + 1)
@@ -395,10 +440,12 @@ function Review.setting_changed(event)
   end
 end
 
+---@param event {player_index:integer,element:LuaGuiElement}
+---@return boolean
 function Review.on_click(event)
   local element = event.element
   if not (element.valid and element.name:find("^" .. PREFIX)) then return false end
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   local window = player.gui.screen[WINDOW]
   if element.name == PREFIX .. "close" then
     close(player)
@@ -423,6 +470,8 @@ function Review.on_click(event)
   return true
 end
 
+---@param event {player_index:integer,element:LuaGuiElement}
+---@return boolean
 function Review.on_checked(event)
   local element = event.element
   if not (element.valid and element.name:find("^" .. PREFIX)) then return false end

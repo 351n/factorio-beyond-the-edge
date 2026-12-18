@@ -5,6 +5,9 @@ require("prototypes.technologies")
 
 -- Every drive sound uses the game-effects mixer. The "ambient" category is the music slider,
 -- which defaults to a third of game effects and made charging nearly inaudible.
+---@param name string
+---@param file string
+---@return SoundPrototype
 local function sound(name, file)
   return {
     type = "sound",

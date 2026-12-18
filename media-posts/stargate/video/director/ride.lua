@@ -1,35 +1,46 @@
 -- Clip 4: from save "Continents-gates-video-4-start". The Spidertron walks into the Nauvis-Fulgora
 -- gate, walks on Fulgora to the waiting yellow train, and the character boards its middle wagon.
 -- The train then drives through the Fulgora -> Aquilo gate. Each step logs "DIRECTOR event <name> <tick>".
+local compass = require("compass")
+---@type string
 local CLIP_NAME = require("clip")
 local SCENE = require("clips")[CLIP_NAME]
 
+---@param name string
 local function log_event(name)
   log("DIRECTOR event " .. name .. " " .. storage.n)
 end
 
+---@return LuaPlayer
 local function player() return game.players[1] end
 
 local function train() return game.train_manager.get_train_by_id(SCENE.train) end
 
 -- Back in control on `surface` after a jump: the cutscene is over.
+---@param surface string
+---@return boolean?
 local function landed(surface)
   local p = player()
   return p.controller_type == defines.controllers.character and p.surface.name == surface
 end
 
 -- Walks the character towards `to`; true once it is there.
+---@param to MapPosition
+---@return boolean?
 local function walk_to(to)
   local c = player().character
+  ---@cast c -nil
   local dx, dy = to[1] - c.position.x, to[2] - c.position.y
   if dx * dx + dy * dy < 0.04 then
     c.walking_state = {walking = false, direction = defines.direction.north}
     return true
   end
   local index = math.floor(math.atan2(dx, -dy) / (2 * math.pi) * 8 + 0.5) % 8
-  c.walking_state = {walking = true, direction = index * 2}
+  c.walking_state = {walking = true, direction = compass[index]}
 end
 
+---@param spider LuaEntity
+---@return boolean?
 local function stopped(spider)
   return #spider.autopilot_destinations == 0 and spider.speed < 0.01
 end
@@ -52,8 +63,10 @@ local steps = {
   {until_ = function() return stopped(player().vehicle) end, run = function() log_event("at_train") end},
   {wait = 30, run = function()
     local spider = player().vehicle
+    ---@cast spider -nil
     spider.set_driver(nil)
     local c = player().character
+    ---@cast c -nil
     local spot = c.surface.find_non_colliding_position("character", SCENE.step_out, 4, 0.25)
     if spot then c.teleport(spot) end
     log_event("out")
@@ -76,6 +89,7 @@ local steps = {
   {wait = 60, run = function() log("DIRECTOR done") end},
 }
 
+---@param p LuaPlayer
 local function start(p)
   local v = p.game_view_settings
   for _, key in pairs{"show_controller_gui", "show_minimap", "show_research_info", "show_side_menu", "show_alert_gui",

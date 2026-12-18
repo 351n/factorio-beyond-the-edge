@@ -1,12 +1,19 @@
 -- Simultaneous crossings on independent pairs. Observe the real clones rather than the transfer's
 -- bookkeeping, so a detached wagon, duplicate, early release, or second trip cannot pass silently.
+---@class GateTestPicker : LuaGuiElement
+---@field tags {ids:integer[]}
+
 local Limbo = {}
 local STOCK = {name = {"locomotive", "cargo-wagon"}}
 
+---@param method string
+---@param ... unknown
+---@return unknown
 local function call(method, ...)
   return remote.call("bte-stargate-test", method, ...)
 end
 
+---@param layout fun(case:GateTrialSpec):GateTrial
 function Limbo.start(layout)
   storage.before_trials = call("free_slots")
   storage.limbo_trials = {}
@@ -22,6 +29,7 @@ function Limbo.start(layout)
       local car = s.create_entity({name = i == 1 and "locomotive" or "cargo-wagon", position = {one_way and 1 or 3, y},
         direction = defines.direction.north, force = "player"})
       trial.stock[i] = car
+      ---@cast car -nil
       car.insert({name = i == 1 and "coal" or "iron-plate", count = 20})
       if name == "lost" or name == "deleted" or (name == "receiver" or name == "both" or name == "reverse") and i ~= 2 then
         local driver = s.create_entity({name = "character", position = {6, y}, force = "player"})
@@ -30,6 +38,7 @@ function Limbo.start(layout)
       end
     end
     local train = trial.stock[1].train
+    ---@cast train -nil
     local schedule = train.get_schedule()
     schedule.add_record({station = call("station", trial.a.unit_number).backer_name, wait_conditions = {}})
     schedule.add_record({station = trial.stop.backer_name, wait_conditions = {{type = "time", ticks = 6000}}})
@@ -39,6 +48,7 @@ function Limbo.start(layout)
   end
 end
 
+---@param trial GateTrial
 local function observe_site(trial)
   local driver = trial.drivers[1]
   if not driver.valid or driver.surface.name == "bte-stargate-limbo" then return end
@@ -165,6 +175,7 @@ function Limbo.tick()
   end
 end
 
+---@param expect fun(label:string,actual:unknown,expected:unknown)
 function Limbo.check(expect)
   local trials = storage.limbo_trials
   expect("an open gate burns across the wreckage", trials.receiver.burning >= 20, true)
@@ -226,6 +237,9 @@ function Limbo.check(expect)
   storage.limbo_trials, storage.before_trials = nil, nil
 end
 
+---@param root LuaGuiElement
+---@param name string
+---@return LuaGuiElement?
 local function element(root, name)
   if root.name == name then return root end
   for _, child in pairs(root.children) do
@@ -236,6 +250,9 @@ end
 
 -- Optional graphics run with a real player. Bare characters cannot reproduce the ghost controller
 -- left by a skipped cross-surface cutscene, or the return from remote view during the wait.
+---@param player LuaPlayer
+---@param layout fun(case:GateTrialSpec):GateTrial
+---@param expect fun(label:string,actual:unknown,expected:unknown)
 function Limbo.player_tick(player, layout, expect)
   local test = storage.rider_test
   local lone = storage.no_power
@@ -307,16 +324,18 @@ function Limbo.player_tick(player, layout, expect)
     site.generate_with_lab_tiles = true
     site.request_to_generate_chunks({0, 0}, 3)
     site.force_generate_chunk_requests()
+    ---@param x number
+    ---@return LuaEntity?
     local function build(x)
       return site.create_entity{name = "bte-stargate", position = {x, 0}, force = player.force, raise_built = true}
     end
     build(0)
     build(24)
-    local old = build(48)
+    local old = assert(build(48))
     call("show_review", player.index)
     call("review_gui", player.index, "bte_stargate_review_allow-multiple-gates", false)
     old.destroy{raise_destroy = true}
-    local replacement = build(48)
+    local replacement = assert(build(48))
     call("review_gui", player.index, "bte_stargate_review_apply")
     expect("a changed removal set requires review even with the same count", replacement.valid and
       player.gui.screen.bte_stargate_review_window ~= nil, true)
@@ -326,6 +345,7 @@ function Limbo.player_tick(player, layout, expect)
     -- The player can open only a gate on its own surface, beside the base save's own gate.
     local world = player.surface
     local spot = world.find_non_colliding_position("bte-stargate", {player.position.x + 9, player.position.y}, 40, 2)
+    ---@cast spot -nil
     local lone = world.create_entity({name = "bte-stargate", position = spot, force = player.force, raise_built = true})
     expect("the lone gate is built", lone ~= nil, true)
     storage.no_power = {gate = lone, at = game.tick + 5}
@@ -333,7 +353,7 @@ function Limbo.player_tick(player, layout, expect)
     storage.rider_test = test
     for i = 1, 3 do test.pairs[i] = layout({id = "rider" .. i, trial = true, pairs = 1, one_way = i == 1, unpowered = i == 1}) end
   end
-  local pair, ch = test.pairs[test.round], test.character
+  local pair, ch = test.pairs[test.round], assert(test.character)
   if test.round == 4 then
     -- The first receiver is unpowered and its previous veil has faded. Check the actual
     -- controller surfaces and the character separately, including a skipped shot on foot.
@@ -357,6 +377,7 @@ function Limbo.player_tick(player, layout, expect)
       elseif age == 405 then
         local window = player.gui.screen.bte_stargate_window
         local picker = element(window, "bte_stargate_partner")
+        ---@cast picker GateTestPicker
         local previous = picker.selected_index
         local target = test.pairs[2].a.unit_number
         for i, id in ipairs(picker.tags.ids) do
@@ -366,6 +387,7 @@ function Limbo.player_tick(player, layout, expect)
           "bte-stargate-gui.busy-gate")
         call("selection_changed", {element = picker, player_index = player.index})
         local note = element(window, "bte_stargate_partner_notice")
+        ---@cast note -nil
         expect("busy choice explains the other pairing", note.visible and note.caption[1], "bte-stargate-gui.busy-with")
         expect("a busy gate can be selected", picker.selected_index ~= previous, true)
         expect("and becomes the destination", call("state", pair.b.unit_number).partner, target)
@@ -440,7 +462,7 @@ function Limbo.player_tick(player, layout, expect)
       player.opened = pair.b
     elseif elapsed == 318 and test.round == 1 then
       local window = player.gui.screen.bte_stargate_window
-      local header = element(window, "bte_stargate_header")
+      local header = assert(element(window, "bte_stargate_header"))
       expect("header camera shows the local gate", element(header, "bte_stargate_preview").surface_index, pair.b.surface.index)
       expect("header identifies the receiver by its circuit address", tonumber(element(window, "bte_stargate_name_id").caption[2]),
         call("state", pair.b.unit_number).id)
@@ -464,7 +486,7 @@ function Limbo.player_tick(player, layout, expect)
       end
       expect("rider is seated only after a normal arrival", ch.vehicle ~= nil, test.round ~= 3)
       if test.round ~= 3 then
-        expect("the rider's whole train arrives at the partner", ch.vehicle.surface == pair.b.surface and #ch.vehicle.train.carriages, 4)
+        expect("the rider's whole train arrives at the partner", ch.vehicle and ch.vehicle.surface == pair.b.surface and ch.vehicle.train and #ch.vehicle.train.carriages, 4)
       end
       expect("all rider transfers finished", call("rail_transfers"), 0)
       expect("all rider slots returned", call("free_slots"), test.capacity)

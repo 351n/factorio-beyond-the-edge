@@ -101,11 +101,13 @@ Build and install mods into `~/Library/Application Support/factorio/mods` (overr
 
 `make.sh` packages `<name>_<version>` and excludes `tests/`, `docs/`, `VISION.md`, `PLAN.md`, `.git`, `.claude`, `.DS_Store`, ZIPs, and Mod Portal rejected script extensions (`.exe`, `.bat`, `.ps1`, `.sh`, `.py`).
 
-The optional [LuaLS check](docs/dev/lua-static-checking.md#run-the-current-check) currently covers only Stargate's `gate.lua` and `circuits.lua`. See the [rollout checklist](docs/dev/lua-static-checking.md#rollout-checklist) before extending it to all three mods.
+The [LuaLS check](docs/dev/lua-static-checking.md) runs before each Factorio test suite. Annotate named function parameters and return values. Type saved records, prototype builders, and remote interfaces at their boundaries. Keep the stage and mod workspaces isolated.
 
 Run the relevant validation suites after changes, and run `git diff --check` before finishing:
 
 ```sh
+./tests/run-all-tests.sh               # Lua, prototypes, runtime, dispatchers, and browser emulators
+./tests/check-lua.py                    # static checks only; accepts one or more mod directory names
 ./tests/run-prototype-tests.sh          # resolved data.raw and locale for vanilla, each mod alone, and all together
 ./warp-drive/tests/run-runtime-tests.sh # Warp Drive runtime suite (WARP_TEST_PASS / WARP_TEST_FAIL)
 ./stargate/tests/run-runtime-tests.sh   # Stargate runtime suite (STARGATE_TEST_PASS / STARGATE_TEST_FAIL)

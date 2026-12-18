@@ -4,7 +4,8 @@
 -- The high-end parts go into the construction kit (prototypes/recipes.lua). The site takes the bulk, and every amount is a whole number of stacks, so each material's slots hold exactly
 -- the amount needed and a delivery can never overshoot the bill. Keep it that way when editing: the
 -- prototype tests check the alignment against the game's stack sizes.
-return {
+---@type {build_ticks:integer, stages:integer, requirements:{name:string, amount:integer}[]}
+local plan = {
   -- Ticks from a complete delivery to a finished gate.
   build_ticks = 60 * 60,
   -- Pictures the gate passes through while it is built, one per equal share of the build time. The first
@@ -25,3 +26,4 @@ return {
     {name = "accumulator", amount = 100}
   }
 }
+return plan

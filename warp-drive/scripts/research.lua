@@ -1,3 +1,53 @@
+---@alias WarpBranch 'local'|'relay'
+
+---@class WarpTravelMap
+---@field remaining table<string,number>
+---@field farthest number
+---@field unit number
+---@field final_length number
+---@field edge_depth number
+---@field deepest_name string?
+
+---@class WarpResearchBucket
+---@field force LuaForce
+---@field research LuaTechnology
+---@field boost boolean
+---@field local_signals table<LuaSurface,number>
+---@field relay_signal number
+---@field rate number
+
+---@class WarpResearchSnapshot
+---@field branch WarpBranch?
+---@field practical boolean
+---@field researching_practical boolean
+---@field on_final_stretch boolean
+---@field research LuaTechnology?
+---@field deepest_location LuaSpaceLocationPrototype?
+---@field research_seconds number
+---@field power_ratio number
+---@field effective_signal number
+---@field detector_signal number
+---@field detector_speed number
+---@field detector_speed_factor number
+---@field density number
+---@field maximum_density number
+---@field lab_count number
+---@field lab_rate number
+---@field average_lab_rate number
+---@field bonus_rate number
+---@field ordinary_lab_rate number
+---@field force_bonus_rate number
+---@field total_rate number
+---@field progress number
+---@field remaining_units number
+---@field progress_km number
+---@field progress_ratio number
+---@field final_distance number
+---@field final_length number
+---@field science_boost number
+---@field combined_science_boost number
+---@field science_boost_rate number
+
 local Research = {}
 
 local PRACTICAL_TECH = "bte-practical-warp-drive"
@@ -39,6 +89,8 @@ function Research.reset_caches()
   empty_lab_surfaces = {}
 end
 
+---@param platform LuaSpacePlatform
+---@return number
 local function platform_speed_km_per_second(platform)
   return (platform.speed or 0) * TICKS_PER_SECOND
 end
@@ -46,6 +98,7 @@ end
 local TRAVEL_MAP_VERSION = 2
 -- Tachyon density follows kilometres actually travelled through each connected route graph.
 -- Space-location distance is only a starmap drawing radius and cannot represent route depth.
+---@return {version:integer,by_location:table<string,WarpTravelMap>}
 local function travel_maps()
   if storage.travel_map
       and storage.travel_map.version == TRAVEL_MAP_VERSION
@@ -146,6 +199,9 @@ end
 
 local EMPTY_MAP = {remaining = {}, farthest = 0, unit = 1, final_length = 0, edge_depth = 0}
 
+---@param platform LuaSpacePlatform
+---@param location LuaSpaceLocationPrototype|false|nil
+---@return WarpTravelMap
 local function travel_map(platform, location)
   location = location or platform.space_location
   local name = location and location.name
@@ -153,6 +209,10 @@ local function travel_map(platform, location)
   return travel_maps().by_location[name] or EMPTY_MAP
 end
 
+---@param platform LuaSpacePlatform
+---@param map WarpTravelMap
+---@param location LuaSpaceLocationPrototype|false|nil
+---@return number?
 local function travel_depth(platform, map, location)
   location = location ~= nil and location or platform.space_location
   map = map or travel_map(platform, location)
@@ -175,6 +235,8 @@ local function travel_depth(platform, map, location)
   return math.max(0, map.farthest - remaining)
 end
 
+---@param fraction number
+---@return number
 function Research.final_stretch_density(fraction)
   local clamped = math.max(0, math.min(1, fraction or 0))
   if clamped <= 0 then
@@ -185,6 +247,8 @@ function Research.final_stretch_density(fraction)
   return EDGE_DENSITY + (MAXIMUM_DENSITY - EDGE_DENSITY) * curved
 end
 
+---@param platform LuaSpacePlatform
+---@return number
 function Research.tachyon_density(platform)
   if not platform then
     return 0
@@ -211,6 +275,8 @@ function Research.tachyon_density(platform)
   return Research.final_stretch_density((depth - map.edge_depth) / final_length)
 end
 
+---@param surface LuaSurface
+---@return number
 local function spacelab_multiplier(surface)
   if not SPACELAB_INTEGRATION_ENABLED or not script.active_mods["bte-spacelab"] then
     return 1
@@ -224,6 +290,9 @@ local function spacelab_multiplier(surface)
   return math.min(2, 1 + working * 0.05)
 end
 
+---@param surface LuaSurface
+---@param force LuaForce
+---@return integer,number
 local function working_lab_metrics(surface, force)
   local surface_index = surface.index
   if empty_lab_surfaces[surface_index] then
@@ -263,6 +332,8 @@ local function working_lab_metrics(surface, force)
   return count, total_rate
 end
 
+---@param force LuaForce
+---@return integer,number
 local function planetary_lab_metrics(force)
   local count = 0
   local total_rate = 0
@@ -276,6 +347,8 @@ local function planetary_lab_metrics(force)
   return count, total_rate
 end
 
+---@param force LuaForce
+---@return integer,number
 local function platform_lab_metrics(force)
   local count = 0
   local total_rate = 0
@@ -294,6 +367,9 @@ end
 -- of the tachyon signal exclusively to laboratories on this platform), or "relay" when no
 -- laboratories are built on this platform (relaying the signal to planetary laboratories with a
 -- 10x remote-transfer loss).
+---@param surface LuaSurface
+---@param force LuaForce?
+---@return WarpBranch?
 function Research.branch(surface, force)
   if not surface or not surface.valid or not surface.platform then
     return nil
@@ -307,15 +383,22 @@ function Research.branch(surface, force)
   return "relay"
 end
 
+---@param platform LuaSpacePlatform
+---@return number
 local function detector_speed_factor(platform)
   return 1 + math.max(0, platform_speed_km_per_second(platform)) / DETECTOR_SPEED_REFERENCE
 end
 
+---@return number
 local function tachyon_bonus_factor()
   local setting = settings.global[IMPATIENT_SETTING]
   return setting and setting.value and IMPATIENT_MULTIPLIER or 1
 end
 
+---@param record WarpRecord
+---@param power_ratio number
+---@param branch WarpBranch?
+---@return number,number
 local function detector_signal(record, power_ratio, branch)
   local entity = record.entity
   local platform = entity and entity.valid and entity.surface.platform
@@ -332,6 +415,8 @@ local function detector_signal(record, power_ratio, branch)
   return effective_signal, effective_signal * tachyon_bonus_factor()
 end
 
+---@param force LuaForce
+---@return boolean
 local function practical_complete(force)
   local technology = force.technologies[PRACTICAL_TECH]
   return technology ~= nil and technology.researched
@@ -341,12 +426,17 @@ end
 -- (T * S * P * R) divided by SCIENCE_BOOST_SIGNAL_DIVISOR (10,000), so at 10,000 particles/s,
 -- 50 km/s (1.5x), and 1 GW (10x), onboard platform labs receive +1,500% (16x) and remotely
 -- boosted planetary labs receive +150% (2.5x). Impatient mode does not apply.
+---@param record WarpRecord
+---@param branch WarpBranch?
+---@return number
 local function science_boost(record, branch)
   local effective_signal = detector_signal(record, record.detector_power_ratio or 0, branch)
   return effective_signal / SCIENCE_BOOST_SIGNAL_DIVISOR
 end
 
 -- research_unit_energy is ticks, despite technology unit time being authored in seconds.
+---@param research LuaTechnology
+---@return number
 local function research_seconds(research)
   return research.research_unit_energy / TICKS_PER_SECOND
 end
@@ -358,6 +448,10 @@ end
 -- mode, each drive checks whether laboratories exist on its platform: if so ("local"), 100% of its
 -- signal applies exclusively to working laboratories on that platform; if not ("relay"), 10% (10x
 -- remote-transfer loss) applies to working planetary laboratories.
+---@param target_force LuaForce?
+---@param target_research LuaTechnology?
+---@param cached_planetary_rate number?
+---@return table<integer,WarpResearchBucket>
 local function aggregate_bonus_rates(target_force, target_research, cached_planetary_rate)
   local buckets = {}
   for _, record in pairs(storage.drives or {}) do
@@ -413,6 +507,8 @@ local function aggregate_bonus_rates(target_force, target_research, cached_plane
   return buckets
 end
 
+---@param record WarpRecord
+---@return WarpResearchSnapshot?
 function Research.snapshot(record)
   local entity = record and record.entity
   local platform = entity and entity.valid and entity.surface.platform
@@ -510,6 +606,7 @@ function Research.snapshot(record)
   }
 end
 
+---@param bucket WarpResearchBucket
 local function apply_research_progress(bucket)
   local force = bucket.force
   local research = bucket.research

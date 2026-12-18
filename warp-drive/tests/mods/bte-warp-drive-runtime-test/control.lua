@@ -6,6 +6,13 @@ local Warp = require("__bte-warp-drive__/scripts/warp")
 local POWER_INTERFACE_NAME = "bte-warp-drive-power-interface"
 local SHIP_LOAD_NAME = "bte-warp-drive-test-ship-load"
 
+---@class ConnectedTestPlatform : LuaSpacePlatform
+---@field space_connection LuaSpaceConnectionPrototype
+
+---@class ActiveTestDrive : WarpRecord
+---@field lightning_bounds WarpBounds
+
+---@param message string
 local function fail(message)
   local phase = storage.runtime_test and storage.runtime_test.phase or "initialization"
   error("WARP_TEST_FAIL [" .. phase .. "]: " .. message)
@@ -24,16 +31,20 @@ local PHASE_DEADLINES = {
   audit_regressions = 50
 }
 
+---@param name string
 local function set_phase(name)
   storage.runtime_test.phase = name
   storage.runtime_test.started_at = game.tick
   remote.call("aaa-bte-warp-drive-speed-test", "set_phase", name)
 end
 
+---@return integer
 local function phase_elapsed()
   return game.tick - storage.runtime_test.started_at
 end
 
+---@param name string
+---@return number?
 local function circuit_signal(name)
   local platform = storage.platform
   local output = platform.surface.find_entities_filtered({name = "bte-warp-drive-circuit-output"})[1]
@@ -48,24 +59,34 @@ local function circuit_signal(name)
   end
 end
 
+---@param platform LuaSpacePlatform
+---@return LuaEntity[]
 local function charge_buffers(platform)
   return platform.surface.find_entities_filtered({name = POWER_INTERFACE_NAME})
 end
 
+---@param platform LuaSpacePlatform
+---@return LuaEntity
 local function charge_buffer(platform)
   return charge_buffers(platform)[1]
 end
 
+---@param platform LuaSpacePlatform
+---@return number
 local function reserve_energy(platform)
   return remote.call("bte-warp-drive-runtime-test", "reserve_energy", platform.index)
 end
 
+---@param platform LuaSpacePlatform
+---@param energy number
 local function set_reserve_energy(platform, energy)
   remote.call("bte-warp-drive-runtime-test", "reserve_energy", platform.index, energy)
 end
 
 -- The drive-core overlay animations drawn on `entity`, sorted and comma-joined.
 -- The glow overlay's tint; charging and detecting share one neutral sheet, tinted blue or green.
+---@param entity LuaEntity
+---@return Color?
 local function glow_color(entity)
   for _, object in pairs(rendering.get_all_objects("bte-warp-drive")) do
     if object.type == "animation" and object.target.entity == entity and object.animation:sub(-5) == "-glow" then
@@ -74,6 +95,8 @@ local function glow_color(entity)
   end
 end
 
+---@param entity LuaEntity
+---@return string
 local function overlay_names(entity)
   local names = {}
   for _, object in pairs(rendering.get_all_objects("bte-warp-drive")) do
@@ -87,6 +110,7 @@ end
 
 -- Warp lightning strikes only around the drive: every bolt (25 tiles south of its cloud at the
 -- entity position) lands within 10 tiles of it, never in open space.
+---@param platform LuaSpacePlatform
 local function check_lightning_placement(platform)
   local drive = storage.drive.position
   for _, lightning in pairs(platform.surface.find_entities_filtered({type = "lightning"})) do
@@ -100,14 +124,23 @@ local function check_lightning_placement(platform)
   end
 end
 
+---@param platform LuaSpacePlatform
+---@return integer
 local function field_hums(platform)
   return #platform.surface.find_entities_filtered({name = "bte-warp-drive-field-hum"})
 end
 
+---@param platform LuaSpacePlatform
+---@return WarpSoundState
 local function sound_state(platform)
-  return remote.call("bte-warp-drive-runtime-test", "sound_state", platform.index)
+  local sound = remote.call("bte-warp-drive-runtime-test", "sound_state", platform.index)
+  ---@cast sound WarpSoundState
+  return assert(sound)
 end
 
+---@param parent LuaGuiElement
+---@param name string
+---@return LuaGuiElement?
 local function find_gui_element(parent, name)
   if parent.name == name then
     return parent
@@ -120,6 +153,8 @@ local function find_gui_element(parent, name)
   end
 end
 
+---@param frame LuaGuiElement
+---@param record WarpRecord
 local function assert_research_gui_snapshot(frame, record)
   local snapshot = Research.snapshot(record)
   local branch = frame and find_gui_element(frame, "bte_warp_drive_research_branch")
@@ -134,6 +169,7 @@ local function assert_research_gui_snapshot(frame, record)
   end
   if not bonus or type(bonus.caption) ~= "table"
       or bonus.caption[1] ~= "bte-warp-drive.research-rate-value"
+      ---@cast snapshot -nil
       or bonus.caption[2] ~= string.format("%.2f", snapshot.bonus_rate) then
     fail("research GUI bonus estimate did not match its module snapshot")
   end
@@ -149,6 +185,8 @@ local B_SIGNAL = {type = "virtual", name = "signal-B"}
 
 -- Drive tags with the default outputs and the given conditions, keyed activate, deactivate,
 -- detector_start, and detector_stop; omitted conditions are disabled.
+---@param conditions table<string,WarpConditionInput>?
+---@return Tags
 local function drive_tags(conditions)
   conditions = conditions or {}
   return {
@@ -170,6 +208,7 @@ local function drive_tags(conditions)
   }
 end
 
+---@return Tags
 local function settings_test_tags()
   return {
     bte_warp_drive_activate = {enabled = true, first_signal = A_SIGNAL, comparator = "≤",
@@ -190,10 +229,12 @@ local function settings_test_tags()
 end
 
 -- Sets the drive's circuit conditions the way a blueprint or settings paste does.
+---@param conditions table<string,WarpConditionInput>?
 local function configure_conditions(conditions)
   script.raise_script_revive({entity = storage.drive, tags = drive_tags(conditions)})
 end
 
+---@param platform LuaSpacePlatform
 local function engage(platform)
   if not remote.call("bte-warp-drive-runtime-test", "engage", platform.index) then
     fail("the Engage button was refused although the drive was ready")
@@ -207,7 +248,7 @@ script.on_init(function()
   storage.runtime_test = {}
   set_phase("detector_gui")
 
-  local force = game.forces.player
+  local force = game.forces["player"]
   local platform = force.create_space_platform({
     name = "Warp runtime test",
     planet = "nauvis",
@@ -352,6 +393,7 @@ script.on_init(function()
   end
   storage.drives = storage.drives or {}
   local blueprint_record = {}
+  ---@cast blueprint_record WarpRecord
   Drive.apply_settings(blueprint_record, settings_test_tags())
   storage.drives[platform.index] = blueprint_record
   Drive.tag_blueprint(blueprint, mapping)
@@ -515,6 +557,7 @@ script.on_nth_tick(10, function()
         fail("research GUI did not open in detector mode with research-mode controls")
       end
       local platform_record = Drive.get(platform.index)
+      ---@cast platform_record -nil
       assert_research_gui_snapshot(frame, platform_record)
       local default_first = find_gui_element(frame, "bte_warp_drive_activate_first_signal")
       if platform_record.activate.first_signal ~= nil
@@ -561,7 +604,7 @@ script.on_nth_tick(10, function()
       local settings_lab = settings_platform.surface.create_entity({
         name = "lab",
         position = {-9, -9},
-        force = game.forces.player
+        force = game.forces["player"]
       })
       if not settings_lab then
         fail("could not place laboratory on settings platform for local branch check")
@@ -601,6 +644,7 @@ script.on_nth_tick(10, function()
       local density_signal = settings_frame and find_gui_element(settings_frame,
         "bte_warp_drive_output_tachyon_density_signal")
       local settings_record = Drive.get(settings_platform.index)
+      ---@cast settings_record -nil
       assert_research_gui_snapshot(settings_frame, settings_record)
       if Research.branch(platform.surface) ~= "relay"
           or Research.branch(settings_platform.surface) ~= "local"
@@ -625,6 +669,12 @@ script.on_nth_tick(10, function()
         fail("settings paste did not preserve the complete normalized configuration")
       end
       warp_toggle.state = true
+      ---@cast warp_toggle -nil
+      ---@cast deactivate -nil
+      ---@cast first -nil
+      ---@cast warp_signal -nil
+      ---@cast comparator -nil
+      ---@cast constant -nil
       Gui.handlers.on_gui_checked_state_changed({
         player_index = player.index,
         element = warp_toggle
@@ -689,7 +739,7 @@ script.on_nth_tick(10, function()
       if not body or body.style.minimal_height ~= expected_height then
         fail("display change did not update GUI height")
       end
-      local close = find_gui_element(settings_frame, "bte_warp_drive_close")
+      local close = assert(find_gui_element(settings_frame, "bte_warp_drive_close"))
       Gui.handlers.on_gui_click({player_index = player.index, element = close})
       if player.gui.screen.bte_warp_drive_window then
         fail("close handler did not destroy the Warp Drive GUI")
@@ -711,6 +761,7 @@ script.on_nth_tick(10, function()
       if not stale_route then
         fail("could not create the stale GUI fixture")
       end
+      ---@cast stale_route -nil
       stale_route.destroy()
     end
   elseif phase == "detector_gui" and elapsed == 30 then
@@ -752,7 +803,7 @@ script.on_nth_tick(10, function()
     for _, accumulator in pairs(platform.surface.find_entities_filtered({type = "accumulator"})) do
       local accumulator_network = accumulator.electric_network
       if accumulator_network and network
-          and accumulator_network.parent_network.network_id == network.parent_network.network_id then
+          and accumulator_network.parent_network == network.parent_network then
         accumulator_capacity = accumulator_capacity + accumulator.electric_buffer_size
       end
     end
@@ -823,7 +874,7 @@ script.on_nth_tick(10, function()
     storage.power_source.output_flow_limit = 60e9 / 60
     storage.power_source.electric_buffer_size = 60e9 / 60
     remote.call("bte-warp-drive-runtime-test", "disengage", platform.index)
-    game.forces.player.technologies["bte-practical-warp-drive"].researched = true
+    game.forces["player"].technologies["bte-practical-warp-drive"].researched = true
     set_phase("practical_transition")
   elseif phase == "practical_transition" and elapsed == 10 then
     local detector = platform.surface.find_entities_filtered({name = POWER_INTERFACE_NAME})
@@ -1006,10 +1057,14 @@ script.on_nth_tick(10, function()
       local player = game.players[1]
       if player then
         local frame = player.gui.screen.bte_warp_drive_window
+        ---@param name string
+        ---@return LocalisedString?
         local function caption(name)
           local element = find_gui_element(frame, name)
           return element and type(element.caption) == "table" and element.caption[1]
         end
+        ---@param name string
+        ---@return boolean?
         local function visible(name)
           local element = find_gui_element(frame, name)
           return element and element.visible
@@ -1040,7 +1095,7 @@ script.on_nth_tick(10, function()
           or not acceleration_icon or acceleration_icon.sprite ~= "utility/check_mark_green"
           or caption("bte_warp_drive_requirement_clearance") ~= "bte-warp-drive.requirement-clearance-clear"
           or caption("bte_warp_drive_requirement_speed") ~= "bte-warp-drive.requirement-speed-value"
-          or not destination or not string.find(destination.caption[2],
+          or not destination or not string.find(tostring(destination.caption[2]),
             "[space-location=shattered-planet]", 1, true)
           or caption("bte_warp_drive_activate_enabled") ~= "bte-warp-drive.activate-condition"
           or caption("bte_warp_drive_deactivate_enabled") ~= "bte-warp-drive.deactivate-condition"
@@ -1143,6 +1198,7 @@ script.on_nth_tick(10, function()
       end
     end
   elseif phase == "speed_grace" and elapsed == 20 then
+    ---@cast platform ConnectedTestPlatform
     local expected_distance = math.ceil((1 - platform.distance) * platform.space_connection.length)
     local distance = circuit_signal("signal-D")
     local detector = circuit_signal("signal-P")
@@ -1432,7 +1488,7 @@ script.on_nth_tick(10, function()
     local input = platform.surface.create_entity({
       name = "constant-combinator",
       position = {7, 8},
-      force = game.forces.player
+      force = game.forces["player"]
     })
     local drive_connector = drive.get_wire_connector(
       defines.wire_connector_id.circuit_green, true)
@@ -1524,7 +1580,7 @@ script.on_nth_tick(10, function()
         .. " reason=" .. tostring(sound.last_exit_reason))
     end
     configure_conditions()
-    game.forces.player.technologies["bte-practical-warp-drive"].researched = false
+    game.forces["player"].technologies["bte-practical-warp-drive"].researched = false
     set_phase("circuit_and_revocation")
   elseif phase == "circuit_and_revocation" and elapsed == 10 then
     local support = charge_buffers(platform)
@@ -1587,6 +1643,11 @@ script.on_nth_tick(10, function()
       local threshold = find_gui_element(frame, "bte_warp_drive_detector_stop_constant")
       local state = find_gui_element(frame, "bte_warp_drive_detector_stop_state")
       local start = find_gui_element(frame, "bte_warp_drive_boost_start")
+      ---@cast first -nil
+      ---@cast threshold -nil
+      ---@cast start -nil
+      ---@cast second -nil
+      ---@cast comparator -nil
       if first.elem_value.name ~= "signal-A" or comparator.selected_index ~= 2
         or second.elem_value ~= nil or not threshold.visible or threshold.text ~= "8"
         or not state or state.sprite ~= "utility/status_working"
@@ -1598,19 +1659,19 @@ script.on_nth_tick(10, function()
     local orphan = platform.surface.create_entity({
       name = "bte-warp-drive-animation",
       position = {-10, 10},
-      force = game.forces.player,
+      force = game.forces["player"],
       snap_to_grid = false
     })
     local duplicate_orphan = platform.surface.create_entity({
       name = "bte-warp-drive-animation",
       position = {-10, 10},
-      force = game.forces.player,
+      force = game.forces["player"],
       snap_to_grid = false
     })
     local stray_output = platform.surface.create_entity({
       name = "bte-warp-drive-circuit-output",
       position = {8, 8},
-      force = game.forces.player
+      force = game.forces["player"]
     })
     if not orphan or not duplicate_orphan or not stray_output then
       fail("could not create orphan companion fixtures")
@@ -1619,7 +1680,7 @@ script.on_nth_tick(10, function()
     storage.drive = platform.surface.create_entity({
       name = "bte-warp-drive-controller",
       position = {-10, 10},
-      force = game.forces.player,
+      force = game.forces["player"],
       raise_built = true
     })
     if not storage.drive then
@@ -1659,7 +1720,7 @@ script.on_nth_tick(10, function()
     if not platform.surface.can_place_entity({
       name = "bte-warp-drive-controller",
       position = {0, 10},
-      force = game.forces.player
+      force = game.forces["player"]
     }) then
       fail("hidden companion blocked rebuilding at the old drive position")
     end
@@ -1690,7 +1751,7 @@ script.on_nth_tick(10, function()
     end
 
     -- 3. Read Signals preserve non-normal quality and item signals with nil type.
-    game.forces.player.technologies["bte-practical-warp-drive"].researched = true
+    game.forces["player"].technologies["bte-practical-warp-drive"].researched = true
     local tags = drive_tags()
     tags.bte_warp_drive_output_distance_enabled = false
     tags.bte_warp_drive_output_speed_enabled = false
@@ -1727,7 +1788,7 @@ script.on_nth_tick(10, function()
     end
 
     -- 4. Tile changes during warp expand bounds in O(1) and defer shrink rescans via bounds_dirty.
-    local tile_platform = game.forces.player.create_space_platform({
+    local tile_platform = game.forces["player"].create_space_platform({
       name = "Warp tile bounds test",
       planet = "nauvis",
       starter_pack = "space-platform-starter-pack"
@@ -1743,9 +1804,10 @@ script.on_nth_tick(10, function()
     local tile_drive = tile_platform.surface.create_entity({
       name = "bte-warp-drive-controller",
       position = {0, 8},
-      force = game.forces.player
+      force = game.forces["player"]
     })
     local local_rec = Drive.register(tile_drive)
+    ---@cast local_rec -nil
     tile_platform.space_connection = "solar-system-edge-shattered-planet"
     tile_platform.distance = 0.5
     tile_platform.speed = 60 / 60
@@ -1758,6 +1820,7 @@ script.on_nth_tick(10, function()
         or local_rec.lightning_bounds.platform_top ~= -12 then
       fail("tile bounds fixture did not enter warp with platform_top=-12")
     end
+    ---@cast local_rec ActiveTestDrive
     tile_platform.surface.set_tiles({{name = "space-platform-foundation", position = {0, -24}}})
     Warp.platform_tiles_changed({
       surface_index = tile_platform.surface.index,
@@ -1784,7 +1847,7 @@ script.on_nth_tick(10, function()
 
     -- 5. /editor clone_area safety: planet clones are removed, duplicate platform clones are rejected,
     -- and valid platform clones register and adopt companions cleanly.
-    local nauvis = game.surfaces.nauvis
+    local nauvis = game.surfaces["nauvis"]
     nauvis.request_to_generate_chunks({0, 0}, 2)
     nauvis.force_generate_chunk_requests()
     platform.surface.clone_area({

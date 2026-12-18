@@ -30,7 +30,7 @@ To check, insert an empty step (`{N, function() end},`) at the start of `steps` 
 
 ## Static checks for gate state
 
-The optional [LuaLS check](../../docs/dev/lua-static-checking.md#run-the-current-check) covers `scripts/gate.lua` and `scripts/circuits.lua`. The [shared guide](../../docs/dev/lua-static-checking.md) explains setup and the saved record annotations. The runtime suite still checks entity validity, event order, and save upgrades.
+The Stargate suites run [LuaLS](../../docs/dev/lua-static-checking.md) before starting Factorio. `./tests/check-lua.py stargate` runs the static checks alone. The runtime suite checks entity validity, event order, and save upgrades.
 
 ## What the runtime suite verifies
 

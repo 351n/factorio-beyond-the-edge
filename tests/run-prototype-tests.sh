@@ -8,6 +8,9 @@ shopt -s nullglob
 # untouched.
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ "${BTE_LUA_CHECKED:-}" != "$REPO_DIR" ]]; then
+  python3 "$REPO_DIR/tests/check-lua.py"
+fi
 FACTORIO_BIN="${FACTORIO_BIN:-/Applications/factorio.app/Contents/MacOS/factorio}"
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/bte-prototype-tests.XXXXXX")"
 ALL_MODS=(spacelab warp-drive stargate)

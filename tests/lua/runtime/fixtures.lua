@@ -1,0 +1,50 @@
+---@meta
+
+---@class WarpSoundState
+---@field state string
+---@field detector_on boolean
+---@field cooldown_until integer
+---@field last_exit_reason string?
+---@field charge_next_tick integer?
+---@field charge_step integer?
+---@field warp_next_tick integer?
+---@field background_index integer?
+---@field shockwaves_sent integer?
+---@field shockwaves integer
+---@field anomalies integer
+---@field active boolean
+---@field direct number?
+
+---@alias GateTestStep { [1]:integer, [2]:fun(), ready:(fun():boolean?)?, timeout:integer? }
+
+---@class DispatcherCase
+---@field name string
+---@field home LuaSurface
+---@field loco LuaEntity
+---@field surfaces string[]
+---@field requester LuaEntity
+---@field provider LuaEntity
+---@field from_gate LuaEntity?
+---@field to_gate LuaEntity?
+---@field depot LuaEntity
+---@field north_depot LuaEntity?
+---@field item string
+---@field stock LuaEntity?
+---@field orders LuaEntity?
+---@field replaced LuaEntity?
+---@field replacement LuaEntity?
+---@field repair_at integer?
+---@field reconnected integer?
+---@field old_id integer?
+---@field destroyed integer?
+---@field failed integer?
+---@field reached integer?
+---@field loaded integer?
+---@field returned integer?
+---@field late boolean?
+---@field was_at_provider boolean?
+---@field taken number?
+---@field route string?
+---@field no_train string?
+---@field legs table<string,boolean>?
+---@field want string?

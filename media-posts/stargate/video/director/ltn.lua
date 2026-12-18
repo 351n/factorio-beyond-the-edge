@@ -2,28 +2,35 @@
 -- Aquilo, gets out, and walks to the LTN combinator of the stone request stop. The combinator's
 -- window opens and "requester" is ticked. Once LTN dispatches a train, the camera follows it in its
 -- locomotive window until it is back at its depot. Each step logs "DIRECTOR event <name> <tick>".
+local compass = require("compass")
+---@type string
 local CLIP_NAME = require("clip")
 local SCENE = require("clips")[CLIP_NAME]
 
+---@param name string
 local function log_event(name)
   log("DIRECTOR event " .. name .. " " .. storage.n)
 end
 
+---@return LuaPlayer
 local function player() return game.players[1] end
 
+---@param to MapPosition
+---@return boolean?
 local function walk_to(to)
   local c = player().character
+  ---@cast c -nil
   local dx, dy = to[1] - c.position.x, to[2] - c.position.y
   if dx * dx + dy * dy < 0.04 then
     c.walking_state = {walking = false, direction = defines.direction.north}
     return true
   end
   local index = math.floor(math.atan2(dx, -dy) / (2 * math.pi) * 8 + 0.5) % 8
-  c.walking_state = {walking = true, direction = index * 2}
+  c.walking_state = {walking = true, direction = compass[index]}
 end
 
 local function combinator()
-  return game.surfaces.aquilo.find_entities_filtered{name = "ltn-combinator", position = SCENE.combinator, radius = 1}[1]
+  return game.surfaces["aquilo"].find_entities_filtered{name = "ltn-combinator", position = SCENE.combinator, radius = 1}[1]
 end
 
 -- Trains whose schedule goes to the request stop.
@@ -35,6 +42,9 @@ local function delivering()
   end
 end
 
+---@param root LuaGuiElement
+---@param suffix string
+---@return LuaGuiElement?
 local function find_element(root, suffix)
   if root.name and root.name:sub(-#suffix) == suffix then return root end
   for _, child in pairs(root.children) do
@@ -78,6 +88,7 @@ local steps = {
     local p = player()
     p.vehicle.set_driver(nil)
     local c = p.character
+    ---@cast c -nil
     local spot = c.surface.find_non_colliding_position("character", c.position, 4, 0.25)
     if spot then c.teleport(spot) end
     log("DIRECTOR out at " .. serpent.line(c.position) .. " " .. c.name)
@@ -138,6 +149,7 @@ local steps = {
   {wait = 60, run = function() log("DIRECTOR done") end},
 }
 
+---@param p LuaPlayer
 local function start(p)
   local v = p.game_view_settings
   for _, key in pairs{"show_controller_gui", "show_minimap", "show_research_info", "show_side_menu", "show_alert_gui",
@@ -150,7 +162,7 @@ local function start(p)
   -- Other LTN request stops have no free train either, and every LTN cycle beeps an alert for them.
   -- Remote view shows the map, not the game, where no radar sees: one radar covers the train's
   -- only blind stretch on Fulgora. A big pole wires it to the line beside the track.
-  local f = game.surfaces.fulgora
+  local f = game.surfaces["fulgora"]
   local pole = f.create_entity{name = "big-electric-pole", position = SCENE.radar_pole, force = p.force, raise_built = true}
   local radar = f.create_entity{name = "radar", position = SCENE.radar, force = p.force, raise_built = true}
   -- Fulgora's lightning would destroy them.
@@ -189,7 +201,7 @@ script.on_event(defines.events.on_tick, function()
     p.zoom = SCENE.follow_zoom
   end
   if storage.n == 2 or storage.n == 900 then
-    local f = game.surfaces.fulgora
+    local f = game.surfaces["fulgora"]
     local blind = {}
     for _, pt in ipairs(SCENE.fulgora_path) do
       local chunk = {math.floor(pt[1] / 32), math.floor(pt[2] / 32)}

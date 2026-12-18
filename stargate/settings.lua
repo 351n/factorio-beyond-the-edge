@@ -1,7 +1,8 @@
 -- Map settings, changeable during a game. Each "allow" setting gates the research named in
 -- scripts/progression.lua. A change that would alter existing gates is held back until an
 -- admin confirms it in the settings review (scripts/settings_review.lua).
-data:extend({
+---@type ModBoolSettingPrototype[]
+local toggles = {
   {type = "bool-setting", name = "bte-stargate-deadly-kawoosh", setting_type = "runtime-global",
     default_value = false, order = "a"},
   {type = "bool-setting", name = "bte-stargate-allow-two-way", setting_type = "runtime-global",
@@ -12,4 +13,5 @@ data:extend({
     default_value = true, order = "d"},
   {type = "bool-setting", name = "bte-stargate-allow-unlimited", setting_type = "runtime-global",
     default_value = true, order = "e"}
-})
+}
+data:extend(toggles)

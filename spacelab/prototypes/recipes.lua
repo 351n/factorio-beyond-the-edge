@@ -224,6 +224,7 @@ add_recipe({
   hide_from_signal_gui = false
 })
 
+---@type IngredientPrototype[]
 local yumako_ingredients = {item("nutrients", 25), fluid("water", 500), fluid("steam", 250), item("yumako-seed", 1), item("calcite", 5), item("carbon", 10)}
 add_optional_ingredient(yumako_ingredients, ammonia_ingredient(125))
 add_recipe({
@@ -243,6 +244,7 @@ add_recipe({
   hide_from_signal_gui = false
 })
 
+---@type IngredientPrototype[]
 local jellynut_ingredients = {item("nutrients", 25), fluid("water", 500), fluid("steam", 250), item("jellynut-seed", 1), item("calcite", 5), item("carbon", 10)}
 add_optional_ingredient(jellynut_ingredients, ammonia_ingredient(125))
 add_recipe({
@@ -262,6 +264,7 @@ add_recipe({
   hide_from_signal_gui = false
 })
 
+---@type IngredientPrototype[]
 local biter_egg_ingredients = {item("nutrients", 50), item("bioflux", 5), fluid("water", 500), fluid("steam", 250), item("biter-egg", 1), item("calcite", 5), item("carbon", 10)}
 add_optional_ingredient(biter_egg_ingredients, ammonia_ingredient(125))
 add_recipe({
@@ -281,6 +284,7 @@ add_recipe({
   hide_from_signal_gui = false
 })
 
+---@type IngredientPrototype[]
 local pentapod_egg_ingredients = {item("nutrients", 50), item("bioflux", 5), fluid("water", 500), fluid("steam", 250), item("pentapod-egg", 1), item("calcite", 5), item("carbon", 10)}
 add_optional_ingredient(pentapod_egg_ingredients, ammonia_ingredient(125))
 add_recipe({
@@ -300,6 +304,7 @@ add_recipe({
   hide_from_signal_gui = false
 })
 
+---@type ProductPrototype[]
 local ammonia_results = {}
 if prototype_exists("fluid", "ammonia") then
   ammonia_results = {fluid("ammonia", 10)}

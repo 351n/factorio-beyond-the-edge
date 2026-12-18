@@ -2,10 +2,16 @@
 -- pair checks destination changes, timers, and independent start and stop conditions.
 local Receiving = {}
 
+---@param method string
+---@param ... unknown
+---@return unknown
 local function call(method, ...)
   return remote.call("bte-stargate-test", method, ...)
 end
 
+---@param surface LuaSurface
+---@param name string
+---@return LuaRenderObject?
 local function effect(surface, name)
   for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
     if object.surface == surface and object.type == "animation" and object.animation == "bte-stargate-" .. name then
@@ -14,10 +20,15 @@ local function effect(surface, name)
   end
 end
 
+---@param surface LuaSurface
+---@param x number
+---@param y number?
+---@return LuaEntity
 local function walker(surface, x, y)
-  return surface.create_entity({name = "character", position = {x, y}, force = "player"})
+  return assert(surface.create_entity({name = "character", position = {x, y}, force = "player"}))
 end
 
+---@param layout fun(case:GateTrialSpec):GateTrial
 function Receiving.start(layout)
   local test = layout({id = "receive", trial = true, pairs = 1, one_way = true})
   storage.receiving_test = test
@@ -35,9 +46,13 @@ function Receiving.start(layout)
   local third = surface.create_entity({name = "bte-stargate", position = {30, 0}, force = "player", raise_built = true})
   local comb = surface.create_entity({name = "constant-combinator", position = {-7, 5}, force = "player"})
   local red = defines.wire_connector_id.circuit_red
+  ---@cast comb -nil
+  ---@cast third -nil
   comb.get_wire_connector(red, true).connect_to(pair.a.get_wire_connector(red, true))
-  local a, b = pair.a.unit_number, pair.b.unit_number
-  local section = comb.get_or_create_control_behavior().get_section(1)
+  local a, b = assert(pair.a.unit_number), assert(pair.b.unit_number)
+  local behavior = comb.get_or_create_control_behavior()
+  ---@cast behavior LuaConstantCombinatorControlBehavior
+  local section = assert(behavior.get_section(1))
   -- The destination comes from a chosen signal (Z), once its checkbox is ticked.
   section.set_slot(1, {value = {type = "virtual", name = "signal-Z", quality = "normal"}, min = call("state", b).id})
   call("set_circuit", a, "signal", "G", {type = "virtual", name = "signal-Z"})
@@ -50,11 +65,30 @@ function Receiving.start(layout)
     comb = comb, start = game.tick, surface = surface, other = pair.b.surface}
 end
 
+---@class GateTestControls
+---@field a integer
+---@field b integer
+---@field third integer
+---@field section LuaLogisticSection
+---@field wired LuaEntity
+---@field comb LuaEntity
+---@field start integer
+---@field surface LuaSurface
+---@field other LuaSurface
+---@field finished boolean?
+
+---@param c GateTestControls
+---@param expect fun(label:string,actual:unknown,expected:unknown)
 local function controls(c, expect)
   local t = game.tick - c.start
+  ---@param index integer
+  ---@param name string
+  ---@param value integer?
   local function signal(index, name, value)
     c.section.set_slot(index, {value = {type = "virtual", name = "signal-" .. name, quality = "normal"}, min = value})
   end
+  ---@param name string
+  ---@return integer
   local function read(name)
     return c.wired.get_signal({type = "virtual", name = "signal-" .. name}, defines.wire_connector_id.circuit_red)
   end
@@ -104,7 +138,7 @@ local function controls(c, expect)
     expect("pair the two powered gates for duplex", call("pair", c.a, c.b), true)
     call("set_keep_charged", c.a, true)
   elseif t == 1280 then
-    local techs = game.forces.player.technologies
+    local techs = game.forces["player"].technologies
     for i = 1, 3 do techs["bte-stargate-operating-time-" .. i].researched = true end
     expect("activate after sender cooldown", call("set_enabled", c.a, true), true)
   elseif t == 1288 then
@@ -118,12 +152,15 @@ local function controls(c, expect)
     call("rebuild")
     expect("rebuild retains cooldown", call("state", c.b).cooldown, 3600)
     expect("rebuild retains the timeout reason", call("state", c.b).last_shutdown.reason, "timeout")
-    for i = 3, 1, -1 do game.forces.player.technologies["bte-stargate-operating-time-" .. i].researched = false end
+    for i = 3, 1, -1 do game.forces["player"].technologies["bte-stargate-operating-time-" .. i].researched = false end
   end
 end
 
 -- Spider legs can step over the whole block. Approach on autopilot from one side and command
 -- a pentapod from the other. The receiver cannot start or stop the link itself.
+---@param pair GateTrial
+---@param t integer
+---@param expect fun(label:string,actual:unknown,expected:unknown)
 local function check_legs(pair, t, expect)
   local s, id = pair.b.surface, pair.b.unit_number
   if t == 2 then
@@ -161,6 +198,7 @@ end
 
 -- The receiver forms its veil on the same tick as its sender, and the burst there catches whatever
 -- stands in front of it. t counts from that tick.
+---@param expect fun(label:string,actual:unknown,expected:unknown)
 function Receiving.tick(expect)
   local test = storage.receiving_test
   controls(test.controls, expect)
@@ -208,6 +246,7 @@ function Receiving.tick(expect)
       expect("burst spares rear strip and rails", test.safe.valid and not test.exposed.valid and call("station", id).valid, true)
       test.south, test.north = walker(s, 3.5, 7), walker(s, -1.5, -1)
       local loco = s.create_entity({name = "locomotive", position = {1, 7.5}, direction = defines.direction.north, force = "player"})
+      ---@cast loco -nil
       loco.insert({name = "coal", count = 10})
       local schedule = loco.train.get_schedule()
       schedule.add_record({station = call("station", id).backer_name, wait_conditions = {}})
@@ -272,6 +311,7 @@ function Receiving.tick(expect)
   end
 end
 
+---@param expect fun(label:string,actual:unknown,expected:unknown)
 function Receiving.check(expect)
   local test = storage.receiving_test
   game.delete_surface(test.controls.surface)

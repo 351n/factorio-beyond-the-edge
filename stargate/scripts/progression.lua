@@ -14,15 +14,21 @@ local REQUIRES = {
 Progression.REQUIRES = REQUIRES
 
 -- states: optional {setting = bool} to test settings before they are applied.
+---@param key string
+---@param states GateSettings?
+---@return boolean
 function Progression.banned(key, states)
   for _, name in ipairs(REQUIRES[key] or {}) do
     local value = states and states[name]
-    if value == nil then value = settings.global["bte-stargate-" .. name].value end
+    if value == nil then value = settings.global["bte-stargate-" .. name].value == true end
     if not value then return true end
   end
   return false
 end
 
+---@param force LuaForce
+---@param key string
+---@return boolean
 function Progression.has(force, key)
   local tech = force.technologies["bte-stargate-" .. key]
   return tech and tech.researched and not Progression.banned(key) or false
@@ -30,6 +36,8 @@ end
 
 -- Keep features already in use in 0.1 saves. These are permanent research completions;
 -- map settings can hide them and suspend their effects without erasing progress.
+---@param force LuaForce
+---@param key string
 function Progression.grant_legacy(force, key)
   local tech = force.technologies["bte-stargate-" .. key]
   if tech and not tech.researched then tech.researched = true end
@@ -48,7 +56,7 @@ end
 -- Read the saved lifetime total, including production before the mod was installed.
 function Progression.discover()
   if not SPACE_AGE then return end
-  local surface = game.planets.fulgora and game.planets.fulgora.surface
+  local surface = game.planets["fulgora"] and game.planets["fulgora"].surface
   if not surface then return end
   for _, force in pairs(game.forces) do
     local tech = force.technologies[FIRST]
@@ -60,6 +68,8 @@ function Progression.discover()
 end
 
 -- Capture one duration for both ends when the connection opens. Nil means unlimited.
+---@param force LuaForce
+---@return integer?
 function Progression.limit(force)
   if Progression.has(force, "unlimited") then return nil end
   if Progression.has(force, "operating-time-3") then return 136800 end
@@ -70,6 +80,8 @@ end
 
 -- Only checked at placement, never during adoption. Count the new entity separately from
 -- existing reservations, including sites belonging to other forces or placed this tick.
+---@param entity LuaEntity
+---@return boolean
 function Progression.may_build(entity)
   local surface, force = entity.surface, entity.force
   if Progression.has(force, "multiple-gates") then return true end
@@ -87,10 +99,13 @@ end
 
 -- In a base game where the force knows only this world, it may keep a second gate here: a single-world
 -- game needs both ends on one planet, even before the first gate is finished.
+---@param force LuaForce
+---@param surface LuaSurface
+---@return boolean
 function Progression.single_world(force, surface)
   if SPACE_AGE then return false end
   for _, world in pairs(Destinations.surfaces(force)) do
-    if world ~= surface and (not prototypes.surface_property.gravity or world.get_property("gravity") >= 0.1) then
+    if world ~= surface and (not prototypes.surface_property["gravity"] or world.get_property("gravity") >= 0.1) then
       return false
     end
   end

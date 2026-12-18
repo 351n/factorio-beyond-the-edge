@@ -8,6 +8,7 @@ local CS2 = "cybersyn2"
 local INTERFACE = "bte-stargate-cybersyn"
 Cybersyn.active = script.active_mods[CS2] ~= nil
 
+---@return boolean
 local function available()
   return Cybersyn.active and remote.interfaces[CS2] ~= nil
 end
@@ -30,6 +31,9 @@ local function state()
 end
 
 -- The Cybersyn 2 topology of the gate network `surface_index` (and `force_index`) is in, or nil.
+---@param surface_index integer
+---@param force_index integer
+---@return integer?
 local function topology(surface_index, force_index)
   local data = state()
   local by_force = force_index and data.networks_by_force[force_index]
@@ -53,6 +57,8 @@ local function topology(surface_index, force_index)
 end
 
 -- Syncs Cybersyn 2's topologies with the shared routing graph when `graph.revision` advances.
+---@param graph GateGraph
+---@param force_update boolean?
 function Cybersyn.sync(graph, force_update)
   if not available() then
     return
@@ -77,6 +83,8 @@ function Cybersyn.gate_removed()
   Routes.invalidate()
 end
 
+---@param train LuaTrain
+---@return LuaEntity?
 local function stock_of(train)
   return train.front_stock or train.back_stock or train.carriages[1]
 end
@@ -84,6 +92,8 @@ end
 -- Gives `train` a new id by uncoupling and recoupling its first two carriages (leaving it manual so
 -- the caller sets its new schedule before pathfinding once). Cybersyn 2 fails any delivery whose
 -- known train turns manual, and the railway drives every train through a gate in manual mode.
+---@param train LuaTrain
+---@return LuaTrain
 local function renew(train)
   local first, second = train.carriages[1], train.carriages[2]
   if not second then
@@ -101,6 +111,13 @@ end
 
 -- Takes a train over for a leg to another surface of its network: `stop` is where it goes on to
 -- (nil when returning home to its depot on `target_surface`).
+---@param delivery_id integer
+---@param topology_id integer
+---@param train LuaTrain
+---@param stock LuaEntity
+---@param target_surface integer|false|nil
+---@param stop LuaEntity?
+---@return boolean
 local function route(delivery_id, topology_id, train, stock, target_surface, stop)
   local here = stock.surface_index
   local force_index = stock.force_index
@@ -122,6 +139,7 @@ local function route(delivery_id, topology_id, train, stock, target_surface, sto
       end
     end
   end
+  ---@type LuaEntity|LuaEntity[]|nil
   local goals = stop
   if not goals and next_station then
     goals = game.train_manager.get_train_stops({
@@ -173,6 +191,14 @@ local function route(delivery_id, topology_id, train, stock, target_surface, sto
   return true
 end
 
+---@param delivery_id integer
+---@param action string
+---@param topology_id integer
+---@param train LuaTrain
+---@param stock LuaEntity
+---@param home_surface integer
+---@param stop LuaEntity?
+---@return boolean
 local function route_callback(delivery_id, action, topology_id, _, train, stock, home_surface, _, stop)
   if not (train and train.valid and stock and stock.valid) then
     return false
@@ -193,6 +219,11 @@ end
 -- Follows a taken-over train into its clone at the partner gate, including chained transfers where a
 -- long train enters the next gate before its tail has finished leaving the previous one (skipping
 -- Cybersyn.arrived for the earlier hop).
+---@param candidates integer[]
+---@param clone LuaEntity
+---@param car LuaEntity
+---@param neighbours LuaEntity[]
+---@return boolean
 function Cybersyn.parked(candidates, clone, car, neighbours)
   local data = storage.cybersyn
   if not data then
@@ -236,6 +267,8 @@ end
 
 -- A parked carriage came out of limbo as `clone`: its tracking record follows it, still on the same
 -- hop (parked counted that hop as the carriage went in).
+---@param car LuaEntity
+---@param clone LuaEntity
 function Cybersyn.released(car, clone)
   local data = storage.cybersyn
   local record = data and data.moving[car.unit_number]
@@ -245,6 +278,7 @@ function Cybersyn.released(car, clone)
   end
 end
 
+---@param train LuaTrain
 function Cybersyn.arrived(train)
   local data = storage.cybersyn
   if not (data and next(data.moving) and train.valid) then
@@ -311,10 +345,14 @@ function Cybersyn.check()
   end
 end
 
+---@param stop LuaEntity?
+---@return integer?
 local function node_topology(_, stop)
   return stop and stop.valid and topology(stop.surface_index, stop.force_index) or nil
 end
 
+---@param train LuaTrain
+---@return integer?
 local function vehicle_topology(_, train)
   local stock = train and train.valid and stock_of(train)
   return stock and topology(stock.surface_index, stock.force_index) or nil

@@ -1,0 +1,34 @@
+---@overload fun(interface:'logistic-train-network', method:'connect_surfaces', a:LuaEntity, b:LuaEntity, networks:integer)
+---@overload fun(interface:'logistic-train-network', method:'disconnect_surfaces', a:LuaEntity, b:LuaEntity)
+---@overload fun(interface:'logistic-train-network', method:'get_next_logistic_stop', train:LuaTrain, index?:integer):integer?,LuaEntity?,string?
+---@overload fun(interface:'logistic-train-network', method:'reassign_delivery', old_id:integer, train:LuaTrain):boolean
+---@overload fun(interface:'logistic-train-network', method:'get_or_create_next_temp_stop', train:LuaTrain):integer?
+---@overload fun(interface:'logistic-train-network', method:'on_dispatcher_updated'|'on_delivery_completed'|'on_delivery_failed'|'on_dispatcher_no_train_found'):defines.events
+---@overload fun(interface:'cybersyn2', method:'retopologize')
+---@overload fun(interface:'cybersyn2', method:'get_or_create_topology', name:string):integer
+---@overload fun(interface:'cybersyn2', method:'route_plugin_handoff', delivery:integer, train:LuaTrain?)
+---@overload fun(interface:'cybersyn2', method:'fail_delivery', delivery:integer, reason:string)
+-- Test interfaces
+---@overload fun(interface:'cybersyn2', method:'query', query:{type:'vehicles', luatrain_ids:integer[]}):table
+---@overload fun(interface:'things', method:'create_thing', options:{entity:LuaEntity,tags:Tags}):string?
+---@overload fun(interface:'aaa-bte-warp-drive-speed-test', method:'set_phase', phase:string)
+---@overload fun(interface:'bte-warp-drive-runtime-test', method:'reserve_energy', platform:integer, value?:number):number
+---@overload fun(interface:'bte-warp-drive-runtime-test', method:'sound_state', platform:integer):WarpSoundState
+---@overload fun(interface:'bte-warp-drive-runtime-test', method:'set_mode', platform:integer, mode:'detector'|'warp'):boolean
+---@overload fun(interface:'bte-warp-drive-runtime-test', method:'engage'|'disengage'|'start_detector'|'stop_detector', platform:integer):boolean
+---@overload fun(interface:'bte-warp-drive-runtime-test', method:'inject_legacy_travel_map')
+---@overload fun(interface:'bte-stargate-test', method:'state', id:integer):GateTestState
+---@overload fun(interface:'bte-stargate-test', method:'station', id:integer):LuaEntity
+---@overload fun(interface:'bte-stargate-test', method:'charge'|'take_charge', id:integer):number
+---@overload fun(interface:'bte-stargate-test', method:'bank', id:integer):{charge:number,direct:number?}
+---@overload fun(interface:'bte-stargate-test', method:'power_flow', id:integer):{charging:number,upkeep:number,leak:number}
+---@overload fun(interface:'bte-stargate-test', method:'pair', a:integer, b:integer?):boolean
+---@overload fun(interface:'bte-stargate-test', method:'set_enabled'|'set_duplex'|'set_keep_charged', id:integer, enabled:boolean):boolean
+---@overload fun(interface:'bte-stargate-test', method:'set_station', id:integer, mode:'single'|'left'|'right'|nil):boolean
+---@overload fun(interface:'bte-stargate-test', method:'set_name', id:integer, name:string)
+---@overload fun(interface:'bte-stargate-test', method:'destination', id:integer, x:number, y:number):{surface:string,x:number,y:number}?
+---@overload fun(interface:'bte-stargate-test', method:'random_location', force:string, surface:string, name?:string, charted?:integer[][]):MapPosition.struct?
+---@param interface 'bte-stargate-test'
+---@param fname string
+---@param ... unknown
+---@return unknown ...

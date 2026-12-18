@@ -44,10 +44,12 @@ local UNBOOSTED_MAXIMUM = 1.5
 local LAB_COUNT = 3
 local ROUTE = "solar-system-edge-shattered-planet"
 
+---@param message string
 local function fail(message)
   error("WARP_TEST_FAIL: " .. message)
 end
 
+---@param technology LuaTechnology
 local function research_prerequisites(technology)
   for _, prerequisite in pairs(technology.prerequisites) do
     if not prerequisite.researched then
@@ -72,6 +74,9 @@ end
 -- 18 tiles, so the cluster forms one electric network without depending on exact spacing.
 local LAB_OFFSETS = {{-6, -6}, {-6, 6}, {6, 6}, {0, -8}, {8, 0}}
 
+---@param surface LuaSurface
+---@param force LuaForce
+---@param position MapPosition
 local function build_substation(surface, force, position)
   local place = surface.find_non_colliding_position("substation", position, 20, 1)
   local pole = place and surface.create_entity({name = "substation", position = place, force = force})
@@ -81,6 +86,9 @@ local function build_substation(surface, force, position)
   pole.destructible = false
 end
 
+---@param surface LuaSurface
+---@param force LuaForce
+---@param center MapPosition.struct
 local function build_power(surface, force, center)
   local place = surface.find_non_colliding_position(
     "electric-energy-interface", {center.x, center.y}, 20, 1)
@@ -93,9 +101,15 @@ local function build_power(surface, force, center)
     fail("power source creation returned nil")
   end
   source.destructible = false
+  ---@cast place -nil
   build_substation(surface, force, {place.x + 3, place.y})
 end
 
+---@param surface LuaSurface
+---@param force LuaForce
+---@param center MapPosition.struct
+---@param count integer
+---@return LuaEntity[]
 local function build_labs(surface, force, center, count)
   local packs = required_packs()
   local labs = {}
@@ -108,6 +122,7 @@ local function build_labs(surface, force, center, count)
       fail("lab creation returned nil")
     end
     for _, pack in pairs(packs) do
+      ---@cast lab -nil
       lab.insert({name = pack, count = 200})
     end
     lab.destructible = false
@@ -117,6 +132,9 @@ local function build_labs(surface, force, center, count)
   return labs
 end
 
+---@param surface LuaSurface
+---@param force LuaForce
+---@return integer
 local function working_labs(surface, force)
   local count = 0
   for _, lab in pairs(surface.find_entities_filtered({type = "lab", force = force})) do
@@ -127,6 +145,8 @@ local function working_labs(surface, force)
   return count
 end
 
+---@param force LuaForce
+---@return LuaEntity?
 local function create_branch_probe(force)
   local platform = force.create_space_platform({
     name = "Warp branch cache probe",
@@ -136,6 +156,7 @@ local function create_branch_probe(force)
   if not platform then
     fail("branch cache probe platform creation returned nil")
   end
+  ---@cast platform -nil
   platform.apply_starter_pack()
   local tiles = {}
   for x = -16, 16 do
@@ -167,7 +188,7 @@ local function create_branch_probe(force)
 end
 
 script.on_init(function()
-  local force = game.forces.player
+  local force = game.forces["player"]
   local technology = force.technologies[TECHNOLOGY]
   if not technology then
     fail("Practical Warp Drive technology is missing")
@@ -178,7 +199,7 @@ script.on_init(function()
     fail("could not select Practical Warp Drive as the active research")
   end
 
-  local nauvis = game.surfaces.nauvis
+  local nauvis = game.surfaces["nauvis"]
   local area = {{16, 16}, {56, 40}}
   local tiles = {}
   for x = 16, 56 do
@@ -254,8 +275,8 @@ end)
 script.on_nth_tick(10, function()
   local platform = storage.platform
   local drive = storage.drive
-  local force = game.forces.player
-  local nauvis = game.surfaces.nauvis
+  local force = game.forces["player"]
+  local nauvis = game.surfaces["nauvis"]
   if not platform or not platform.valid or not drive or not drive.valid then
     fail(string.format("test objects became invalid at tick %d: platform=%s drive=%s",
       game.tick, tostring(platform and platform.valid), tostring(drive and drive.valid)))
@@ -314,6 +335,10 @@ script.on_nth_tick(10, function()
     local fast = (force.research_progress - samples.fast_p0) / baseline
     local detail = string.format("baseline=%.12g near=%.4gx far=%.4gx fast=%.4gx",
       baseline, near, far, fast)
+    ---@param name string
+    ---@param value integer?
+    ---@param minimum number
+    ---@param maximum number
     local function check(name, value, minimum, maximum)
       if value < minimum or value > maximum then
         fail(string.format("%s multiplier was %.4gx, expected %g to %g: %s",
@@ -361,7 +386,7 @@ script.on_nth_tick(10, function()
     for _, lab in pairs(platform.surface.find_entities_filtered({type = "lab", force = force})) do
       lab.destroy()
     end
-    storage.drive = create_branch_probe(force)
+    storage.drive = assert(create_branch_probe(force))
     storage.samples.cache_p0 = force.research_progress
     storage.samples.baseline = baseline
   elseif game.tick == 1820 then

@@ -59,6 +59,10 @@ stop.working_sound = nil
 -- until it can take a train (and which keeps a single track two-way for the pathfinder). Drawn under the ground, without lights, like the rails.
 -- `visible` keeps the vanilla pictures and lights: the entry signal shows players whether the gate
 -- is ready for a train.
+---@param type string
+---@param name string
+---@param visible boolean?
+---@return RailSignalPrototype|RailChainSignalPrototype
 local function hidden_signal(type, name, visible)
   local signal = table.deepcopy(data.raw[type][type])
   signal.name = name
@@ -84,6 +88,7 @@ local function hidden_signal(type, name, visible)
       light.light.intensity = 0
     end
   end
+  ---@cast signal RailSignalPrototype|RailChainSignalPrototype
   return signal
 end
 
@@ -150,6 +155,7 @@ local tug = {
 
 -- The fire around an uncontrolled landing is visual. A real fire entity could damage the
 -- survivors or ignite a forest beside an otherwise safe landing site.
+---@type AnimationPrototype
 local flame = require("__base__.prototypes.fire-util").create_fire_pictures({})[1]
 flame.type, flame.name = "animation", "bte-stargate-wreck-flame"
 

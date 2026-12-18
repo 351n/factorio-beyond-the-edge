@@ -12,6 +12,15 @@
 --
 -- State lives in record.shockwave_tick, shockwaves_sent, shockwave_reach (pending rings) and
 -- record.shockwaves (drawn rings). Each render object also expires on its own when its ring ends.
+---@class WarpRing
+---@field born number
+---@field life number
+---@field reach number
+---@field color number[]
+---@field sweep boolean?
+---@field center MapPosition.struct
+---@field object LuaRenderObject
+
 local Shockwaves = {}
 
 local ANIMATION = "bte-warp-drive-shockwave"
@@ -38,6 +47,9 @@ Shockwaves.ROUND_DEPTH = ROUND_DEPTH
 local SWEEP_PROGRESS = 0.75
 
 --- How far `position` is from `center` along the ring's oval, in tiles of its horizontal radius.
+---@param center MapPosition.struct
+---@param position MapPosition
+---@return number
 function Shockwaves.oval_distance(center, position)
   local dx = position.x - center.x
   local dy = (position.y - center.y) / ROUND_DEPTH
@@ -46,20 +58,28 @@ end
 
 --- The reach a ring needs to sweep something `distance` tiles away (Shockwaves.oval_distance)
 -- while still clearly visible.
+---@param distance number
+---@return number
 function Shockwaves.sweep_reach(distance)
   return START + (distance - START) / SWEEP_PROGRESS
 end
 
+---@param ring WarpRing
+---@param age number
+---@return number
 local function radius(ring, age)
   return START + (ring.reach - START) * age / ring.life
 end
 
+---@param ring WarpRing
 local function destroy_ring(ring)
   if ring.object.valid then
     ring.object.destroy()
   end
 end
 
+---@param ring WarpRing
+---@param age number
 local function pose(ring, age)
   local progress = age / ring.life
   local alpha = math.min(1, (1 - progress) / FADE)
@@ -71,6 +91,8 @@ local function pose(ring, age)
   object.color = {ring.color[1] * alpha, ring.color[2] * alpha, ring.color[3] * alpha, alpha}
 end
 
+---@param record WarpRecord
+---@param wave {delay:integer,color:number[],sweep:boolean?}
 local function send(record, wave)
   local entity = record.entity
   local life = math.ceil((record.shockwave_reach - START) / SPEED)
@@ -89,12 +111,15 @@ local function send(record, wave)
       time_to_live = life
     })
   }
+  ---@cast ring WarpRing
   pose(ring, 0)
   record.shockwaves = record.shockwaves or {}
   table.insert(record.shockwaves, ring)
 end
 
 --- Schedules the activation rings, each growing to `reach` tiles from the drive.
+---@param record WarpRecord
+---@param reach number
 function Shockwaves.start(record, reach)
   record.shockwave_tick = game.tick
   record.shockwaves_sent = 0
@@ -102,6 +127,7 @@ function Shockwaves.start(record, reach)
 end
 
 --- Drops rings not sent yet, as on warp exit; rings already on their way finish.
+---@param record WarpRecord
 function Shockwaves.cancel(record)
   record.shockwave_tick = nil
   record.shockwaves_sent = nil
@@ -109,6 +135,7 @@ function Shockwaves.cancel(record)
 end
 
 --- Sends due rings and grows and fades the drawn ones; called every tick while any exist.
+---@param record WarpRecord
 function Shockwaves.update(record)
   local started = record.shockwave_tick
   local entity = record.entity
@@ -148,6 +175,8 @@ end
 
 --- The sweeping ring's centre and current horizontal radius, and whether it is still to come:
 -- (centre, radius) while it grows, (nil, nil, true) before it is sent, nothing once it is gone.
+---@param record WarpRecord
+---@return MapPosition.struct?,number?,boolean?
 function Shockwaves.front(record)
   for _, ring in pairs(record.shockwaves or {}) do
     if ring.sweep then
@@ -159,6 +188,7 @@ function Shockwaves.front(record)
   end
 end
 
+---@param record WarpRecord
 function Shockwaves.destroy(record)
   for _, ring in pairs(record.shockwaves or {}) do
     destroy_ring(ring)

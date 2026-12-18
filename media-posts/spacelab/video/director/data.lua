@@ -1,5 +1,6 @@
 -- Invisible power for the demo scenes: one pole covering a whole scene and one energy
 -- interface beside it, both with empty sprites, so no substations or wires show on film.
+---@type Sprite
 local empty = {filename = "__core__/graphics/empty.png", size = 1}
 
 local pole = table.deepcopy(data.raw["electric-pole"]["substation"])

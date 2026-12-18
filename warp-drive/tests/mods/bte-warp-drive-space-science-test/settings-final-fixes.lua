@@ -1,3 +1,4 @@
+---@type ModBoolSettingPrototype?
 local impatient = data.raw["bool-setting"]["bte-warp-drive-severely-impatient"]
 if not impatient then
   error("WARP_TEST_FAIL: severely impatient runtime setting is missing")

@@ -11,6 +11,10 @@ local Arcs = {}
 local BEAM = "bte-warp-drive-arc"
 local COT = 0.8391 -- cot(50°), the sprites' camera elevation
 
+---@param x number
+---@param z number
+---@param height number
+---@return number[]
 local function screen(x, z, height)
   return {x, z - height * COT}
 end
@@ -23,6 +27,8 @@ local ROUND_DEPTH = 0.78
 
 -- Each spike and the column points it can reach: front spikes strike its front quarter, back
 -- spikes its sides (its back is hidden behind it).
+---@alias WarpArc {spike:number[], targets:number[][]}
+
 local TARGETS = {}
 for _, corner in pairs({{-1, -1}, {1, -1}, {-1, 1}, {1, 1}}) do
   local sx, sz = corner[1], corner[2]
@@ -52,6 +58,11 @@ local CHARGE_FLASH_TICKS = 10
 local UPDATE_TICKS = 10
 local ZAP = "bte-warp-drive-charge-zap"
 
+---@param entity LuaEntity
+---@param ticks integer
+---@param route WarpArc?
+---@param target number[]?
+---@return LuaEntity?
 local function strike(entity, ticks, route, target)
   route = route or TARGETS[math.random(#TARGETS)]
   target = target or route.targets[math.random(#route.targets)]
@@ -70,6 +81,9 @@ end
 -- ended, and never the previous spike while another is free. With every spike busy, the one that
 -- fired longest ago strikes. Each spike also avoids repeating its previous column point.
 -- record.arc_spike_ready holds, per spike, the tick its last arc ends.
+---@param record WarpRecord
+---@param ticks integer
+---@return WarpArc,number[]
 local function pick(record, ticks)
   local now = game.tick
   local ready = record.arc_spike_ready or {}
@@ -80,6 +94,8 @@ local function pick(record, ticks)
     if i ~= record.last_arc_spike and (not oldest or at < (ready[oldest] or 0)) then oldest = i end
   end
   local index = #free > 0 and free[math.random(#free)] or oldest
+  -- With several spikes, at least one differs from last_arc_spike.
+  ---@cast index -nil
   local route = TARGETS[index]
   local last, count = (record.arc_spike_target or {})[index], #route.targets
   local choice = math.random(last and count - 1 or count)
@@ -93,6 +109,9 @@ end
 
 -- A single bolt from a spike to the column, with a zap and a short blue flash whose strength
 -- follows the charge.
+---@param record WarpRecord
+---@param entity LuaEntity
+---@param fill number
 local function charge_strike(record, entity, fill)
   local route, target = pick(record, CHARGE_FLASH_TICKS)
   local origin, surface = entity.position, entity.surface
@@ -108,6 +127,9 @@ end
 
 -- Schedules strikes ahead of the drive's 10-tick update, so near full charge several land in one
 -- update. Stochastic rounding keeps the mean gap exact despite whole-tick scheduling.
+---@param record WarpRecord
+---@param entity LuaEntity
+---@param fill number
 local function update_charging(record, entity, fill)
   local now = game.tick
   local next_tick = record.next_charge_arc_tick or now
@@ -124,6 +146,7 @@ end
 
 --- Warp entry: all four spikes strike the column at once, as the warp overlay's first frame
 --- sends its shock ring out from the core.
+---@param record WarpRecord
 function Arcs.burst(record)
   local entity = record.entity
   if not (entity and entity.valid and prototypes.entity[BEAM]) then
@@ -139,6 +162,8 @@ end
 
 --- Called every drive update: may send one arc in warp; while charging, strikes grow more frequent
 --- and brighter as `fill` (the charge fraction) rises.
+---@param record WarpRecord
+---@param fill number
 function Arcs.update(record, fill)
   local entity = record.entity
   if record.state ~= "charging" then

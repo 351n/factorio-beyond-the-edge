@@ -8,6 +8,8 @@
 -- The camera is a remote view (moved by teleport, which keeps open windows open) that eases to each step's `focus` (a point, or the character) and
 -- `zoom`, like a camera operator. The character keeps walking under it. It hands back to the
 -- character's own view before the walk into the gate, whose cutscene expects it.
+local compass = require("compass")
+---@type string
 local CLIP_NAME = require("clip")
 local SCENE = require("clips")[CLIP_NAME]
 local SITE = SCENE.site
@@ -16,14 +18,20 @@ local POLE = SCENE.pole
 local SPEEDUP = SCENE.speedup or 1
 local EASE = 0.03
 
+---@param name string
 local function log_event(name)
   log("DIRECTOR event " .. name .. " " .. storage.n)
 end
 
+---@return LuaPlayer
 local function player() return game.players[1] end
+---@return LuaEntity
 local function character() return player().character end
 
 -- Walks the character towards `to` (straight north with `north`); true once it is there.
+---@param to MapPosition
+---@param north boolean?
+---@return boolean?
 local function walk_to(to, north)
   local c = character()
   local dx, dy = to[1] - c.position.x, to[2] - c.position.y
@@ -36,9 +44,11 @@ local function walk_to(to, north)
     -- 8 directions of the 16, north = 0, clockwise.
     index = math.floor(math.atan2(dx, -dy) / (2 * math.pi) * 8 + 0.5) % 8
   end
-  c.walking_state = {walking = true, direction = index * 2}
+  c.walking_state = {walking = true, direction = compass[index]}
 end
 
+---@param name string
+---@return LuaEntity?
 local function gate_named(name)
   for _, surface in pairs(game.surfaces) do
     for _, gate in pairs(surface.find_entities_filtered{name = "bte-stargate"}) do
@@ -48,26 +58,34 @@ local function gate_named(name)
   end
 end
 
+---@param name string
+---@return LuaEntity?
 local function find(name)
-  return game.surfaces.nauvis.find_entities_filtered{name = name, position = SITE, radius = 4}[1]
+  return game.surfaces["nauvis"].find_entities_filtered{name = name, position = SITE, radius = 4}[1]
 end
 
 -- Places an item from the character's inventory, with the build sound. By script rather than from
 -- the cursor: building from the remote view would only place a ghost.
+---@param name string
+---@param quality string?
+---@param position MapPosition
+---@return LuaEntity
 local function build(name, quality, position)
   local p, c = player(), character()
   c.get_main_inventory().remove{name = name, quality = quality, count = 1}
-  local entity = game.surfaces.nauvis.create_entity{name = prototypes.item[name].place_result.name,
+  local entity = game.surfaces["nauvis"].create_entity{name = prototypes.item[name].place_result.name,
     quality = quality, position = position, force = p.force, raise_built = true}
   p.play_sound{path = "utility/build_large", position = position}
-  return entity
+  return assert(entity)
 end
 
 -- Robots fill every filtered slot of the site from the buffer chest: one request per slot.
+---@param site LuaEntity
 local function request(site)
   local inventory = site.get_inventory(defines.inventory.chest)
   local plans = {}
   for i = 1, #inventory do
+    ---@cast inventory -nil
     local filter = inventory.get_filter(i)
     if filter then
       plans[#plans + 1] = {id = {name = filter.name}, items = {in_inventory = {
@@ -78,6 +96,7 @@ local function request(site)
     position = site.position, force = site.force}
 end
 
+---@param entity LuaEntity?
 local function open_gui(entity)
   local p = player()
   if p.connected and entity then p.opened = entity end
@@ -100,7 +119,7 @@ local steps = {
   -- The site's window: empty slots, a second; the requests, a second; then robots fill it.
   {wait = 60, run = function() open_gui(find("bte-stargate-construction-site")) log_event("inventory") end},
   {wait = 60, run = function()
-    request(find("bte-stargate-construction-site"))
+    request(assert(find("bte-stargate-construction-site")))
     log_event("requested")
   end},
   {focus = SCENE.robots, zoom = 1.1, wait = 60},
@@ -131,6 +150,7 @@ local steps = {
     local gate, other = find("bte-stargate"), gate_named(SCENE.partner)
     log("DIRECTOR partner " .. tostring(other and other.surface.name))
     assert(other, "Director cannot find " .. SCENE.partner)
+    ---@cast gate -nil
     assert(remote.call("bte-stargate-test", "pair", gate.unit_number, other.unit_number), "Director could not select the destination")
     -- The window rebuilds its list after a pick from the window itself; reopen it to show the pick.
     close_gui()
@@ -177,6 +197,7 @@ local steps = {
   {wait = 60, run = function() log("DIRECTOR done") end},
 }
 
+---@param p LuaPlayer
 local function start(p)
   storage.step, storage.since = 1, 1
   -- The hidden-GUI view of the train clips, but the windows the player opens still show.
@@ -193,7 +214,7 @@ local function start(p)
     game.surfaces[name].freeze_daytime = true
   end
   -- The base cannot also carry the 1 GW of an open gate: switch off the other gates on Nauvis.
-  for _, gate in pairs(game.surfaces.nauvis.find_entities_filtered{name = "bte-stargate"}) do
+  for _, gate in pairs(game.surfaces["nauvis"].find_entities_filtered{name = "bte-stargate"}) do
     remote.call("bte-stargate-test", "set_enabled", gate.unit_number, false)
     log("DIRECTOR disabled gate at " .. serpent.line(gate.position))
   end
@@ -203,10 +224,11 @@ local function start(p)
 end
 
 -- The camera operator: eases the remote view to the current focus and zoom.
+---@param p LuaPlayer
 local function film(p)
   if not storage.cam then return end
   local aim = storage.focus == "character" and character().position or storage.focus
-  if aim then
+  if type(aim) == "table" then
     aim = {x = aim.x or aim[1], y = aim.y or aim[2]}
     storage.cam = {x = storage.cam.x + (aim.x - storage.cam.x) * EASE, y = storage.cam.y + (aim.y - storage.cam.y) * EASE}
   end

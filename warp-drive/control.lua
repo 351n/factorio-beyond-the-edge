@@ -18,6 +18,9 @@ Gui.configure({
 
 if script.active_mods["bte-warp-drive-runtime-test"] then
   remote.add_interface("bte-warp-drive-runtime-test", {
+    ---@param platform_index integer
+    ---@param value number?
+    ---@return number?
     reserve_energy = function(platform_index, value)
       local record = Drive.get(platform_index)
       if not record then
@@ -25,26 +28,39 @@ if script.active_mods["bte-warp-drive-runtime-test"] then
       end
       return Warp.set_test_reserve(record, value)
     end,
+    ---@param platform_index integer
+    ---@return boolean
     engage = function(platform_index)
       local record = Drive.get(platform_index)
       return record ~= nil and Warp.engage(record)
     end,
+    ---@param platform_index integer
+    ---@return boolean
     disengage = function(platform_index)
       local record = Drive.get(platform_index)
       return record ~= nil and Warp.disengage(record)
     end,
+    ---@param platform_index integer
+    ---@return boolean
     start_detector = function(platform_index)
       local record = Drive.get(platform_index)
       return record ~= nil and Warp.start_detector(record)
     end,
+    ---@param platform_index integer
+    ---@return boolean
     stop_detector = function(platform_index)
       local record = Drive.get(platform_index)
       return record ~= nil and Warp.stop_detector(record)
     end,
+    ---@param platform_index integer
+    ---@param mode WarpMode
+    ---@return boolean
     set_mode = function(platform_index, mode)
       local record = Drive.get(platform_index)
       return record ~= nil and Warp.set_mode(record, mode)
     end,
+    ---@param platform_index integer
+    ---@return WarpSoundState?
     sound_state = function(platform_index)
       local record = Drive.get(platform_index)
       if not record then
@@ -101,6 +117,7 @@ for _, event in pairs({
   defines.events.script_raised_revive
 }) do
   script.on_event(event, function(event_data)
+    ---@cast event_data {entity:LuaEntity,tags:Tags?}
     Drive.register_from_event(event_data)
     if event_data.tags then
       Gui.refresh_open_windows()
@@ -118,6 +135,7 @@ for _, event in pairs({
   defines.events.script_raised_destroy
 }) do
   script.on_event(event, function(event_data)
+    ---@cast event_data {entity:LuaEntity}
     Drive.unregister_entity(event_data.entity)
   end, {{filter = "name", name = DRIVE_NAME}})
 end

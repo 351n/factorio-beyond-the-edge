@@ -4,6 +4,7 @@ local item_icon_layer = helpers.item_icon_layer
 local fluid_icon_layer = helpers.fluid_icon_layer
 local unlocks = helpers.unlocks
 local prerequisites = helpers.prerequisites
+---@type fun(technology: TechnologyPrototype)
 local add_technology = helpers.add_technology
 local final_research_productivity_science = helpers.final_research_productivity_science
 

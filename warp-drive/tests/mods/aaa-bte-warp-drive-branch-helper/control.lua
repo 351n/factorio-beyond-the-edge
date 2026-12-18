@@ -18,8 +18,11 @@ local DETECTOR_MAX_WATTS = 1000000000
 local NEAR_DISTANCE = 0.025
 local DEEP_DISTANCE = 0.999
 
+---@param platform LuaSpacePlatform
+---@return LuaEntity?
 local function ensure_power_source(platform)
   local surface = platform.surface
+  ---@type LuaEntity?
   local source = surface.find_entities_filtered({name = "bte-warp-drive-branch-power-source"})[1]
   if not source then
     source = surface.create_entity({
@@ -33,7 +36,7 @@ local function ensure_power_source(platform)
 end
 
 script.on_nth_tick(10, function()
-  for _, platform in pairs(game.forces.player.platforms) do
+  for _, platform in pairs(game.forces["player"].platforms) do
     local surface = platform.surface
     for _, entity in pairs(surface.find_entities_filtered({type = {"solar-panel", "accumulator"}})) do
       entity.destroy()
@@ -61,7 +64,7 @@ end)
 -- shred an undefended test platform long before the measurement windows close. Clearing
 -- asteroids every tick keeps the test about tachyon signal strength rather than combat.
 script.on_event(defines.events.on_tick, function()
-  for _, platform in pairs(game.forces.player.platforms) do
+  for _, platform in pairs(game.forces["player"].platforms) do
     local surface = platform.surface
     if surface and surface.valid then
       for _, asteroid in pairs(surface.find_entities_filtered({type = "asteroid"})) do

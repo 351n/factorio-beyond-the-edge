@@ -23,6 +23,10 @@ for _, mod in ipairs(DISPATCHERS) do
 end
 
 if #ACTIVE_DISPATCHERS > 0 then
+  ---@param clone LuaEntity
+  ---@param car LuaEntity
+  ---@param candidates integer[]
+  ---@param neighbours LuaEntity[]
   Railway.hooks.parked = function(candidates, clone, car, neighbours)
     for i = 1, #ACTIVE_DISPATCHERS do
       if ACTIVE_DISPATCHERS[i].parked(candidates, clone, car, neighbours) then
@@ -30,11 +34,14 @@ if #ACTIVE_DISPATCHERS > 0 then
       end
     end
   end
+  ---@param car LuaEntity
+  ---@param clone LuaEntity
   Railway.hooks.released = function(car, clone)
     for i = 1, #ACTIVE_DISPATCHERS do
       ACTIVE_DISPATCHERS[i].released(car, clone)
     end
   end
+  ---@param train LuaTrain
   Railway.hooks.arrived = function(train)
     for i = 1, #ACTIVE_DISPATCHERS do
       ACTIVE_DISPATCHERS[i].arrived(train)
@@ -43,6 +50,9 @@ if #ACTIVE_DISPATCHERS > 0 then
 end
 
 -- A gate going: active dispatchers hear of it while its entity is still valid, then its rails are cleared.
+---@param id integer
+---@param record StargateRecord
+---@param deleting_surface integer?
 local function gate_removed(id, record, deleting_surface)
   for i = 1, #ACTIVE_DISPATCHERS do
     if ACTIVE_DISPATCHERS[i].gate_removed then
@@ -123,12 +133,14 @@ script.on_init(function()
   Review.init()
   register_dispatchers()
 end)
-script.on_configuration_changed(function(data)
+script.on_configuration_changed(function()
   rebuild()
-  Review.configuration_changed(data)
+  Review.configuration_changed()
 end)
 script.on_load(register_dispatchers)
 
+---@param entity LuaEntity
+---@param event GateBuildEvent?
 local function built(entity, event)
   if entity.type == "entity-ghost" then
     Construction.admit(entity, event)
@@ -146,6 +158,8 @@ local function built(entity, event)
   end
 end
 
+---@param entity LuaEntity
+---@param died boolean?
 local function removed(entity, died)
   if entity.name == GATE then
     Gate.removed(entity, gate_removed, died)
@@ -164,6 +178,7 @@ for _, event in pairs({
   defines.events.script_raised_revive
 }) do
   script.on_event(event, function(event_data)
+    ---@cast event_data GateBuildEvent
     built(event_data.entity, event_data)
   end, BUILT)
 end
@@ -176,6 +191,7 @@ for _, event in pairs({
   defines.events.on_space_platform_mined_entity
 }) do
   script.on_event(event, function(event_data)
+    ---@cast event_data {name:defines.events,entity:LuaEntity}
     removed(event_data.entity, event_data.name == defines.events.on_entity_died)
   end, REMOVED)
 end
@@ -248,6 +264,7 @@ script.on_event(defines.events.on_tick, function()
 end)
 
 script.on_event({defines.events.on_cutscene_cancelled, defines.events.on_cutscene_finished}, function(event_data)
+  ---@cast event_data EventData.on_cutscene_cancelled|EventData.on_cutscene_finished
   if not Riders.reshow(event_data) then
     Transfer.on_cutscene_cancelled(event_data)
   end
@@ -293,6 +310,7 @@ script.on_event(defines.events.on_player_joined_game, function(event_data)
   Review.joined(event_data)
 end)
 script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, function(event)
+  ---@cast event EventData.on_player_display_resolution_changed|EventData.on_player_display_scale_changed
   Gui.on_display_changed(event)
   local player = game.get_player(event.player_index)
   if player then Review.fit(player) end

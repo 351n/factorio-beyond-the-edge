@@ -1,3 +1,72 @@
+---@class StaffedTestTrain : LuaTrain
+---@field front_stock LuaEntity
+---@field back_stock LuaEntity
+
+---@class GateTrialSpec
+---@field id string|integer
+---@field manual boolean?
+---@field pressure boolean?
+---@field wagons integer?
+---@field pushed boolean?
+---@field closed boolean?
+---@field jam boolean?
+---@field skip boolean?
+---@field unpowered boolean?
+---@field approach boolean?
+---@field pairs integer
+---@field one_way boolean?
+---@field curve boolean?
+---@field trial boolean?
+
+---@class GateTrial
+---@field a LuaEntity
+---@field b LuaEntity
+---@field stop LuaEntity
+---@field source LuaSurface?
+---@field destination LuaSurface?
+---@field stock LuaEntity[]?
+---@field drivers LuaEntity[]?
+---@field entered table<integer,integer>?
+---@field arrived table<integer,integer>?
+---@field wrecks integer?
+---@field spread boolean?
+---@field flames integer?
+---@field site LuaSurface?
+---@field old_wrecks LuaEntity[]?
+---@field spider LuaEntity?
+---@field unit LuaEntity?
+---@field legs GateTrial?
+---@field cap LuaEntity?
+---@field controls GateTestControls?
+---@field inside LuaEntity?
+---@field car LuaEntity?
+---@field driver LuaEntity?
+---@field safe LuaEntity?
+---@field exposed LuaEntity?
+---@field front LuaEntity?
+---@field aside LuaEntity?
+---@field start integer?
+---@field burst LuaRenderObject?
+---@field south LuaEntity?
+---@field north LuaEntity?
+---@field reverse LuaEntity?
+---@field veil LuaEntity?
+---@field first LuaEntity?
+---@field last LuaEntity?
+---@field first_at integer?
+---@field arrival integer?
+---@field closed boolean?
+---@field shut boolean?
+---@field finished boolean?
+
+---@class GateChain
+---@field case GateTrialSpec
+---@field departures LuaEntity[]
+---@field surfaces LuaSurface[]
+---@field both integer
+---@field loco LuaEntity?
+---@field rest LuaEntity?
+
 -- Drives the Stargate construction flow in a headless save and fails loudly on the first deviation.
 local SITE = "bte-stargate-construction-site"
 local ASSEMBLING = "bte-stargate-assembling"
@@ -6,10 +75,14 @@ local Limbo = require("limbo")
 local Receiving = require("receiving")
 local Audit = require("audit")
 
+---@param message string
 local function fail(message)
   error("STARGATE_TEST_FAIL [" .. (storage.phase or "setup") .. "]: " .. message)
 end
 
+---@param label string
+---@param actual unknown
+---@param expected unknown
 local function expect(label, actual, expected)
   if actual ~= expected then
     fail(label .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual))
@@ -35,7 +108,7 @@ DIRECT_MAX_LOST_TICKS = 1.5
 STEP_GRACE_TICKS = 900
 
 local function surface()
-  return game.surfaces.nauvis
+  return game.surfaces["nauvis"]
 end
 
 -- Exercise the runtime selector with a beam sink: only the first source and
@@ -53,6 +126,8 @@ local function check_arc_cooldown()
     last = serpent.line(spec.target_position)
     return {valid = false}
   end}}
+  -- This test double supplies only the surface calls used by the arc renderer.
+  ---@cast record StargateRecord
   local used = {}
   for strike = 1, 150 do
     first, last, segments, sounds = nil, nil, 0, 0
@@ -70,19 +145,21 @@ local function check_arc_cooldown()
   arcs.stop(record)
 end
 
+---@param x number
+---@return LuaEntity
 local function build_site(x)
   local site = surface().create_entity({name = SITE, position = {x, 0}, force = "player", raise_built = true})
   if not site then
     fail("could not place a construction site at x=" .. x)
   end
-  return site
+  return assert(site)
 end
 
 -- The mod's render objects of one type ("rectangle") or showing one animation.
 -- How many gate bodies show red lights (graphics variation 2).
 local function red_bodies()
   local count = 0
-  for _, body in pairs(game.surfaces.nauvis.find_entities_filtered({name = "bte-stargate-body"})) do
+  for _, body in pairs(game.surfaces["nauvis"].find_entities_filtered({name = "bte-stargate-body"})) do
     if body.graphics_variation == 2 then
       count = count + 1
     end
@@ -93,7 +170,7 @@ end
 -- How many gate bodies stand unlit, with no power reaching them (graphics variations 13 to 16).
 local function dark_bodies()
   local count = 0
-  for _, body in pairs(game.surfaces.nauvis.find_entities_filtered({name = "bte-stargate-body"})) do
+  for _, body in pairs(game.surfaces["nauvis"].find_entities_filtered({name = "bte-stargate-body"})) do
     if body.graphics_variation >= 13 and body.graphics_variation <= 16 then
       count = count + 1
     end
@@ -104,7 +181,7 @@ end
 -- How many gate bodies show yellow starting-up lamps (graphics variations 17 to 20).
 local function yellow_bodies()
   local count = 0
-  for _, body in pairs(game.surfaces.nauvis.find_entities_filtered({name = "bte-stargate-body"})) do
+  for _, body in pairs(game.surfaces["nauvis"].find_entities_filtered({name = "bte-stargate-body"})) do
     if body.graphics_variation >= 17 then
       count = count + 1
     end
@@ -112,6 +189,8 @@ local function yellow_bodies()
   return count
 end
 
+---@param kind string
+---@return integer
 local function drawn(kind)
   local count = 0
   for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
@@ -125,15 +204,21 @@ end
 
 -- on_tick reads the animation before the game advances it for display. The last advance
 -- before expiry must leave it on the dim final frame, not back on the bright first one.
+---@param object LuaRenderObject
+---@param frames integer
 local function check_splash_end(object, frames)
   local last = object.animation_frame + object.animation_speed * object.time_to_live
   expect(object.animation .. " fades without looping", math.floor(last + 1e-6), frames - 1)
 end
 
+---@param name string
+---@return LuaEntity[]
 local function entities(name)
   return surface().find_entities_filtered({name = name})
 end
 
+---@param item string?
+---@return integer
 local function ground_count(item)
   local total = 0
   for _, entity in pairs(surface().find_entities_filtered({name = "item-on-ground"})) do
@@ -178,6 +263,7 @@ local MID_CASES = {
   {gates = {}, at = 0, wagons = 6, from = 600, fuel = "rocket-fuel"},
 }
 
+---@param case {gates:string[],at:integer,from:number?,wagons:integer?,manual:number?,fuel:string?,cargo:string?}
 local function start_mid(case)
   local fast = storage.fast
   remote.call("bte-stargate-test", "set_enabled", fast.a.unit_number, true)
@@ -212,6 +298,7 @@ end
 -- The last two jam (`jam`): what was still coming out of the gate before is wrecked. With `approach`
 -- no gate comes before: the train runs south and round the U-turn into the first gate, its tail still
 -- further north than its head (a save: it was taken only once almost stopped at the station).
+---@type GateTrialSpec[]
 local CHAIN_CASES = {
   {id = 1, pairs = 4, wagons = 30},
   {id = 2, pairs = 2, wagons = 14, pushed = true},
@@ -222,10 +309,15 @@ local CHAIN_CASES = {
   {id = 7, pairs = 3, wagons = 60, manual = true, pressure = true},
 }
 
+---@param method string
+---@param ... unknown
+---@return unknown
 local function call(method, ...)
   return remote.call("bte-stargate-test", method, ...)
 end
 
+---@param gate LuaEntity
+---@return LuaEntity?
 local function feed(gate)
   local s, p = gate.surface, gate.position
   s.create_entity({name = "substation", position = {p.x + 11, p.y - 6}, force = "player"})
@@ -234,18 +326,30 @@ local function feed(gate)
   return supply
 end
 
+---@param g LuaEntity
+---@param mode string?
+---@return boolean,LocalisedString?
 local function station(g, mode)
   if mode ~= "single" then call("set_duplex", g.unit_number, true) end
   return call("set_station", g.unit_number, mode)
 end
 
+---@param a LuaEntity
+---@param b LuaEntity
+---@param duplex boolean?
 local function connect(a, b, duplex)
   expect("pair available", call("pair", a.unit_number, b.unit_number), true)
   if duplex then expect("enable duplex", call("set_duplex", a.unit_number, true), true) end
   expect("activate pair", call("set_enabled", a.unit_number, true), true)
 end
 
+---@param case GateTrialSpec
+---@return GateTrial?
 local function start_chain(case)
+  ---@param name string
+  ---@param y number?
+  ---@param radius integer?
+  ---@return LuaSurface
   local function lab(name, y, radius)
     local s = game.create_surface(name)
     s.generate_with_lab_tiles = true
@@ -253,16 +357,26 @@ local function start_chain(case)
     s.force_generate_chunk_requests()
     return s
   end
+  ---@param s LuaSurface
+  ---@param x number
+  ---@param from number?
+  ---@param to number?
   local function straight(s, x, from, to)
     for y = from, to, 2 do
       s.create_entity({name = "straight-rail", position = {x, y}, direction = defines.direction.north, force = "player"})
     end
   end
+  ---@param s LuaSurface
+  ---@param x number
+  ---@param mode string?
+  ---@return LuaEntity
   local function gate(s, x, mode)
-    local g = s.create_entity({name = GATE, position = {x, 0}, force = "player", raise_built = true})
+    local g = assert(s.create_entity({name = GATE, position = {x, 0}, force = "player", raise_built = true}))
     station(g, case.one_way and "single" or mode)
     return g
   end
+  ---@param s LuaSurface
+  ---@param x number
   local function power(s, x)
     s.create_entity({name = "substation", position = {x - 10, -6}, force = "player"})
     local source = s.create_entity({name = "bte-stargate-test-power", position = {x - 12, -6}, force = "player"})
@@ -271,10 +385,12 @@ local function start_chain(case)
   -- From the end of the track out of the gate at x 0, a U-turn: always the rail planner's sharpest
   -- turn to the east until the track heads north again, then north to a gate's edge. Returns that
   -- gate's x.
+  ---@param s LuaSurface
+  ---@return number
   local function loop(s)
     local end_y = case.curve and 9 or 21
     straight(s, 3, 9, end_y)
-    local rail = s.find_entity("straight-rail", {3, end_y})
+    local rail = assert(s.find_entity("straight-rail", {3, end_y}))
     local tail
     for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
       local e = rail.get_rail_end(way)
@@ -294,7 +410,7 @@ local function start_chain(case)
           best, turn = extension, t
         end
       end
-      local built = s.create_entity({name = best.name, position = best.position, direction = best.direction, force = "player"})
+      local built = assert(s.create_entity({name = best.name, position = best.position, direction = best.direction, force = "player"}))
       for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
         local e = built.get_rail_end(way)
         local at = e.location.position
@@ -335,7 +451,7 @@ local function start_chain(case)
       local stop = s.create_entity({name = "train-stop", position = {x, case.curve and -81 or 111},
         direction = case.curve and defines.direction.north or defines.direction.south, force = "player"})
       stop.backer_name = s.name .. "-far"
-      return {a = first, b = arrival, stop = stop}
+      return {a = first, b = arrival, stop = assert(stop)}
     elseif k <= case.pairs then
       local x = loop(s)
       previous = gate(s, x, "right")
@@ -351,6 +467,7 @@ end
 
 -- Releases the chain's train once every gate it goes through is open: fresh gates charge first, and a
 -- train driven by hand is taken only by an open gate.
+---@param chain GateChain
 local function chain_train(chain)
   local case, surfaces, departures = chain.case, chain.surfaces, chain.departures
   for _, g in pairs(departures) do
@@ -371,6 +488,7 @@ local function chain_train(chain)
     -- The last wagon, which goes in last.
     chain.rest = car
   end
+  ---@cast loco -nil
   loco.insert({name = "nuclear-fuel", count = 2})
   local schedule = loco.train.get_schedule()
   local stops = case.skip and {departures[1]} or departures
@@ -455,20 +573,20 @@ local steps = {
     end
     surface().set_tiles(tiles)
     if SPACE_AGE then
-      local fulgora = game.planets.fulgora.create_surface()
-      game.forces.player.get_item_production_statistics(fulgora).set_input_count("scrap", 9999)
+      local fulgora = game.planets["fulgora"].create_surface()
+      game.forces["player"].get_item_production_statistics(fulgora).set_input_count("scrap", 9999)
     end
     storage.site = build_site(0)
     local rival = game.create_force("bte-test-rival")
     if SPACE_AGE then
-      rival.get_item_production_statistics(game.planets.fulgora.surface).set_input_count("scrap", 10000)
+      rival.get_item_production_statistics(game.planets["fulgora"].surface).set_input_count("scrap", 10000)
       call("rebuild")
       expect("adoption credits scrap already recorded in the save", rival.recipes["bte-stargate-construction-kit"].enabled, true)
-      expect("another force's discovery does not unlock the kit", game.forces.player.recipes["bte-stargate-construction-kit"].enabled, false)
+      expect("another force's discovery does not unlock the kit", game.forces["player"].recipes["bte-stargate-construction-kit"].enabled, false)
     end
     surface().create_entity({name = SITE, position = {20, 0}, force = rival, raise_built = true})
     expect("site reserves the slot against other forces", #entities(SITE), 1)
-    local inventory = storage.site.get_inventory(defines.inventory.chest)
+    local inventory = assert(storage.site.get_inventory(defines.inventory.chest))
     expect("slots (the bill, then 1 spare)", #inventory, SPARE)
     for _, material in pairs(BILL) do
       expect(material[1] .. " first slot filter", inventory.get_filter(material[3]).name, material[1])
@@ -493,8 +611,8 @@ local steps = {
 
   {70, function()
     if SPACE_AGE then
-      expect("9999 scrap is not enough", game.forces.player.technologies["bte-stargate-experimental-gates"].researched, false)
-      game.forces.player.get_item_production_statistics(game.planets.fulgora.surface).set_input_count("scrap", 10000)
+      expect("9999 scrap is not enough", game.forces["player"].technologies["bte-stargate-experimental-gates"].researched, false)
+      game.forces["player"].get_item_production_statistics(game.planets["fulgora"].surface).set_input_count("scrap", 10000)
     end
     expect("an incomplete site waits", storage.site.valid, true)
     expect("an incomplete site builds nothing", #entities(ASSEMBLING) + #entities(GATE), 0)
@@ -517,7 +635,7 @@ local steps = {
 
   {110, function()
     if SPACE_AGE then
-      expect("10000 scrap unlocks the kit", game.forces.player.recipes["bte-stargate-construction-kit"].enabled, true)
+      expect("10000 scrap unlocks the kit", game.forces["player"].recipes["bte-stargate-construction-kit"].enabled, true)
     end
     expect("still under construction", #entities(ASSEMBLING), 1)
     expect("no gate yet", #entities(GATE), 0)
@@ -552,16 +670,16 @@ local steps = {
       world.generate_with_lab_tiles = true
       world.request_to_generate_chunks({0, 0}, 1)
       world.force_generate_chunk_requests()
-      local first = world.create_entity({name = SITE, position = {0, 0}, force = "player", raise_built = true})
+      local first = assert(world.create_entity({name = SITE, position = {0, 0}, force = "player", raise_built = true}))
       expect("site on second world", first.valid, true)
       first.destroy({raise_destroy = true})
-      local second = world.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+      local second = assert(world.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
       expect("IDs advance across surfaces", call("state", second.unit_number).id, 2)
       surface().create_entity({name = SITE, position = {20, 0}, force = "player", raise_built = true})
       expect("second world ends placement exception", #entities(SITE), 0)
       game.delete_surface(world)
     end
-    game.forces.player.technologies["bte-stargate-multiple-gates"].researched = true
+    game.forces["player"].technologies["bte-stargate-multiple-gates"].researched = true
     surface().create_entity({name = SITE, position = {20, 0}, force = "bte-test-rival", raise_built = true})
     expect("rival does not inherit owner's research", #entities(SITE), 0)
     gates[1].die()
@@ -583,6 +701,9 @@ local steps = {
     for _, bed in pairs({-2, 2}) do
       expect("rail beds are on odd (rail) coordinates", (x + 1 + bed) % 2 == 1 and (y + 1) % 2 == 1, true)
     end
+    ---@param rail_x number
+    ---@param rail_y number
+    ---@return boolean
     local function can_rail(rail_x, rail_y)
       return surface().can_place_entity({name = "straight-rail", position = {rail_x, rail_y}, direction = defines.direction.north, force = "player"})
     end
@@ -609,6 +730,9 @@ local steps = {
     expect("it is named after its planet (" .. names.name .. ")", names.name:match("^Nauvis gate %d+$") ~= nil, true)
     expect("gates on one planet get different numbers", b_name ~= names.name and b_name:match("^Nauvis gate %d+$") ~= nil, true)
     expect("an unpowered gate is silent", a.disabled_by_script, true)
+    ---@param gate LuaEntity
+    ---@param name string
+    ---@return integer
     local function barriers(gate, name)
       local c = {x = gate.position.x + 1, y = gate.position.y + 1}
       return #surface().find_entities_filtered({name = name, area = {{c.x - 7, c.y - 7}, {c.x + 7, c.y + 7}}})
@@ -621,6 +745,9 @@ local steps = {
     local body = surface().find_entities_filtered({name = "bte-stargate-body"})
     expect("each gate has a body on its ring's line", #body == 2 and body[1].position.y == 3, true)
     expect("each gate draws its upper arc over spidertrons", #surface().find_entities_filtered({name = "bte-stargate-top"}), 2)
+    ---@param x number
+    ---@param y number?
+    ---@return boolean
     local function stands(x, y)
       local found = surface().find_non_colliding_position("character", {x, y}, 0.3, 0.05)
       return found ~= nil
@@ -646,12 +773,16 @@ local steps = {
     expect("station mode is locked before Stargate rail transit", remote.call("bte-stargate-test", "can_station", "player"), false)
     expect("duplex starts locked", call("set_duplex", a.unit_number, true), false)
     expect("set_station() refuses while locked", remote.call("bte-stargate-test", "set_station", a.unit_number, "single"), false)
-    game.forces.player.technologies["bte-stargate-experimental-gates"].researched = true
+    game.forces["player"].technologies["bte-stargate-experimental-gates"].researched = true
     connect(a, b)
     expect("a linked receiver cannot change its destination", call("pair", b.unit_number, a.unit_number), false)
     storage.safe = surface().create_entity({name = "character", position = {1, -4.25}, force = "player"})
     storage.exposed = surface().create_entity({name = "character", position = {2, -3.75}, force = "player"})
     -- The plume is 8 tiles wide and 6 deep (y 8 to 14) without its two far corner tiles.
+    ---@param name string
+    ---@param x number
+    ---@param y number?
+    ---@return LuaEntity?
     local function put(name, x, y) return surface().create_entity({name = name, position = {x, y}, force = "player"}) end
     storage.plume = {lamp = put("small-lamp", 1.5, 5.5), combinator = put("constant-combinator", -1.5, 5.5),
       edge = put("wooden-chest", 3.5, 13.5), deep = put("wooden-chest", -2.5, 8.5),
@@ -711,7 +842,7 @@ local steps = {
     local limbo = storage.pioneer.surface
     local size = limbo.map_gen_settings
     expect("old limbo expanded for parking", size.width == 2048 and size.height == 2048, true)
-    expect("limbo hidden from existing forces", game.forces.player.get_surface_hidden(limbo), true)
+    expect("limbo hidden from existing forces", game.forces["player"].get_surface_hidden(limbo), true)
     local newcomer = game.create_force("bte-test-limbo-newcomer")
     expect("limbo hidden from new forces", newcomer.get_surface_hidden(limbo), true)
     expect("one incoming traveller", call("state", storage.b.unit_number).signals.I, 1)
@@ -726,9 +857,9 @@ local steps = {
     expect("pioneer arrives at the selected gate after shutdown", pioneer.valid and pioneer.position.x > 15, true)
     pioneer.destroy()
     expect("station mode still waits for Stargate rail transit", remote.call("bte-stargate-test", "can_station", "player"), false)
-    game.forces.player.technologies["bte-stargate-rail-transit"].researched = true
+    game.forces["player"].technologies["bte-stargate-rail-transit"].researched = true
     for _, key in ipairs({"circuit-control", "duplex", "double-track"}) do
-      game.forces.player.technologies["bte-stargate-" .. key].researched = true
+      game.forces["player"].technologies["bte-stargate-" .. key].researched = true
     end
     expect("double tracks require two-way mode", call("set_station", storage.a.unit_number, "right"), false)
     expect("Stargate rail transit unlocks station mode", remote.call("bte-stargate-test", "can_station", "player"), true)
@@ -767,7 +898,7 @@ local steps = {
     expect("both halves finish together", drawn("bte-stargate-kawoosh-back"), drawn("bte-stargate-kawoosh"))
     -- Headless runs have no player, so check where the portal sends a character rather than moving one.
     -- A's centre is (1, 1) and its ring two tiles south; B's centre is (21, 1).
-    local to = remote.call("bte-stargate-test", "destination", a.unit_number, 1, 3)
+    local to = assert(remote.call("bte-stargate-test", "destination", a.unit_number, 1, 3))
     expect("the portal sends to the partner's surface", to and to.surface, "nauvis")
     -- The receiver's veil is already open and barred, so arrivals step out past its south edge.
     expect("the portal sends past the receiving barrier (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and math.abs(to.y - 4.75) < 0.2, true)
@@ -866,6 +997,7 @@ local steps = {
     end
     expect("the flash follows the curved rim at the side (" .. serpent.line(flash) .. ")",
       flash and math.abs(flash.x - 3.7) < 0.01 and flash.y > 2.5 and flash.y < 2.9, true)
+    ---@cast flash -nil
     expect("the light and flash coincide", light and light.x == flash.x and light.y == flash.y, true)
   end},
 
@@ -917,7 +1049,7 @@ local steps = {
     expect("the car and enemies reuse the veil without replaying ignition", drawn("bte-stargate-kawoosh"), 0)
     expect("a car whose centre is outside the zone stays", storage.parked.surface.name, "nauvis")
     expect("a vehicle waits inactive", storage.car.active, false)
-    local limbo = game.get_surface("bte-stargate-limbo")
+    local limbo = assert(game.get_surface("bte-stargate-limbo"))
     expect("the biter waits in limbo", limbo.count_entities_filtered({name = "small-biter"}), 1)
     if STRAFER then
       expect("the strafer waits in limbo", limbo.count_entities_filtered({name = STRAFER}), 1)
@@ -1033,7 +1165,7 @@ local steps = {
     remote.call("bte-stargate-test", "mark_arrived", tank, c_id)
     expect("an arriving spidertron is not sent straight back through its gate", remote.call("bte-stargate-test", "can_enter", held, c_id), false)
     expect("it may enter another gate", remote.call("bte-stargate-test", "can_enter", held, storage.a.unit_number), true)
-    local other = storage.c.surface.create_entity({name = "spidertron", position = {30, 20}, force = "player"})
+    local other = assert(storage.c.surface.create_entity({name = "spidertron", position = {30, 20}, force = "player"}))
     expect("another spidertron may enter that gate", remote.call("bte-stargate-test", "can_enter", other, c_id), true)
     other.destroy()
     expect("an arriving tank is held at that gate too", remote.call("bte-stargate-test", "can_enter", tank, c_id), false)
@@ -1108,7 +1240,7 @@ local steps = {
     -- Headless runs do not chart, so the charted-spawn choice is untested here; the landing spot is.
     local to = remote.call("bte-stargate-test", "random_location", "player", "nauvis")
     local chunk = to and {x = math.floor(to.x / 32), y = math.floor(to.y / 32)}
-    expect("a random destination is an unexplored chunk", chunk ~= nil and not game.forces.player.is_chunk_charted(surface(), chunk), true)
+    expect("a random destination is an unexplored chunk", chunk ~= nil and not game.forces["player"].is_chunk_charted(surface(), chunk), true)
     expect("it is the one nearest the spawn", chunk and math.abs(chunk.x) <= 1 and math.abs(chunk.y) <= 1, true)
     expect("an unpaired gate falls silent", a.disabled_by_script, true)
     a.destroy()
@@ -1183,20 +1315,21 @@ local steps = {
     source.power_production, source.electric_buffer_size = 3e9 / 60, 3e9 / 60
     local load = s.create_entity({name = "bte-stargate-test-load", position = {0, -8}, force = "player"})
     load.power_production, load.power_usage, load.electric_buffer_size = 0, DIRECT_LOAD / 60, DIRECT_LOAD / 60
-    local a = s.create_entity({name = GATE, position = {-8, 0}, force = "player", raise_built = true})
-    local b = s.create_entity({name = GATE, position = {8, 0}, force = "player", raise_built = true})
+    local a = assert(s.create_entity({name = GATE, position = {-8, 0}, force = "player", raise_built = true}))
+    local b = assert(s.create_entity({name = GATE, position = {8, 0}, force = "player", raise_built = true}))
     connect(a, b, true)
     -- A surface with a global electric network (like a space platform) has no poles at all.
     local sg = game.create_surface("bte-test-direct-global")
+    assert(sg)
     sg.generate_with_lab_tiles = true
     sg.request_to_generate_chunks({0, 0}, 2)
     sg.force_generate_chunk_requests()
     sg.create_global_electric_network()
     local gsource = sg.create_entity({name = "bte-stargate-test-power", position = {0, -10}, force = "player"})
     gsource.power_production, gsource.electric_buffer_size = 1e9 / 60, 1e9 / 60
-    local ga = sg.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    connect(ga, sg.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true}))
-    local idle = s.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})
+    local ga = assert(sg.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    connect(ga, assert(sg.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})))
+    local idle = assert(s.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true}))
     remote.call("bte-stargate-test", "set_charge", idle.unit_number, 0.15e9)
     remote.call("bte-stargate-test", "set_enabled", idle.unit_number, false)
     storage.direct = {gates = {a, b, ga}, idle = idle, source = source, gsource = gsource, load = load, lost = 0, n = 0}
@@ -1247,6 +1380,8 @@ local steps = {
   -- at the partner's edge; the wagon behind it, not yet out of the ring, and the last wagon are
   -- smashed, and the last one's driver lands beside the arrival lane, towards the gate's centre.
   {5, function()
+    ---@param name string
+    ---@return LuaSurface
     local function lab(name)
       local s = game.create_surface(name)
       s.generate_with_lab_tiles = true
@@ -1255,8 +1390,8 @@ local steps = {
       return s
     end
     local ca, cb = lab("bte-test-crash-a"), lab("bte-test-crash-b")
-    local a = ca.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local b = cb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local a = assert(ca.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local b = assert(cb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     ca.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = ca.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
@@ -1269,15 +1404,15 @@ local steps = {
     end
     ca.create_entity({name = "locomotive", position = {3, 22}, direction = defines.direction.north, force = "player"})
     ca.create_entity({name = "cargo-wagon", position = {3, 29}, direction = defines.direction.north, force = "player"})
-    local wagon = ca.create_entity({name = "cargo-wagon", position = {3, 36}, direction = defines.direction.north, force = "player"})
+    local wagon = assert(ca.create_entity({name = "cargo-wagon", position = {3, 36}, direction = defines.direction.north, force = "player"}))
     storage.crash_driver = ca.create_entity({name = "character", position = {6, 36}, force = "player"})
     wagon.set_driver(storage.crash_driver)
     storage.crash = {ca = ca, cb = cb}
     -- A second pair at x 40 with four tiles of track beyond the partner's edge: the locomotive gets
     -- out, and the one wagon behind it, sent with room to spare, stops before it has emerged and is
     -- crushed with nothing left to send.
-    local a2 = ca.create_entity({name = GATE, position = {40, 0}, force = "player", raise_built = true})
-    local b2 = cb.create_entity({name = GATE, position = {40, 0}, force = "player", raise_built = true})
+    local a2 = assert(ca.create_entity({name = GATE, position = {40, 0}, force = "player", raise_built = true}))
+    local b2 = assert(cb.create_entity({name = GATE, position = {40, 0}, force = "player", raise_built = true}))
     ca.create_entity({name = "substation", position = {30, -6}, force = "player"})
     local source2 = ca.create_entity({name = "bte-stargate-test-power", position = {28, -6}, force = "player"})
     source2.power_production, source2.electric_buffer_size, source2.energy = 1e9, 1e10, 1e10
@@ -1323,7 +1458,7 @@ local steps = {
     local w = crash.cb.find_entities_filtered({type = "cargo-wagon", area = second})[1]
     expect("its wagon, the last one sent, was crushed in the ring (" .. (w and w.position.y or "-") .. ", loco " .. (loco and loco.position.y or "-") .. ")", crash.cb.count_entities_filtered({type = "cargo-wagon", area = second}), 0)
     expect("and left remnants", crash.cb.count_entities_filtered({name = "cargo-wagon-remnants", area = second}), 1)
-    local driver = storage.crash_driver
+    local driver = assert(storage.crash_driver)
     expect("the wagon's driver was thrown clear at the partner", driver.valid and driver.surface.name, "bte-test-crash-b")
     -- The partner is a left-hand gate: its arrival lane is at x 3, the centre at x 1.
     expect("between the tracks (" .. serpent.line(driver.position) .. ")", math.abs(driver.position.x - 2) < 1 and driver.position.y > 3, true)
@@ -1335,6 +1470,8 @@ local steps = {
   -- yet) stops at the edge, held in manual mode, instead of driving on into the ring; once paired it
   -- is sent, arriving in automatic mode. Then a train driven by hand into a closed gate is not taken.
   {5, function()
+    ---@param name string
+    ---@return LuaSurface
     local function lab(name)
       local s = game.create_surface(name)
       s.generate_with_lab_tiles = true
@@ -1343,8 +1480,8 @@ local steps = {
       return s
     end
     local ha, hb = lab("bte-test-hold-a"), lab("bte-test-hold-b")
-    local a = ha.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local b = hb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local a = assert(ha.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local b = assert(hb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     ha.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = ha.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
@@ -1357,7 +1494,7 @@ local steps = {
     end
     hb.create_entity({name = "train-stop", position = {1, 31}, direction = defines.direction.south, force = "player"}).backer_name = "bte-test-hold-far"
     -- Inside the gate's block, just short of the edge.
-    local loco = ha.create_entity({name = "locomotive", position = {3, 12}, direction = defines.direction.north, force = "player"})
+    local loco = assert(ha.create_entity({name = "locomotive", position = {3, 12}, direction = defines.direction.north, force = "player"}))
     loco.insert({name = "coal", count = 20})
     local schedule = loco.train.get_schedule()
     schedule.add_record({station = remote.call("bte-stargate-test", "station", a.unit_number).backer_name, wait_conditions = {}})
@@ -1398,8 +1535,8 @@ local steps = {
     force.technologies["bte-stargate-experimental-gates"].researched = true
     force.technologies["bte-stargate-rail-transit"].researched = true
     force.technologies["bte-stargate-multiple-gates"].researched = true
-    local a = s.create_entity({name = GATE, position = {0, 0}, force = force, raise_built = true})
-    local b = s.create_entity({name = GATE, position = {40, 0}, force = force, raise_built = true})
+    local a = assert(s.create_entity({name = GATE, position = {0, 0}, force = force, raise_built = true}))
+    local b = assert(s.create_entity({name = GATE, position = {40, 0}, force = force, raise_built = true}))
     call("force_legacy_state", a.unit_number, b.unit_number, "right")
     call("rebuild")
     expect("the migration grants unlimited operation", force.technologies["bte-stargate-unlimited"].researched, true)
@@ -1408,6 +1545,8 @@ local steps = {
     local c = s.create_entity({name = GATE, position = {80, 0}, force = force, raise_built = true})
     expect("current settings change nothing", #call("review_changes", {}), 0)
     local preview = call("review_changes", {["allow-two-way"] = false, ["allow-multiple-gates"] = false})
+    ---@param key string
+    ---@return boolean
     local function has(key)
       for _, line in ipairs(preview) do if line[1] == "bte-stargate-review.change-" .. key then return true end end
       return false
@@ -1475,6 +1614,8 @@ local steps = {
   -- Speed: an automatic train from far off, heading for the gate's station behind the ring, still
   -- crosses the edge at speed, gathers speed through the ring, and arrives coupled, at that speed.
   {5, function()
+    ---@param name string
+    ---@return LuaSurface
     local function lab(name)
       local s = game.create_surface(name)
       s.generate_with_lab_tiles = true
@@ -1483,8 +1624,8 @@ local steps = {
       return s
     end
     local fa, fb = lab("bte-test-fast-a"), lab("bte-test-fast-b")
-    local a = fa.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local b = fb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local a = assert(fa.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local b = assert(fb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     fa.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = fa.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
@@ -1498,11 +1639,18 @@ local steps = {
     end
     fb.create_entity({name = "train-stop", position = {1, 391}, direction = defines.direction.south, force = "player"}).backer_name = "bte-test-fast-far"
     -- `pushed`: the locomotive at the rear, so the train comes out of the partner wagons first.
+    ---@param y number?
+    ---@param destination string?
+    ---@param wagons integer?
+    ---@param cargo string?
+    ---@param fuel string?
+    ---@param pushed boolean?
+    ---@return LuaEntity?
     local function train(y, destination, wagons, cargo, fuel, pushed)
       local loco_y = pushed and y + 7 * (wagons or 2) or y
-      local loco = fa.create_entity({name = "locomotive", position = {3, loco_y}, direction = defines.direction.north, force = "player"})
+      local loco = assert(fa.create_entity({name = "locomotive", position = {3, loco_y}, direction = defines.direction.north, force = "player"}))
       for k = 1, wagons or 2 do
-        local wagon = fa.create_entity({name = "cargo-wagon", position = {3, y + 7 * (pushed and k - 1 or k)}, direction = defines.direction.north, force = "player"})
+        local wagon = assert(fa.create_entity({name = "cargo-wagon", position = {3, y + 7 * (pushed and k - 1 or k)}, direction = defines.direction.north, force = "player"}))
         if cargo then
           wagon.insert({name = cargo, count = 10000})
         end
@@ -1573,8 +1721,8 @@ local steps = {
     fast.fb.find_entity("rail-signal", {1.5, 59.5}).destroy()
     -- A branch right after the partner: a curve off the straight track to a parallel one with T1 on
     -- it. The arriving train must take the curve, as its path says, rather than run on straight.
-    for _, r in pairs({{"curved-rail-a", 3, 44, 10}, {"half-diagonal-rail", 1, 49, 2}, {"half-diagonal-rail", -1, 53, 2},
-        {"curved-rail-a", -3, 58, 2}}) do
+    for _, r in pairs({{"curved-rail-a", 3, 44, defines.direction.southwest}, {"half-diagonal-rail", 1, 49, defines.direction.northeast}, {"half-diagonal-rail", -1, 53, defines.direction.northeast},
+        {"curved-rail-a", -3, 58, defines.direction.northeast}}) do
       fast.fb.create_entity({name = r[1], position = {r[2], r[3]}, direction = r[4], force = "player"})
     end
     for y = 61, 101, 2 do
@@ -1669,8 +1817,8 @@ local steps = {
     fast.super = {}
     for idx = 1, 3 do
       local gx = 60 * idx
-      local sa = fast.fa.create_entity({name = GATE, position = {gx, 0}, force = "player", raise_built = true})
-      local sb = fast.fb.create_entity({name = GATE, position = {gx, 0}, force = "player", raise_built = true})
+      local sa = assert(fast.fa.create_entity({name = GATE, position = {gx, 0}, force = "player", raise_built = true}))
+      local sb = assert(fast.fb.create_entity({name = GATE, position = {gx, 0}, force = "player", raise_built = true}))
       fast.fa.create_entity({name = "substation", position = {gx - 10, -6}, force = "player"})
       local sp = fast.fa.create_entity({name = "bte-stargate-test-power", position = {gx - 12, -6}, force = "player"})
       sp.power_production, sp.electric_buffer_size, sp.energy = 1e9, 1e10, 1e10
@@ -1684,7 +1832,7 @@ local steps = {
       end
       -- Sharp 180-degree curve starting immediately outside the arrival gate's edge (y = 9).
       fast.fb.create_entity({name = "straight-rail", position = {lx, 9}, direction = defines.direction.north, force = "player"})
-      local crail = fast.fb.find_entity("straight-rail", {lx, 9})
+      local crail = assert(fast.fb.find_entity("straight-rail", {lx, 9}))
       local ctail
       for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
         local e = crail.get_rail_end(way)
@@ -1704,7 +1852,7 @@ local steps = {
             best, turn = ext, t
           end
         end
-        local built = fast.fb.create_entity({name = best.name, position = best.position, direction = best.direction, force = "player"})
+        local built = assert(fast.fb.create_entity({name = best.name, position = best.position, direction = best.direction, force = "player"}))
         for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
           local e = built.get_rail_end(way)
           local at = e.location.position
@@ -1720,7 +1868,7 @@ local steps = {
       end
       local stop_name = "bte-test-super-far-" .. idx
       fast.fb.create_entity({name = "train-stop", position = {ret_x + 2, -81}, direction = defines.direction.north, force = "player"}).backer_name = stop_name
-      local sloco = fast.fa.create_entity({name = "bte-stargate-test-supersonic-locomotive", position = {lx, 360 + idx * 5}, direction = defines.direction.north, force = "player"})
+      local sloco = assert(fast.fa.create_entity({name = "bte-stargate-test-supersonic-locomotive", position = {lx, 360 + idx * 5}, direction = defines.direction.north, force = "player"}))
       for w = 1, 4 do
         fast.fa.create_entity({name = "cargo-wagon", position = {lx, 360 + idx * 5 + 7 * w}, direction = defines.direction.north, force = "player"})
       end
@@ -1766,6 +1914,8 @@ local steps = {
   -- Station mode: gate R1 on one surface sends a train to R2 on another. R1 departs on its right lane
   -- (x 3) and R2 receives on its left-mode arrival lane (also x 3); vanilla rails lead south from both.
   {5, function()
+    ---@param name string
+    ---@return LuaSurface
     local function lab(name)
       local s = game.create_surface(name)
       s.generate_with_lab_tiles = true
@@ -1774,14 +1924,16 @@ local steps = {
       return s
     end
     local ra, rb = lab("bte-test-rail-a"), lab("bte-test-rail-b")
-    local g1 = ra.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local g2 = rb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local g1 = assert(ra.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local g2 = assert(rb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     ra.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = ra.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
     expect("station mode switches on", station(g1, "right"), true)
     station(g2, "left")
     expect("two lanes of three rails", #ra.find_entities_filtered({name = "bte-stargate-rail"}), 6)
+    ---@param surface LuaSurface
+    ---@return integer
     local function layout(surface)
       return surface.find_entities_filtered({name = "bte-stargate-body", area = {{-8, -8}, {10, 10}}})[1].graphics_variation
     end
@@ -1807,9 +1959,9 @@ local steps = {
     end
     -- The train's next stop, on R2's surface beside its arrival lane, for southbound trains.
     rb.create_entity({name = "train-stop", position = {1, 61}, direction = defines.direction.south, force = "player"}).backer_name = "bte-test-far"
-    local loco = ra.create_entity({name = "locomotive", position = {3, 30}, direction = defines.direction.north, force = "player"})
-    local cargo = ra.create_entity({name = "cargo-wagon", position = {3, 37}, direction = defines.direction.north, force = "player"})
-    local tank = ra.create_entity({name = "fluid-wagon", position = {3, 44}, direction = defines.direction.north, force = "player"})
+    local loco = assert(ra.create_entity({name = "locomotive", position = {3, 30}, direction = defines.direction.north, force = "player"}))
+    local cargo = assert(ra.create_entity({name = "cargo-wagon", position = {3, 37}, direction = defines.direction.north, force = "player"}))
+    local tank = assert(ra.create_entity({name = "fluid-wagon", position = {3, 44}, direction = defines.direction.north, force = "player"}))
     loco.insert({name = "coal", count = 50})
     cargo.insert({name = "iron-plate", count = 100})
     tank.insert_fluid({name = "water", amount = 1000})
@@ -1824,8 +1976,8 @@ local steps = {
     storage.rail_watch = {deepest = math.huge, first_arrival_rear = nil}
     -- One track both ways: S1 and S2 at x 40, their lane at x 41. A train with no schedule, pushed in
     -- by hand, arrives in manual mode and rolls out.
-    local s1 = ra.create_entity({name = GATE, position = {40, 0}, force = "player", raise_built = true})
-    local s2 = rb.create_entity({name = GATE, position = {40, 0}, force = "player", raise_built = true})
+    local s1 = assert(ra.create_entity({name = GATE, position = {40, 0}, force = "player", raise_built = true}))
+    local s2 = assert(rb.create_entity({name = GATE, position = {40, 0}, force = "player", raise_built = true}))
     ra.create_entity({name = "substation", position = {30, -6}, force = "player"})
     local source2 = ra.create_entity({name = "bte-stargate-test-power", position = {28, -6}, force = "player"})
     source2.power_production, source2.electric_buffer_size, source2.energy = 1e9, 1e10, 1e10
@@ -1837,7 +1989,7 @@ local steps = {
         s.create_entity({name = "straight-rail", position = {41, y}, direction = defines.direction.north, force = "player"})
       end
     end
-    local pushed = ra.create_entity({name = "cargo-wagon", position = {41, 20}, direction = defines.direction.south, force = "player"})
+    local pushed = assert(ra.create_entity({name = "cargo-wagon", position = {41, 20}, direction = defines.direction.south, force = "player"}))
     ra.create_entity({name = "locomotive", position = {41, 27}, direction = defines.direction.north, force = "player"})
     storage.pushed, storage.s1, storage.s2 = pushed.train, s1, s2
   end},
@@ -1846,6 +1998,7 @@ local steps = {
     -- Pushed towards the ring (north) once the gates have charged.
     local train = storage.pushed
     train.manual_mode = true
+    ---@cast train StaffedTestTrain
     train.speed = (train.front_stock.position.y < train.back_stock.position.y and 1 or -1) * 0.3
     expect("an old layout gets its hidden rails back", #storage.ra.find_entities_filtered({name = "bte-stargate-rail-hidden", area = {{-8, -8}, {10, 10}}}), 8)
     local station = remote.call("bte-stargate-test", "station", storage.g1.unit_number)
@@ -1860,7 +2013,7 @@ local steps = {
       waiting and waiting.bounding_box.left_top.y > 8 and waiting.bounding_box.left_top.y < 9.5, true)
     remote.call("bte-stargate-test", "set_enabled", storage.g1.unit_number, true)
     -- A wagon on R1's arrival lane, inside the gate.
-    local parked = storage.ra.create_entity({name = "cargo-wagon", position = {-1, 4}, direction = defines.direction.north, force = "player"})
+    local parked = assert(storage.ra.create_entity({name = "cargo-wagon", position = {-1, 4}, direction = defines.direction.north, force = "player"}))
     expect("a station gate with a train on its rails keeps its mode", remote.call("bte-stargate-test", "set_station", storage.g1.unit_number, nil), false)
     parked.destroy()
     -- Each station has an exit signal on its arrival lane and an entry signal on its departure lane;
@@ -1873,7 +2026,7 @@ local steps = {
     expect("every station gate has an exit and an entry signal",
       storage.rb.count_entities_filtered({name = {"bte-stargate-exit-signal", "bte-stargate-entry-signal"}}), 4)
     expect("each entry signal has its switch, wired to it",
-      #storage.rb.find_entities_filtered({name = "bte-stargate-entry-control"})[1].get_wire_connector(defines.wire_connector_id.circuit_red).connections, 1)
+      #storage.rb.find_entities_filtered({name = "bte-stargate-entry-control"})[1].get_wire_connector(defines.wire_connector_id.circuit_red, false).connections, 1)
     storage.rail_blocker = storage.rb.create_entity({name = "cargo-wagon", position = {3, 40}, direction = defines.direction.north, force = "player"})
   end, ready = function()
     -- The automatic train has come to a stop at the closed gate's entry signal.
@@ -1912,7 +2065,7 @@ local steps = {
     expect("the whole train has left", ra.count_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{-5, 0}, {8, 80}}}), 0)
     local cars = rb.find_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{-5, 0}, {8, 80}}})
     expect("the train arrives on the partner's surface", #cars, 3)
-    local train = cars[1].train
+    local train = assert(cars[1].train)
     expect("its carriages are coupled again", #train.carriages, 3)
     expect("it keeps its cargo", train.get_item_count("iron-plate"), 100)
     expect("it keeps its fluid", math.floor(train.get_fluid_count("water")), 1000)
@@ -1950,6 +2103,8 @@ local steps = {
   -- B and back to A. Coming out of B it reverses and drives back in at once; it must be taken as it
   -- reaches the ring, not stand there with no path while its carriages count as just arrived.
   {5, function()
+    ---@param name string
+    ---@return LuaSurface
     local function lab(name)
       local s = game.create_surface(name)
       s.generate_with_lab_tiles = true
@@ -1958,8 +2113,8 @@ local steps = {
       return s
     end
     local la, lb = lab("bte-test-loop-a"), lab("bte-test-loop-b")
-    local a = la.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local b = lb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local a = assert(la.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local b = assert(lb.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     for _, s in pairs({la, lb}) do
       s.create_entity({name = "substation", position = {-10, -6}, force = "player"})
       local source = s.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
@@ -1974,7 +2129,8 @@ local steps = {
     end
     local loco = la.create_entity({name = "locomotive", position = {3, 100}, direction = defines.direction.north, force = "player"})
     la.create_entity({name = "cargo-wagon", position = {3, 107}, direction = defines.direction.north, force = "player"})
-    local back = la.create_entity({name = "locomotive", position = {3, 114}, direction = defines.direction.south, force = "player"})
+    local back = assert(la.create_entity({name = "locomotive", position = {3, 114}, direction = defines.direction.south, force = "player"}))
+    ---@cast loco -nil
     loco.insert({name = "nuclear-fuel", count = 2})
     back.insert({name = "nuclear-fuel", count = 2})
     local schedule = loco.train.get_schedule()
@@ -2010,6 +2166,8 @@ local steps = {
   -- mode, and those already in limbo still come out at the partner and drive on; expired rail_guard
   -- entries are pruned.
   {5, function()
+    ---@param name string
+    ---@return LuaSurface
     local function lab(name)
       local s = game.create_surface(name)
       s.generate_with_lab_tiles = true
@@ -2018,8 +2176,8 @@ local steps = {
       return s
     end
     local da, db = lab("bte-test-abort-a"), lab("bte-test-abort-b")
-    local a = da.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local b = db.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local a = assert(da.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local b = assert(db.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     da.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = da.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
@@ -2034,11 +2192,11 @@ local steps = {
     end
     db.create_entity({name = "train-stop", position = {1, 101}, direction = defines.direction.south, force = "player"}).backer_name = "bte-test-abort-far"
     da.create_entity({name = "train-stop", position = {1, 101}, direction = defines.direction.south, force = "player"}).backer_name = "bte-test-abort-back"
-    local front = da.create_entity({name = "locomotive", position = {3, 30}, direction = defines.direction.north, force = "player"})
+    local front = assert(da.create_entity({name = "locomotive", position = {3, 30}, direction = defines.direction.north, force = "player"}))
     da.create_entity({name = "cargo-wagon", position = {3, 37}, direction = defines.direction.north, force = "player"})
-    local mid = da.create_entity({name = "cargo-wagon", position = {3, 44}, direction = defines.direction.north, force = "player"})
+    local mid = assert(da.create_entity({name = "cargo-wagon", position = {3, 44}, direction = defines.direction.north, force = "player"}))
     da.create_entity({name = "cargo-wagon", position = {3, 51}, direction = defines.direction.north, force = "player"})
-    local rear = da.create_entity({name = "locomotive", position = {3, 58}, direction = defines.direction.south, force = "player"})
+    local rear = assert(da.create_entity({name = "locomotive", position = {3, 58}, direction = defines.direction.south, force = "player"}))
     front.insert({name = "coal", count = 20})
     rear.insert({name = "coal", count = 20})
     local driver = da.create_entity({name = "character", position = {6, 44}, force = "player"})
@@ -2081,10 +2239,10 @@ local steps = {
     ws.create_entity({name = "substation", position = {-10, 22}, force = "player"})
     local wp = ws.create_entity({name = "bte-stargate-test-power", position = {-14, 0}, force = "player"})
     wp.power_production, wp.electric_buffer_size, wp.energy = 2e9, 1e10, 1e10
-    local g_single_src = ws.create_entity({name = GATE, position = {-24, 0}, force = "player", raise_built = true})
-    local g_single_dst = ws.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local g_double_src = ws.create_entity({name = GATE, position = {-24, 24}, force = "player", raise_built = true})
-    local g_double_dst = ws.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})
+    local g_single_src = assert(ws.create_entity({name = GATE, position = {-24, 0}, force = "player", raise_built = true}))
+    local g_single_dst = assert(ws.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local g_double_src = assert(ws.create_entity({name = GATE, position = {-24, 24}, force = "player", raise_built = true}))
+    local g_double_dst = assert(ws.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true}))
     remote.call("bte-stargate-test", "set_station", g_single_src.unit_number, "single")
     remote.call("bte-stargate-test", "set_station", g_single_dst.unit_number, "single")
     connect(g_single_src, g_single_dst)
@@ -2153,8 +2311,8 @@ local steps = {
     fs.generate_with_lab_tiles = true
     fs.request_to_generate_chunks({0, 0}, 2)
     fs.force_generate_chunk_requests()
-    local fg1 = fs.create_entity({name = GATE, position = {0, 0}, force = legacy_force, raise_built = true})
-    local fg2 = fs.create_entity({name = GATE, position = {20, 0}, force = legacy_force, raise_built = true})
+    local fg1 = assert(fs.create_entity({name = GATE, position = {0, 0}, force = legacy_force, raise_built = true}))
+    local fg2 = assert(fs.create_entity({name = GATE, position = {20, 0}, force = legacy_force, raise_built = true}))
     remote.call("bte-stargate-test", "force_legacy_state", fg1.unit_number, fg2.unit_number, "single")
     remote.call("bte-stargate-test", "rebuild")
     for _, tech_name in ipairs({"bte-stargate-experimental-gates",
@@ -2173,7 +2331,7 @@ local steps = {
     ds.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local dp = ds.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     dp.power_production, dp.electric_buffer_size, dp.energy = 1e9, 1e10, 1e10
-    local dg = ds.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local dg = assert(ds.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     local nauvis_anchor = surface().create_entity({name = GATE, position = {80, 80}, force = "player", raise_built = true})
     connect(dg, nauvis_anchor)
     storage.debt = {fs = fs, fg1 = fg1, fg2 = fg2, merged = merged_force, ds = ds, dg = dg, anchor = nauvis_anchor}
@@ -2183,7 +2341,7 @@ local steps = {
     local debt = storage.debt
     expect("force merge preserves station research", debt.merged.technologies["bte-stargate-rail-transit"].researched, true)
     -- Scripted force divergence between paired gates must unpair them cleanly on prune.
-    debt.fg2.force = "enemy"
+    debt.fg2.force = game.forces["enemy"]
     debt.dchar = debt.ds.create_entity({name = "character", position = {1, 3}, force = "player"})
   end},
 
@@ -2215,8 +2373,8 @@ local steps = {
       local p = s.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
       p.power_production, p.electric_buffer_size, p.energy = 2e9, 1e10, 1e10
     end
-    local ca = ca_s.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local cb = cb_s.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local ca = assert(ca_s.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local cb = assert(cb_s.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     local cc = ca_s.create_entity({name = GATE, position = {30, 0}, force = "player", raise_built = true})
     connect(ca, cb)
     -- Surround cb outside its (-6,-6)..(8,8) footprint with water and wall off its open lanes so
@@ -2460,7 +2618,7 @@ local steps = {
     if not SPACE_AGE then
       return
     end
-    local fs = game.planets.aquilo.create_surface()
+    local fs = game.planets["aquilo"].create_surface()
     fs.request_to_generate_chunks({0, 0}, 3)
     fs.force_generate_chunk_requests()
     local tiles = {}
@@ -2484,6 +2642,8 @@ local steps = {
     if not f then
       return
     end
+    ---@param name string
+    ---@return integer
     local count = function(name) return #f.fs.find_entities_filtered({name = name}) end
     expect("an unheated gate on Aquilo is frozen", f.gate.frozen, true)
     expect("a frozen gate does not charge", remote.call("bte-stargate-test", "charge", f.gate.unit_number), 0)
@@ -2512,6 +2672,8 @@ local steps = {
       return
     end
     storage.frost = nil
+    ---@param name string
+    ---@return integer
     local count = function(name) return #f.fs.find_entities_filtered({name = name}) end
     expect("a heated gate thaws", f.gate.frozen, false)
     expect("a thawed gate charges", remote.call("bte-stargate-test", "charge", f.gate.unit_number) > 0, true)
@@ -2545,11 +2707,12 @@ local steps = {
     -- A gate on a network with no generation receives nothing and stands unlit; with generation it
     -- charges with red lights.
     local dead = game.create_surface("bte-test-dead-grid")
+    assert(dead)
     dead.generate_with_lab_tiles = true
     dead.request_to_generate_chunks({0, 0}, 2)
     dead.force_generate_chunk_requests()
     storage.dead_gate = dead.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    connect(storage.dead_gate, dead.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true}))
+    connect(storage.dead_gate, assert(dead.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})))
     dead.create_entity({name = "substation", position = {-10, -6}, force = "player"})
   end},
   {10, function()
@@ -2568,14 +2731,15 @@ local steps = {
     -- 1. Off-grid enabled and keep-charged gates leave the per-tick active set, decay analytically,
     -- and wake automatically as soon as an electric network reaches them.
     local og = game.create_surface("bte-test-offgrid-sleep")
+    assert(og)
     og.generate_with_lab_tiles = true
     og.request_to_generate_chunks({0, 0}, 3)
     og.force_generate_chunk_requests()
-    local og1 = og.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local og2 = og.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})
+    local og1 = assert(og.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local og2 = assert(og.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true}))
     remote.call("bte-stargate-test", "set_charge", og1.unit_number, 0.15e9)
     remote.call("bte-stargate-test", "set_enabled", og2.unit_number, false)
-    connect(og1, og.create_entity({name = GATE, position = {48, 0}, force = "player", raise_built = true}))
+    connect(og1, assert(og.create_entity({name = GATE, position = {48, 0}, force = "player", raise_built = true})))
     remote.call("bte-stargate-test", "set_keep_charged", og2.unit_number, true)
     -- Clean up any leftover gates on earlier test surfaces so active_gates counts only ours.
     for _, s in pairs(game.surfaces) do
@@ -2631,17 +2795,18 @@ local steps = {
     cs.generate_with_lab_tiles = true
     cs.request_to_generate_chunks({0, 0}, 3)
     cs.force_generate_chunk_requests()
-    local build_site_ent = cs.create_entity({name = SITE, position = {0, 0}, force = "player", raise_built = true})
-    local inv = build_site_ent.get_inventory(defines.inventory.chest)
+    local build_site_ent = assert(cs.create_entity({name = SITE, position = {0, 0}, force = "player", raise_built = true}))
+    local inv = assert(build_site_ent.get_inventory(defines.inventory.chest))
     for slot = 1, #inv do
       local f = inv.get_filter(slot)
+      ---@cast f {name:string}?
       if f then
         inv[slot].set_stack({name = f.name, count = prototypes.item[f.name].stack_size})
       end
     end
     reg.cs = cs
     if SPACE_AGE then
-      local aq = game.planets.aquilo.create_surface()
+      local aq = game.planets["aquilo"].create_surface()
       aq.request_to_generate_chunks({0, 0}, 3)
       aq.force_generate_chunk_requests()
       local tiles = {}
@@ -2661,6 +2826,8 @@ local steps = {
     local reg = storage.reg
     local asm = reg.cs.find_entities_filtered({name = ASSEMBLING})[1]
     expect("filled site switched to assembling gate", asm ~= nil, true)
+    ---@param surf LuaSurface
+    ---@return integer
     local function count_rects(surf)
       local n = 0
       for _, obj in pairs(rendering.get_all_objects("bte-stargate")) do
@@ -2709,8 +2876,8 @@ local steps = {
       local p = s.create_entity({name = "bte-stargate-test-power", position = {-10, 0}, force = "player"})
       p.power_production, p.electric_buffer_size, p.energy = 10e9, 10e9, 10e9
     end
-    local ga = s1.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    local gb = s2.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    local ga = assert(s1.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
+    local gb = assert(s2.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
     station(ga, "right")
     station(gb, "left")
     connect(ga, gb)
@@ -2722,6 +2889,7 @@ local steps = {
     s2.create_entity({name = "train-stop", position = {1, 85}, direction = defines.direction.south, force = "player"}).backer_name = "bte-reg-smelter"
 
     local loco = s1.create_entity({name = "locomotive", position = {3, 24}, direction = defines.direction.north, force = "player"})
+    ---@cast loco -nil
     loco.insert({name = "nuclear-fuel", count = 2})
     for w = 1, 3 do
       s1.create_entity({name = "cargo-wagon", position = {3, 24 + w * 7}, direction = defines.direction.north, force = "player"})
@@ -2737,10 +2905,10 @@ local steps = {
     loco.train.manual_mode = false
 
     -- Chained foot jump setup: pa -> pb, with walls nudging pb's arrival right north of open pc -> pd!
-    local pa = s1.create_entity({name = GATE, position = {-36, 0}, force = "player", raise_built = true})
-    local pb = s2.create_entity({name = GATE, position = {-36, 0}, force = "player", raise_built = true})
-    local pc = s2.create_entity({name = GATE, position = {-36, 14}, force = "player", raise_built = true})
-    local pd = s1.create_entity({name = GATE, position = {-36, 30}, force = "player", raise_built = true})
+    local pa = assert(s1.create_entity({name = GATE, position = {-36, 0}, force = "player", raise_built = true}))
+    local pb = assert(s2.create_entity({name = GATE, position = {-36, 0}, force = "player", raise_built = true}))
+    local pc = assert(s2.create_entity({name = GATE, position = {-36, 14}, force = "player", raise_built = true}))
+    local pd = assert(s1.create_entity({name = GATE, position = {-36, 30}, force = "player", raise_built = true}))
     s1.create_entity({name = "substation", position = {-44, 0}, force = "player"})
     local pp1 = s1.create_entity({name = "bte-stargate-test-power", position = {-46, 0}, force = "player"})
     pp1.power_production, pp1.electric_buffer_size, pp1.energy = 10e9, 10e9, 10e9

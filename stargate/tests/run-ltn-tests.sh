@@ -6,6 +6,9 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$(cd "$ROOT_DIR/.." && pwd)"
+if [[ "${BTE_LUA_CHECKED:-}" != "$REPO_DIR" ]]; then
+  python3 "$REPO_DIR/tests/check-lua.py" stargate
+fi
 FACTORIO_BIN="${FACTORIO_BIN:-/Applications/factorio.app/Contents/MacOS/factorio}"
 CACHE="${BTE_FACTORIO_HOME:-$HOME/Library/Caches/bte-factorio}"
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/bte-stargate-ltn-tests.XXXXXX")"

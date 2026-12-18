@@ -1,0 +1,19 @@
+---@meta
+
+-- Snapshot exported by Stargate's test interface, shared by tests and directors.
+---@class GateTestState
+---@field id integer
+---@field name string
+---@field partner integer?
+---@field enabled boolean
+---@field open boolean
+---@field locked boolean
+---@field duplex boolean
+---@field cooldown integer
+---@field signals table<string,number>
+---@field activate CircuitCondition?
+---@field deactivate CircuitCondition?
+---@field last_shutdown {reason:string, seconds:integer}?
+---@field railway 'single'|'left'|'right'|nil
+---@field receiving 'forming'|'steady'|'closing'|nil
+---@field console Color?

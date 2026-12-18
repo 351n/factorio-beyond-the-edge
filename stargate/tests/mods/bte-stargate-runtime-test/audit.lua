@@ -5,10 +5,15 @@ local GATE = "bte-stargate"
 local SPACE_AGE = script.active_mods["space-age"] ~= nil
 local RED, GREEN = defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green
 
+---@param method string
+---@param ... unknown
+---@return unknown
 local function call(method, ...)
   return remote.call("bte-stargate-test", method, ...)
 end
 
+---@param name string
+---@return LuaSurface
 local function lab(name)
   local s = game.create_surface(name)
   s.generate_with_lab_tiles = true
@@ -17,10 +22,15 @@ local function lab(name)
   return s
 end
 
+---@param s LuaSurface
+---@param x number?
+---@param force LuaForce?
+---@return LuaEntity
 local function gate(s, x, force)
-  return s.create_entity({name = GATE, position = {x or 0, 0}, force = force or "player", raise_built = true})
+  return assert(s.create_entity({name = GATE, position = {x or 0, 0}, force = force or "player", raise_built = true}))
 end
 
+---@param g LuaEntity
 local function feed(g)
   local s, p = g.surface, g.position
   s.create_entity({name = "substation", position = {p.x + 11, p.y - 6}, force = g.force})
@@ -28,23 +38,34 @@ local function feed(g)
   supply.power_production, supply.electric_buffer_size, supply.energy = 1e9, 1e10, 1e10
 end
 
+---@param s LuaSurface
+---@return boolean
 local function yellow(s)
   local body = s.find_entities_filtered({name = "bte-stargate-body"})[1]
   return body ~= nil and body.graphics_variation >= 17
 end
 
+---@param g LuaEntity
+---@return boolean,LocalisedString?
 local function station_single(g)
   return call("set_station", g.unit_number, "single")
 end
 
+---@param force LuaForce
+---@param keys string[]
 local function research(force, keys)
   for _, key in ipairs(keys) do force.technologies["bte-stargate-" .. key].researched = true end
 end
 
+---@param strict fun(label:string,actual:unknown,expected:unknown)
+---@return GateTestStep[]
 function Audit.steps(strict)
   local a = {}
   -- Every check runs, so one run shows all the faults; the last step fails if any did.
   local failures = 0
+  ---@param label string
+  ---@param actual unknown
+  ---@param expected unknown
   local function expect(label, actual, expected)
     if actual ~= expected then
       failures = failures + 1
@@ -55,7 +76,7 @@ function Audit.steps(strict)
     -- 1.2 and 2.4.1: a one-way connection cancelled while its veils form.
     {5, function()
       storage.audit = a
-      research(game.forces.player, {"experimental-gates", "duplex", "double-track", "rail-transit", "circuit-control",
+      research(game.forces["player"], {"experimental-gates", "duplex", "double-track", "rail-transit", "circuit-control",
         "multiple-gates"})
       a.sa, a.sb = lab("bte-audit-form-a"), lab("bte-audit-form-b")
       a.ga, a.gb = gate(a.sa), gate(a.sb)
@@ -98,6 +119,7 @@ function Audit.steps(strict)
       feed(a.gc)
       for i, id in ipairs({RED, GREEN}) do
         local pole = a.sc.create_entity({name = "medium-electric-pole", position = {-10, i * 2}, force = "player"})
+        ---@cast pole -nil
         a.gc.get_wire_connector(id, true).connect_to(pole.get_wire_connector(id, true), false)
       end
       call("set_charge", a.gc.unit_number, 2e9)
@@ -108,11 +130,12 @@ function Audit.steps(strict)
       expect("1.3: with red and green wired, the input counts the gate's own reading once",
         call("circuit_input", a.gc.unit_number, {type = "virtual", name = "signal-E"}), own)
       -- 2.3.1: a reading on a signal of another quality keeps that quality.
-      if prototypes.quality.rare then
+      if prototypes.quality["rare"] then
         call("set_circuit", a.gc.unit_number, "signal", "E", {type = "virtual", name = "signal-E", quality = "rare"})
       end
       -- 2.3.2: a 0.1 save's native condition on a special signal is not carried over.
       local behavior = a.gc.get_or_create_control_behavior()
+      ---@cast behavior LuaAssemblingMachineControlBehavior
       behavior.circuit_enable_disable = true
       behavior.circuit_condition = {first_signal = {type = "virtual", name = "signal-anything"}, comparator = ">", constant = 0}
       call("set_field", a.gc.unit_number, "activate", nil)
@@ -120,9 +143,11 @@ function Audit.steps(strict)
       expect("2.3.2: a special signal is not migrated", migrated.activate, nil)
     end},
     {10, function()
-      if prototypes.quality.rare then
+      if prototypes.quality["rare"] then
         local output = a.sc.find_entities_filtered({name = "bte-stargate-circuit-output"})[1]
-        local slot = output.get_control_behavior().get_section(1).get_slot(1)
+        local behavior = output.get_control_behavior()
+        ---@cast behavior LuaConstantCombinatorControlBehavior
+        local slot = behavior.get_section(1).get_slot(1)
         expect("2.3.1: the published reading keeps its quality", slot.value and slot.value.quality, "rare")
       end
       game.delete_surface(a.sc)
@@ -225,7 +250,7 @@ function Audit.steps(strict)
 
     -- 2.5: a site's ghost on an occupied planet is refused when placed, before a kit is sent.
     {5, function()
-      local tech = game.forces.player.technologies["bte-stargate-multiple-gates"]
+      local tech = game.forces["player"].technologies["bte-stargate-multiple-gates"]
       tech.researched = false
       local s = lab("bte-audit-ghost")
       local other = lab("bte-audit-ghost-other")

@@ -16,6 +16,62 @@ local Transfer = require("scripts.transfer")
 local Parking = require("scripts.rail_parking")
 local Riders = require("scripts.rail_riders")
 
+---@class GateCar
+---@field car LuaEntity
+---@field due integer
+---@field speed number
+---@field slot integer?
+---@field switch integer?
+---@field first boolean?
+---@field flashed boolean?
+---@field viewed boolean?
+---@field rider {character:LuaEntity,player:integer?,unit:integer?,to:integer?}?
+---@field watchers integer[]?
+
+---@class GateSchedule
+---@field manual boolean
+---@field records ScheduleRecord[]?
+---@field interrupts ScheduleInterrupt[]?
+---@field current integer?
+---@field group string?
+---@field station string?
+---@field removed boolean?
+
+---@class GateTrain
+---@field from integer
+---@field to integer
+---@field delay integer
+---@field sent integer
+---@field next_out integer
+---@field queue GateCar[]
+---@field saved GateSchedule
+---@field car LuaEntity?
+---@field last LuaEntity?
+---@field tug LuaEntity?
+---@field rear_tug LuaEntity?
+---@field forward GateTrain?
+---@field reserved integer?
+---@field stop integer?
+---@field stuck integer?
+---@field waiting_at integer?
+---@field body_in integer?
+---@field body_out integer?
+---@field acceleration number?
+---@field speed number?
+---@field top number?
+---@field out_speed number?
+---@field pace number?
+---@field ease number?
+---@field last_y number?
+---@field failed integer?
+---@field failed_out integer?
+---@field first_sent boolean?
+---@field flashed table<integer,integer>?
+---@field holding boolean?
+---@field jammed boolean?
+---@field led boolean?
+---@field pushing boolean?
+
 local Railway = {}
 
 -- Set by control.lua for the train dispatchers (scripts/ltn.lua, scripts/cybersyn.lua):
@@ -100,6 +156,7 @@ local LIMBO_TICKS = Gate.TRAVEL_TICKS
 local NORTH = defines.direction.north
 local SIGNAL_OPEN = defines.signal_state.open
 
+---@param kept table<integer,boolean>?
 function Railway.init_storage(kept)
   storage.rail_transfers = storage.rail_transfers or {}
   storage.rail_guard = storage.rail_guard or {}
@@ -126,6 +183,7 @@ function Railway.init_storage(kept)
 end
 
 -- Station-mode gates by unit_number; built lazily for saves reloaded without a version bump.
+---@return table<integer,StargateRecord>
 local function station_gates()
   local stations = storage.station_gates
   if not stations then
@@ -141,11 +199,14 @@ local function station_gates()
 end
 
 -- Held trains by id; created on first use too, for saves from before holding.
+---@return table<integer,{gate:integer,train:LuaTrain}>
 local function held_trains()
   storage.rail_held = storage.rail_held or {}
   return storage.rail_held
 end
 
+---@param record StargateRecord
+---@return MapPosition.struct
 local function center(record)
   if record.center then
     return record.center
@@ -154,11 +215,15 @@ local function center(record)
   return {x = position.x + CENTER, y = position.y + CENTER}
 end
 
+---@param record StargateRecord
+---@return {depart:number,arrive:number}?
 local function layout(record)
   return record.railway and LAYOUTS[record.railway]
 end
 
 -- The lanes a mode uses, as x offsets.
+---@param mode GateLayout?
+---@return number[]
 local function lanes(mode)
   local spec = LAYOUTS[mode]
   if spec.depart == spec.arrive then
@@ -167,14 +232,30 @@ local function lanes(mode)
   return {spec.depart, spec.arrive}
 end
 
+---@param record StargateRecord
+---@param dx number
+---@param from number
+---@param to number
+---@return BoundingBox
 local function lane_area(record, dx, from, to)
   local c = center(record)
   return {{c.x + dx - 0.9, c.y + from}, {c.x + dx + 0.9, c.y + to}}
 end
 
+-- Factorio uses sixteen clockwise directions starting at north, numbered from zero.
+local COMPASS = {
+  [0] = defines.direction.north, defines.direction.northnortheast, defines.direction.northeast, defines.direction.eastnortheast,
+  defines.direction.east, defines.direction.eastsoutheast, defines.direction.southeast, defines.direction.southsoutheast,
+  defines.direction.south, defines.direction.southsouthwest, defines.direction.southwest, defines.direction.westsouthwest,
+  defines.direction.west, defines.direction.westnorthwest, defines.direction.northwest, defines.direction.northnorthwest
+}
+
 local HIDDEN = "bte-stargate-rail-hidden"
 
 -- Rolling stock anywhere on the gate's rails.
+---@param record StargateRecord
+---@param mode GateLayout?
+---@return LuaEntity[]
 local function stock_on_rails(record, mode)
   local found = {}
   for _, dx in pairs(lanes(mode)) do
@@ -185,6 +266,8 @@ local function stock_on_rails(record, mode)
   return found
 end
 
+---@param record StargateRecord
+---@return boolean?
 local function busy(record)
   local id = record.unit_number or record.entity.unit_number
   for _, transfer in pairs(storage.rail_transfers or {}) do
@@ -198,6 +281,8 @@ end
 Railway.in_transfer = busy
 Gate.in_rail_transfer = busy
 
+---@param force LuaForce
+---@return boolean
 function Railway.can_enable(force)
   local tech = force and force.valid and force.technologies["bte-stargate-rail-transit"]
   return tech ~= nil and tech.researched
@@ -209,6 +294,7 @@ local LAYOUT = 8
 -- Places the rails and station for record.railway, adding whatever is missing (after a configuration
 -- change, or a layout from an earlier version: then a train may stand on the rails, so nothing is
 -- removed but a misplaced station).
+---@param record StargateRecord
 local function build(record)
   local spec = layout(record)
   if not spec then
@@ -218,6 +304,7 @@ local function build(record)
   local surface = gate.surface
   local c = center(record)
   local rails, seen_rails = {}, {}
+  ---@param rail LuaEntity?
   local function remember_rail(rail)
     if rail and rail.valid and not seen_rails[rail.unit_number] then
       seen_rails[rail.unit_number] = true
@@ -248,6 +335,7 @@ local function build(record)
   -- gate's lane, tells whether a train is in.
   record.edge_rail = surface.find_entity(RAIL, {c.x + spec.depart, c.y + RAIL_Y[2]})
   local arrive_rail = surface.find_entity(RAIL, {c.x + spec.arrive, c.y + RAIL_Y[2]})
+  ---@type defines.rail_direction
   local arrive_direction = defines.rail_direction.front
   if arrive_rail then
     for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
@@ -276,6 +364,7 @@ local function build(record)
     end
   end
   local signals, seen_signals = {}, {}
+  ---@param sig LuaEntity?
   local function remember_signal(sig)
     if sig and sig.valid and not seen_signals[sig.unit_number] then
       seen_signals[sig.unit_number] = true
@@ -285,6 +374,10 @@ local function build(record)
   for _, old in pairs(record.rail_signals or {}) do
     remember_signal(old)
   end
+  ---@param name string
+  ---@param dx number
+  ---@param direction defines.direction
+  ---@return LuaEntity?
   local function signal(name, dx, direction)
     local position = {c.x + dx, c.y + EDGE - 0.5}
     local found = surface.find_entity(name, position)
@@ -308,11 +401,13 @@ local function build(record)
     if control then
       control.destructible = false
       local behavior = control.get_or_create_control_behavior()
+      ---@cast behavior LuaConstantCombinatorControlBehavior
       behavior.get_section(1).set_slot(1, {value = {type = CLOSE_SIGNAL.type, name = CLOSE_SIGNAL.name, quality = "normal"}, min = 1})
       behavior.enabled = true
       control.get_wire_connector(defines.wire_connector_id.circuit_red, true).connect_to(
         entry.get_wire_connector(defines.wire_connector_id.circuit_red, true), false, defines.wire_origin.script)
       local signal_behavior = entry.get_or_create_control_behavior()
+      ---@cast signal_behavior LuaRailSignalBaseControlBehavior
       signal_behavior.close_signal = true
       signal_behavior.circuit_condition = {first_signal = CLOSE_SIGNAL, comparator = ">", constant = 0}
       record.entry_control, record.entry_open = control, false
@@ -327,6 +422,8 @@ end
 
 -- Whether the block out of `target`'s arrival lane is free and not reserved, as its exit signal
 -- shows. A gate without the signal (it could not be placed) is not held back.
+---@param target StargateRecord
+---@return boolean
 local function exit_clear(target)
   local signal = target.exit_signal
   if signal == nil and target.rail_signals then
@@ -343,11 +440,16 @@ end
 
 -- Recheck on submission too: a circuit or another player can start the connection while
 -- the picker is open. A receiving veil can outlast the link and the final crossing.
+---@param record StargateRecord
+---@return boolean?
 function Railway.layout_locked(record)
   return Gate.locked(record) or record.ignite_at ~= nil or record.receiving ~= nil
 end
 
 -- Switches station mode: nil (off) or one of Railway.MODES.
+---@param record StargateRecord
+---@param mode GateLayout?
+---@return boolean,LocalisedString?
 function Railway.set_mode(record, mode)
   if not (record and record.entity.valid) then
     return false
@@ -376,11 +478,15 @@ function Railway.set_mode(record, mode)
 end
 
 -- The gate's station, if it is in station mode.
+---@param record StargateRecord
+---@return LuaEntity?
 function Railway.station(record)
   return record.station and record.station.valid and record.station or nil
 end
 
 -- The gate that owns `station`.
+---@param station LuaEntity
+---@return StargateRecord?
 function Railway.gate_of(station)
   for _, record in pairs(storage.gates) do
     if record.station == station then
@@ -454,8 +560,13 @@ end
 
 -- Which way a positive speed moves `train` along a north-south track: 1 south, -1 north. Positive
 -- speed moves a train towards its front stock; with one carriage, the way that carriage faces.
+---@param train LuaTrain
+---@return number
 local function south_sign(train)
   local front, back = train.front_stock, train.back_stock
+  -- A live train has at least one carriage, also when both ends coincide.
+  ---@cast front -nil
+  ---@cast back -nil
   if front ~= back then
     return front.position.y > back.position.y and 1 or -1
   end
@@ -463,6 +574,9 @@ local function south_sign(train)
 end
 
 -- Drives `train` along the lanes at `speed` tiles a tick: south (out of a gate) or north (into one).
+---@param train LuaTrain
+---@param south boolean
+---@param speed number
 local function drive(train, south, speed)
   train.manual_mode = true
   train.speed = speed * south_sign(train) * (south and 1 or -1)
@@ -471,6 +585,9 @@ end
 -- Which way a positive speed moves `train` out of a gate whose arrival lane holds its end `tail`:
 -- 1 away from it, -1 towards it. Out along the straight lane that is south, but a train running on
 -- round a loop into another gate can have its tail further south than its head.
+---@param train LuaTrain
+---@param tail LuaEntity
+---@return number
 local function out_sign(train, tail)
   if train.front_stock ~= train.back_stock and tail and (tail == train.front_stock or tail == train.back_stock) then
     return tail == train.back_stock and 1 or -1
@@ -479,6 +596,9 @@ local function out_sign(train, tail)
 end
 
 -- Drives `train` out of a gate at `speed`, away from its end `tail`.
+---@param train LuaTrain
+---@param tail LuaEntity
+---@param speed number
 local function drive_out(train, tail, speed)
   train.manual_mode = true
   train.speed = speed * out_sign(train, tail)
@@ -486,8 +606,12 @@ end
 
 -- The end of `train` going into `record`'s gate: the one on its departure lane. A train that runs
 -- out of one gate and round into another may have its other end further north.
+---@param train LuaTrain
+---@param record StargateRecord
+---@return LuaEntity?
 local function head(train, record)
   local c, spec = center(record), layout(record)
+  ---@cast spec -nil
   for _, car in pairs({train.front_stock, train.back_stock}) do
     if car and car.surface == record.entity.surface and math.abs(car.position.x - c.x - spec.depart) < 1
       and car.position.y < c.y + EDGE + 8 then
@@ -500,6 +624,9 @@ end
 -- the departure lane (head()), as a train coming round a curve or loop can have its other end
 -- further north: comparing the two ends' `y` (south_sign()) then reads a train driving in as one
 -- driving out, which was left to brake almost to a stop at the station (a save).
+---@param train LuaTrain
+---@param record StargateRecord
+---@return number
 local function in_sign(train, record)
   local into = record and head(train, record)
   if into and train.front_stock ~= train.back_stock then
@@ -511,6 +638,9 @@ end
 -- How fast `train`, about to be driven north into a gate, gains speed each tick, and its top speed
 -- that way (prototypes and fuel, see ACCELERATION). Only locomotives facing the way the train goes
 -- in pull; any facing the other way are dead weight.
+---@param train LuaTrain
+---@param record StargateRecord
+---@return number,number
 local function pulling(train, record)
   local forward = in_sign(train, record) > 0
   local movers = forward and train.locomotives.front_movers or train.locomotives.back_movers
@@ -524,6 +654,9 @@ local function pulling(train, record)
 end
 
 -- Drives `train` into a gate at `speed`, its end `front` first.
+---@param train LuaTrain
+---@param front LuaEntity?
+---@param speed number
 local function drive_in(train, front, speed)
   if train.front_stock == train.back_stock or not front then
     drive(train, false, speed)
@@ -534,6 +667,9 @@ local function drive_in(train, front, speed)
 end
 
 -- The carriage of `train` furthest in (northmost).
+---@param train LuaTrain
+---@param record StargateRecord
+---@return LuaEntity?
 local function leading(train, record)
   local into = record and head(train, record)
   if into then
@@ -551,6 +687,8 @@ end
 
 -- The distance between the centres of two coupled carriages, from their prototypes (7 for vanilla).
 local half_lengths = {}
+---@param name string
+---@return number
 local function half_length(name)
   local cached = half_lengths[name]
   if not cached then
@@ -562,6 +700,9 @@ local function half_length(name)
 end
 
 -- Keep the half-tile offset tuned to the artwork, independent of the station's braking target.
+---@param target StargateRecord
+---@param name string
+---@return number
 local function spawn_y(target, name)
   return center(target).y + ARRIVAL_END + half_length(name) - 0.5
 end
@@ -571,6 +712,10 @@ end
 -- each is placed exactly one coupling length behind the previous one, which room() lets move at
 -- least that far first: at speed it has moved up to a tick's travel further, and a clone placed at
 -- the rail end then would not couple.
+---@param target StargateRecord
+---@param name string
+---@param last LuaEntity?
+---@return MapPosition.struct
 local function spawn_position(target, name, last)
   local y = spawn_y(target, name)
   if last and last.valid then
@@ -581,6 +726,10 @@ end
 
 -- Whether the arrival lane has room for a carriage of kind `name`: the previous clone has moved a
 -- coupling's length on, or for the first, nothing stands there.
+---@param transfer GateTrain
+---@param target StargateRecord
+---@param name string
+---@return boolean?
 local function room(transfer, target, name)
   local last = transfer.last
   if last and last.valid then
@@ -592,6 +741,9 @@ end
 
 -- Whether `car` came out of `record`'s gate less than GUARD_TICKS ago. Guards are kept per gate:
 -- a train that came out of one gate and drove straight into another was kept waiting there.
+---@param car LuaEntity
+---@param record StargateRecord
+---@return boolean?
 local function guarded(car, record)
   local guard = storage.rail_guard[car.unit_number]
   if type(guard) == "table" and game.tick < guard.tick then
@@ -602,6 +754,8 @@ local function guarded(car, record)
 end
 
 -- The transfer whose part still coming out is `train`, if any.
+---@param train LuaTrain
+---@return GateTrain?
 local function arrival(train)
   for _, transfer in pairs(storage.rail_transfers) do
     if transfer.last and transfer.last.valid and transfer.last.train == train then
@@ -611,11 +765,16 @@ local function arrival(train)
 end
 
 -- Whether automatic `train` is heading for `record`'s station, or standing at it.
+---@param train LuaTrain
+---@param record StargateRecord
+---@return boolean?
 local function bound_for(train, record)
   local station = record.station
   return station ~= nil and (train.path_end_stop == station or train.station == station)
 end
 
+---@param train LuaTrain
+---@return boolean?
 local function in_transfer(train)
   for _, transfer in pairs(storage.rail_transfers) do
     if transfer.car and transfer.car.valid and transfer.car.train == train then
@@ -626,6 +785,8 @@ local function in_transfer(train)
 end
 
 -- Whether the partner's arrival lane is free of other transfers.
+---@param target StargateRecord
+---@return boolean?
 local function receiving(target)
   return storage.rail_receiving[target.unit_number or target.entity.unit_number]
 end
@@ -638,6 +799,9 @@ local SPLASH_TICKS = 64
 -- Above 30 tiles/s, several whooshes overlap. The number per second grows with speed, so
 -- reduce each one's amplitude by the square root of the rate to keep their combined power steady.
 local WHOOSH_SPEED = 0.5 -- tiles per tick
+---@param record StargateRecord
+---@param dx number
+---@param train_speed number
 local function splash(record, dx, train_speed)
   local gate = record.entity
   local speed = SPLASH_FRAMES / SPLASH_TICKS
@@ -670,6 +834,9 @@ local DEPART_LEAD_TICKS = 11
 
 -- An upstream reservation counts everything yet to arrive at that gate, including stock several
 -- hops back. Counting only the physical remainder loses the third and earlier hops of a long train.
+---@param train LuaTrain
+---@param chain GateTrain?
+---@return integer
 local function carriages(train, chain)
   local count = #train.carriages -- hand_over drops the arrival tug before counting
   if chain then
@@ -686,12 +853,20 @@ end
 
 -- Takes `train` into `record`'s gate. Returns false, leaving it be, if limbo has not a parking slot
 -- for each of its carriages; the gate then waits for that many (record.slots_needed).
+---@param record StargateRecord
+---@param target StargateRecord
+---@param train LuaTrain
+---@param car LuaEntity
+---@param chain GateTrain?
+---@return boolean
 local function start(record, target, train, car, chain)
   local transfer = {
     from = record.entity.unit_number, to = target.entity.unit_number, car = car,
     delay = LIMBO_TICKS, queue = {}, next_out = 1, sent = 0
   }
   local needed = carriages(train, chain)
+  -- Parking reserves capacity before the schedule is captured below.
+  ---@cast transfer GateTrain
   if not Parking.reserve(transfer, needed) then
     record.slots_needed = needed
     return false
@@ -728,12 +903,16 @@ end
 local HOLD_REACH = 12
 
 -- Whether `train` stands on `record`'s departure lane, between the ring and HOLD_REACH beyond the edge.
+---@param record StargateRecord
+---@param train LuaTrain
+---@return boolean?
 local function on_departure_lane(record, train)
   local front = train.front_stock
   if not (front and front.valid and front.surface == record.entity.surface) then
     return false
   end
   local c, spec = center(record), layout(record)
+  ---@cast spec -nil
   for _, car in pairs({front, train.back_stock}) do
     local position = car.position
     if math.abs(position.x - c.x - spec.depart) < 1 and position.y > c.y + RAIL_END and position.y < c.y + EDGE + HOLD_REACH then
@@ -743,6 +922,8 @@ local function on_departure_lane(record, train)
   return false
 end
 
+---@param train LuaTrain
+---@param record StargateRecord
 local function hold(train, record)
   local trains = held_trains()
   local held = trains[train.id]
@@ -778,6 +959,10 @@ local restore_schedule, drop_tug
 -- A train still emerging from another gate can reach this entrance before its tail clears.
 -- Take it, wait for its scheduled entrance to open, or mark a jam if it cannot enter.
 -- A pushed train may still need its schedule restored to identify the next stop.
+---@param train LuaTrain
+---@param record StargateRecord
+---@param open boolean?
+---@return 'wait'|'take'|'jam'|nil, GateTrain?
 local function hand_over(train, record, open)
   local transfer = arrival(train)
   if not transfer or transfer.to == record.entity.unit_number then
@@ -844,7 +1029,9 @@ function Railway.check()
       if record.entry_open ~= ready then
         local control = record.entry_control
         if control and control.valid then
-          control.get_control_behavior().enabled = not ready
+          local behavior = control.get_control_behavior()
+          ---@cast behavior LuaConstantCombinatorControlBehavior
+          behavior.enabled = not ready
           record.entry_open = ready
         end
       end
@@ -866,6 +1053,7 @@ function Railway.check()
           local over, chain
           local candidate = train and car.bounding_box.left_top.y <= edge_y and not in_transfer(train)
           if candidate then
+            ---@cast train LuaTrain
             over, chain = hand_over(train, record, open)
           end
           local held = train and held_trains()[train.id]
@@ -876,6 +1064,9 @@ function Railway.check()
             -- Its tug would be sent first; the next gate's transfer steers it from here.
             drop_tug(chain)
             train = car.train
+            ---@cast target -nil
+            ---@cast train LuaTrain
+            ---@cast chain GateTrain
             if not start(record, target, train, car, chain) then
               -- No parking for all of it: it cannot stop while still coming out, so it jams.
               chain.waiting_at, chain.jammed = nil, true
@@ -888,12 +1079,12 @@ function Railway.check()
           -- taken, nor an automatic train that stopped there on its way elsewhere, nor for
           -- GUARD_TICKS one driven by hand that came out here. An automatic train heading back in goes
           -- at once; a time guard on every arrival kept one standing there with no path (seen in game).
-          elseif candidate and not arrival(train) and train.speed * in_sign(train, record) >= -0.01
+          elseif candidate and train and not arrival(train) and train.speed * in_sign(train, record) >= -0.01
             and (automatic and (held or bound_for(train, record))
               or not automatic and not guarded(car, record)) then
             -- The schedule names the entrance. The live connection at admission fixes
             -- the exit for the entire train, including LTN and Cybersyn deliveries.
-            if open and start(record, target, train, car) then
+            if open and target and start(record, target, train, car) then
               break
             elseif automatic then
               -- The partner cannot take a train: stopped here, or it would drive on into the ring
@@ -910,6 +1101,10 @@ end
 -- Moves one carriage into limbo: off the departure lane onto its own parking rail, until it may come
 -- out at the partner (release()). Returns false, with the carriage as it was, if it could not be
 -- turned or parked.
+---@param transfer GateTrain
+---@param record StargateRecord
+---@param car LuaEntity
+---@return boolean
 local function park(transfer, record, car)
   local slot, surface, position = Parking.take(transfer)
   if not slot then
@@ -919,6 +1114,8 @@ local function park(transfer, record, car)
   -- entered relative to its motion: lanes always run north into one gate and south out of the other,
   -- so every carriage is turned first, which needs it uncoupled.
   -- The train as it was, and the rest of it, whose ids change as this carriage is uncoupled.
+  ---@cast position -nil
+  ---@cast surface -nil
   local first = not transfer.first_sent
   local before = first and Railway.hooks.parked and car.train.id
   local neighbours = before and {
@@ -944,7 +1141,10 @@ local function park(transfer, record, car)
   clone.train.speed = 0
   local delay = transfer.delay or 0
   local entry = {car = clone, slot = slot, due = game.tick + delay, speed = transfer.speed or SPEED, first = first}
-  entry.switch = game.tick + Gate.enter(record, Gate.get(transfer.to), not transfer.holding)
+  local receiver = Gate.get(transfer.to)
+  -- advance checks the receiver before either side of this train steps.
+  ---@cast receiver -nil
+  entry.switch = game.tick + Gate.enter(record, receiver, not transfer.holding)
   transfer.holding = true
   Riders.board(entry, car, record, transfer.to, delay)
   if neighbours then
@@ -968,6 +1168,10 @@ end
 -- Brings parked carriage `entry` out of limbo onto the partner's arrival lane, coupled to the part
 -- already out, with its driver seated and its window open again for whoever had it open. Returns
 -- false, leaving it parked, if it could not be cloned there.
+---@param transfer GateTrain
+---@param target StargateRecord
+---@param entry GateCar
+---@return boolean
 local function release(transfer, target, entry)
   local car = entry.car
   local clone = car.clone({position = spawn_position(target, car.name, transfer.last),
@@ -998,6 +1202,8 @@ local STUCK_TICKS = 3
 
 -- Whether the next carriage can never come through: the arrived part has stopped (a dead end, or a
 -- train in its way), or something else stands on the arrival lane.
+---@param transfer GateTrain
+---@return boolean?
 local function blocked(transfer)
   if transfer.jammed then
     return true
@@ -1016,6 +1222,10 @@ local function blocked(transfer)
 end
 
 -- Use the same explosion and remnants for a local collision and a remote crash landing.
+---@param surface LuaSurface
+---@param car LuaEntity
+---@param position MapPosition
+---@param direction defines.direction?
 local function debris(surface, car, position, direction)
   local explosion = car.name .. "-explosion"
   surface.create_entity({name = prototypes.entity[explosion] and explosion or "big-explosion", position = position})
@@ -1027,6 +1237,10 @@ end
 
 -- A local collision throws the driver onto the apron, between the tracks of a double gate or
 -- east of the single track. Only a crewed carriage needs a search for a safe spot.
+---@param target StargateRecord
+---@param car LuaEntity
+---@param position MapPosition
+---@param entry GateCar?
 local function wreck(target, car, position, entry)
   local surface = target.entity.surface
   local driver = Riders.eject(car)
@@ -1045,12 +1259,17 @@ end
 local EMERGED_SLACK = 0.5
 
 -- Whether `car`, arrived at `target`, has come out of the ring: wholly, or all but the slack.
+---@param target StargateRecord
+---@param car LuaEntity
+---@return boolean
 local function out_of_ring(target, car)
   return car.bounding_box.left_top.y >= center(target).y + RING_PLANE - EMERGED_SLACK
 end
 
 -- Crushes the arrived carriages that have not come out of the ring once the arrived part has
 -- stopped: only what has come out survives.
+---@param transfer GateTrain
+---@param target StargateRecord
 local function crush(transfer, target)
   local last = transfer.last
   while last and last.valid and not out_of_ring(target, last) do
@@ -1068,6 +1287,9 @@ local function crush(transfer, target)
 end
 
 -- Whether the arrived part's rearmost carriage has come out.
+---@param transfer GateTrain
+---@param target StargateRecord
+---@return boolean?
 local function emerged(transfer, target)
   local last = transfer.last
   return not (last and last.valid) or out_of_ring(target, last)
@@ -1076,6 +1298,10 @@ end
 -- A carriage that finds no room at the partner crashes into what stands there: after the arrived
 -- carriages still in the ring (crush()), against the rear of the carriage ahead. `entry`, if given,
 -- is the parked carriage's place in limbo, given up, and its waiting driver.
+---@param transfer GateTrain
+---@param target StargateRecord
+---@param car LuaEntity
+---@param entry GateCar?
 local function crash(transfer, target, car, entry)
   crush(transfer, target)
   local last = transfer.last
@@ -1092,6 +1318,9 @@ end
 -- The saved schedule with the gate's own stop passed (unless `keep_gate_stop` is set, for carriages
 -- that stayed behind at the sender): rail records name places on the old surface and are dropped on
 -- arrival; a temporary stop at the gate is removed, a permanent one skipped.
+---@param train LuaTrain
+---@param saved GateSchedule
+---@param keep_gate_stop boolean?
 function restore_schedule(train, saved, keep_gate_stop)
   if not saved.records or #saved.records == 0 then
     return
@@ -1169,6 +1398,8 @@ end
 -- Gives an automatic train a speed. The game refuses one against its path's direction, as when its
 -- next stop lies behind it and a locomotive at its rear will take it back (an error, found in a
 -- test); it then brakes and turns by itself.
+---@param train LuaTrain
+---@param speed number
 local function keep_speed(train, speed)
   pcall(function()
     train.speed = speed
@@ -1177,8 +1408,13 @@ end
 
 -- Couples a tug facing out to the front of the arrived part `train`, whose rear end is `last`.
 -- Returns the train it makes, or nil if there is no room (then it is driven out by hand as before).
+---@param transfer GateTrain
+---@param train LuaTrain
+---@param last LuaEntity
+---@return LuaTrain?
 local function add_tug(transfer, train, last)
   local head = train.front_stock == last and train.back_stock or train.front_stock
+  ---@cast head -nil
   local position = head.position
   local tug = head.surface.create_entity({name = TUG, force = head.force, direction = defines.direction.south,
     position = {position.x, position.y + half_length(head.name) + half_length(TUG)}})
@@ -1199,6 +1435,7 @@ end
 -- Removes the transfer's arrival tug, if any.
 -- The train left behind is a new one with no schedule (LTN and Cybersyn 2 tests), so an
 -- automatic part that has had its schedule back gets it again.
+---@param transfer GateTrain
 function drop_tug(transfer)
   local tug = transfer.tug
   transfer.tug = nil
@@ -1213,6 +1450,7 @@ function drop_tug(transfer)
 end
 
 -- Removes the transfer's departure tug, if any.
+---@param transfer GateTrain
 local function drop_rear_tug(transfer)
   local tug = transfer.rear_tug
   transfer.rear_tug = nil
@@ -1223,6 +1461,11 @@ end
 
 -- Whether sending `front` leaves the rest of the departing `train` with no locomotive facing in:
 -- it is the last one.
+---@param transfer GateTrain
+---@param record StargateRecord
+---@param train LuaTrain
+---@param front LuaEntity
+---@return boolean?
 local function last_puller(transfer, record, train, front)
   if transfer.rear_tug or front.type ~= "locomotive" or #train.carriages < 2 or arrival(train) then
     return false
@@ -1238,9 +1481,13 @@ end
 -- a new id, and LTN and Cybersyn 2 lose a delivery whose train changes id before its first carriage
 -- is through (their tests). Not while the train still comes out of another gate (last_puller()):
 -- its rear is in that gate's ring, where the next carriage must couple.
+---@param transfer GateTrain
+---@param rest LuaEntity
 local function add_rear_tug(transfer, rest)
   local train = rest.train
+  ---@cast train -nil
   local rear = train.front_stock == rest and train.back_stock or train.front_stock
+  ---@cast rear -nil
   local next = rear.get_connected_rolling_stock(defines.rail_direction.front)
   if not next or next.train ~= train then
     next = rear.get_connected_rolling_stock(defines.rail_direction.back)
@@ -1258,7 +1505,7 @@ local function add_rear_tug(transfer, rest)
   end
   local gap = half_length(rear.name) + half_length(TUG)
   local direction = math.floor(math.atan2(-dx, dy) / (2 * math.pi) * 16 + 0.5) % 16
-  local tug = rear.surface.create_entity({name = TUG, force = rear.force, direction = direction,
+  local tug = rear.surface.create_entity({name = TUG, force = rear.force, direction = COMPASS[direction],
     position = {p.x + dx / d * gap, p.y + dy / d * gap}})
   if tug and tug.train ~= rest.train then
     tug.destroy()
@@ -1271,12 +1518,14 @@ end
 -- so that it can drive itself; transfer.stop, its current stop, marks that from then on. A part
 -- that has none gets a tug first: driven out by hand, it would take the default branch at a
 -- junction just beyond the gate.
+---@param transfer GateTrain
 local function steer(transfer)
   local last = transfer.last
   local train = last and last.valid and last.train
   if not train or transfer.saved.manual or transfer.stop then
     return
   end
+  ---@cast last -nil
   local movers = out_sign(train, last) > 0 and train.locomotives.front_movers or train.locomotives.back_movers
   if #movers == 0 then
     train = not transfer.tug and add_tug(transfer, train, last)
@@ -1298,6 +1547,8 @@ end
 -- Puts the arrived part (back) in automatic mode, heading for its stop, at the speed it has.
 -- Needed after every coupling, which makes a train manual and sets its schedule back to the first
 -- record (measured).
+---@param transfer GateTrain
+---@param train LuaTrain
 local function drive_itself(transfer, train)
   local current = train.speed
   if transfer.saved.removed then
@@ -1314,10 +1565,16 @@ end
 -- Replay the distance between cars, not a stale sample of the departing train's speed. While it
 -- accelerates, the speed at the first car is too low to clear a coupling pitch by the next due
 -- tick. Correct for actual movement each tick, allowing for rail rounding and the speed cap.
+---@param transfer GateTrain
+---@param target StargateRecord
+---@param entry GateCar
+---@param tick integer
+---@return number
 local function arrival_speed(transfer, target, entry, tick)
   local speed = transfer.out_speed or transfer.speed or SPEED
   if not entry or not entry.car.valid or entry.due <= tick then return speed end
   local last = transfer.last
+  ---@cast last -nil
   local pitch = half_length(last.name) + half_length(entry.car.name)
   local distance = spawn_y(target, entry.car.name) + pitch - last.position.y
   return math.min(MAX_SPEED, math.max(0.01, (distance + 0.02) / (entry.due - tick)))
@@ -1325,10 +1582,15 @@ end
 
 -- Automatic mode lets the engine steer through junctions. A braking or pathless train ignores
 -- speed assignments, so push it manually. That push still has to respect the next coupling.
+---@param transfer GateTrain
+---@param target StargateRecord
+---@param entry GateCar
+---@param tick integer
 local function move_out(transfer, target, entry, tick)
   local last = transfer.last
   local train = last and last.valid and last.train
   if not train then return end
+  ---@cast last -nil
   local speed = arrival_speed(transfer, target, entry, tick)
   local feeding = entry or transfer.car
   if transfer.stop and not transfer.pushing then
@@ -1363,6 +1625,7 @@ local function prune_guards()
   end
 end
 
+---@param transfer GateTrain
 local function finish_arrived(transfer)
   local last = transfer.last
   drop_tug(transfer)
@@ -1370,6 +1633,7 @@ local function finish_arrived(transfer)
     return
   end
   local train = last.train
+  ---@cast train -nil
   for _, car in pairs(train.carriages) do
     storage.rail_guard[car.unit_number] = {tick = game.tick + GUARD_TICKS, gate = transfer.to}
   end
@@ -1391,11 +1655,15 @@ local function finish_arrived(transfer)
   end
 end
 
+---@param index integer
+---@param transfer GateTrain
 local function remove_transfer(index, transfer)
   storage.rail_receiving[transfer.to] = nil
   table.remove(storage.rail_transfers, index)
 end
 
+---@param index integer
+---@param transfer GateTrain
 local function finish(index, transfer)
   remove_transfer(index, transfer)
   if transfer.holding then Gate.end_receive(transfer.to) end
@@ -1405,6 +1673,8 @@ end
 
 -- Departure can end long before arrival. Release unused credits exactly once, and give the
 -- schedule back only to stock that survived on the sender's side of an interrupted transfer.
+---@param transfer GateTrain
+---@param car LuaEntity?
 local function end_departure(transfer, car)
   if car and car.valid and car.name == TUG then
     car = car.get_connected_rolling_stock(defines.rail_direction.front) or car.get_connected_rolling_stock(defines.rail_direction.back)
@@ -1421,6 +1691,7 @@ end
 
 -- Power loss is the only shutdown that interrupts an admitted departure. The engine may
 -- have moved one more rear edge past the plane since step_in last ran. Park it first.
+---@param record StargateRecord
 function Gate.cut_train(record)
   local plane = center(record).y + RING_PLANE
   for _, transfer in pairs(storage.rail_transfers or {}) do
@@ -1448,11 +1719,15 @@ end
 
 -- Scatter successive cars around the survivors, a golden angle apart so long trains fill the
 -- clearing. Flames and lights expire on their own and cannot hurt riders or start a forest fire.
+---@param surface LuaSurface
+---@param point MapPosition
+---@param car LuaEntity
+---@param angle number
 local function scatter(surface, point, car, angle)
   local radius = 5 + 9 * math.random()
   local pos = {x = point.x + radius * math.cos(angle), y = point.y + radius * math.sin(angle)}
   pos = surface.find_non_colliding_position("character", pos, 4, 0.5) or point
-  debris(surface, car, pos, math.random(0, 7) * 2)
+  debris(surface, car, pos, COMPASS[math.random(0, 7) * 2])
   local ticks = math.random(300, 540)
   rendering.draw_animation({animation = "bte-stargate-wreck-flame", surface = surface, target = pos,
     render_layer = "explosion", animation_offset = math.random(0, 89), time_to_live = ticks})
@@ -1462,6 +1737,8 @@ end
 
 -- Loss of the receiving gate collapses this hop. Choose one visited world for the entire queue,
 -- independently of the sender's power or survival. A surface being deleted is still valid here.
+---@param transfer GateTrain
+---@param deleting_surface integer?
 local function collapse(transfer, deleting_surface)
   local anchor
   for _, entry in pairs(transfer.queue) do
@@ -1471,6 +1748,7 @@ local function collapse(transfer, deleting_surface)
     end
     if entry.car.valid then anchor = entry.car end
   end
+  ---@type LuaSurface?, MapPosition?
   local surface, point
   if anchor then surface, point = Transfer.emergency_landing(anchor, deleting_surface) end
   local angle = math.random() * 2 * math.pi
@@ -1479,11 +1757,11 @@ local function collapse(transfer, deleting_surface)
     Parking.release(entry)
     if entry.rider then
       local character = entry.rider.character
-      local spot = surface and character.valid and surface.find_non_colliding_position(character.name, point, 3, 0.5)
+      local spot = surface and point and character.valid and surface.find_non_colliding_position(character.name, point, 3, 0.5)
       Riders.land(entry, surface, spot or point)
     end
     if entry.car.valid then
-      if surface then
+      if surface and point then
         scatter(surface, point, entry.car, angle)
         angle = angle + 2.399963
       else
@@ -1497,6 +1775,9 @@ end
 -- Before a removed gate's rails are cleared: wrecks any carriages caught on those rails (throwing
 -- their drivers clear, since a rail cannot be removed from under rolling stock), and restores the
 -- schedules and modes of any connected carriages that survive outside the gate.
+---@param id integer
+---@param record StargateRecord
+---@param deleting_surface integer?
 function Railway.gate_removed(id, record, deleting_surface)
   Railway.init_storage()
   local doomed, rail_cars = {}, {}
@@ -1510,6 +1791,8 @@ function Railway.gate_removed(id, record, deleting_surface)
       end
     end
   end
+  ---@param car LuaEntity?
+  ---@return LuaEntity?
   local function survivor(car)
     if car and car.valid and car.train then
       for _, member in pairs(car.train.carriages) do
@@ -1565,6 +1848,10 @@ end
 -- Fires the arrival splash for parked carriage `entry` SPLASH_PEAK_TICKS before it is due, so its
 -- peak hides the carriage appearing; the first also starts the arrival side's body sound. A driver
 -- waiting with it switches shots independently of the splash.
+---@param transfer GateTrain
+---@param target StargateRecord
+---@param entry GateCar
+---@param tick integer
 local function announce(transfer, target, entry, tick)
   if entry.rider and not entry.viewed and tick >= (entry.switch or entry.due - 64) then
     Riders.show(entry, target.entity, tick)
@@ -1582,6 +1869,12 @@ end
 
 -- Steps the departure side: drives the train in and parks each carriage whose rear has passed the
 -- ring.
+---@param transfer GateTrain
+---@param record StargateRecord
+---@param target StargateRecord
+---@param train LuaTrain
+---@param speed number
+---@param handed boolean?
 local function step_in(transfer, record, target, train, speed, handed)
   -- The train's northmost carriage, found once: afterwards each carriage sent leaves the next
   -- one in front, so transfer.car stays it without walking every carriage's box each tick.
@@ -1589,6 +1882,8 @@ local function step_in(transfer, record, target, train, speed, handed)
     transfer.car, transfer.led = leading(train, record), true
   end
   local front = transfer.car
+  -- step_in runs only while the sending train still has stock.
+  ---@cast front -nil
   if front.name == TUG then
     -- Everything it kept company has gone in.
     drop_rear_tug(transfer)
@@ -1643,11 +1938,13 @@ local function step_in(transfer, record, target, train, speed, handed)
     end
     if gone then
       transfer.car = rest
-      train = rest and rest.valid and rest.train
-      rear = train and rest.bounding_box.right_bottom.y
+      if not (rest and rest.valid and rest.train) then return end
+      train = rest.train
+      rear = rest.bounding_box.right_bottom.y
     else
       -- Reconnecting after a failed clone replaces the LuaTrain instance.
-      train = front.valid and front.train
+      if not (front.valid and front.train) then return end
+      train = front.train
     end
   end
   if train and train.valid then
@@ -1665,6 +1962,10 @@ end
 
 -- Steps the arrival side: brings out the next parked carriage once it is due and there is room,
 -- or crashes it if the part already out has stopped.
+---@param transfer GateTrain
+---@param target StargateRecord
+---@param handed boolean?
+---@param tick integer
 local function step_out(transfer, target, handed, tick)
   local queue = transfer.queue
   local head = transfer.next_out
@@ -1716,6 +2017,10 @@ local function step_out(transfer, target, handed, tick)
 end
 
 -- A short, self-fading piece on each side. Before the body loop was added, saves stored true.
+---@param transfer GateTrain
+---@param side string
+---@param gate StargateRecord
+---@param tick integer
 local function continue_sound(transfer, side, gate, tick)
   local at = transfer[side]
   if type(at) == "number" and tick - at >= BODY_TICKS then
@@ -1725,9 +2030,14 @@ local function continue_sound(transfer, side, gate, tick)
   end
 end
 
+---@param transfer GateTrain
+---@param target StargateRecord
+---@param handed boolean?
+---@param tick integer
 local function departure(transfer, target, handed, tick)
   local record = Gate.get(transfer.from)
   local car = transfer.car
+  ---@cast car -nil
   if not (record and layout(record) and car.valid and car.train) then
     end_departure(transfer, car)
     return
@@ -1741,7 +2051,9 @@ local function departure(transfer, target, handed, tick)
   if acceleration <= 0 then speed = math.max(speed, SPEED) end
   if not transfer.delay and handed then speed = math.max(speed, math.abs(transfer.last.train.speed)) end
   transfer.speed = speed
-  step_in(transfer, record, target, car.train, speed, handed)
+  local train = car.train
+  ---@cast train -nil
+  step_in(transfer, record, target, train, speed, handed)
   if transfer.car and transfer.car.valid then
     continue_sound(transfer, "body_in", record, tick)
   else
@@ -1751,12 +2063,18 @@ end
 
 -- The next gate takes control of the physical train on a loop. Store the handover once, but
 -- recheck the coupling: a split or an interrupted downstream transfer can give control back.
+---@param transfer GateTrain
+---@return boolean?
 local function handed_over(transfer)
   local front = transfer.forward and transfer.forward.car
   local last = transfer.last
   return front and front.valid and last and last.valid and front.train == last.train
 end
 
+---@param index integer
+---@param transfer GateTrain
+---@param tick integer
+---@return nil
 local function advance(index, transfer, tick)
   local target = Gate.get(transfer.to)
   if not (target and layout(target)) then
@@ -1795,6 +2113,7 @@ function Railway.update()
   end
 end
 
+---@return boolean
 function Railway.active()
   return storage.rail_transfers and storage.rail_transfers[1] ~= nil
 end

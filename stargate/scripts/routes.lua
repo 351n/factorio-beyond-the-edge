@@ -1,3 +1,24 @@
+---@alias GateOrigin StargateRecord|LuaEntity|LuaTrain
+
+---@class GateRouteLink
+---@field id integer
+---@field force integer
+---@field from integer
+---@field to integer
+---@field name string
+---@field gate StargateRecord
+---@field partner StargateRecord
+
+---@class GateGraph
+---@field revision integer
+---@field checked_tick integer?
+---@field dirty boolean?
+---@field links GateRouteLink[]
+---@field by_force table<integer,table<integer,GateRouteLink[]>>
+---@field networks table<integer,integer>
+---@field networks_by_force table<integer,table<integer,integer>>
+---@field signature string
+
 -- The routes station gates make between surfaces, shared by the train dispatcher integrations
 -- (scripts/ltn.lua, scripts/cybersyn.lua, and any future dispatcher module): which gates link which
 -- surfaces, cached networks and routes, the cheapest driveable route with the fewest gate hops, and
@@ -33,6 +54,9 @@ function Routes.invalidate()
   end
 end
 
+---@param rail LuaEntity
+---@param compass defines.direction
+---@return defines.rail_direction
 local function forward_direction(rail, compass)
   for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
     if rail.get_rail_end(way).location.direction == compass then
@@ -44,6 +68,8 @@ end
 
 -- The rail and southbound direction out of an arrival gate's exit lane. Cached on the gate record by
 -- Railway.build; resolved lazily for gates from older saves.
+---@param record StargateRecord
+---@return LuaEntity?,defines.rail_direction?
 local function arrival_start(record)
   local rail = record.arrive_rail
   if rail and rail.valid then
@@ -65,6 +91,7 @@ end
 
 -- Scans station gates for valid cross-surface links of the same force whose station name is unique on
 -- their surface (trains are sent to gates by station name and could otherwise take the other stop).
+---@return GateRouteLink[]
 local function build_links()
   local result = {}
   local gates = storage.gates or {}
@@ -110,6 +137,8 @@ local function build_links()
   return result
 end
 
+---@param list GateRouteLink[]
+---@return string
 function Routes.signature(list)
   local parts = {}
   for i = 1, #list do
@@ -121,6 +150,8 @@ end
 
 -- Strongly connected surface components of size >= 2: maps each surface index to the smallest
 -- surface index in its component (deliveries must be able to travel both out and back).
+---@param list GateRouteLink[]
+---@return table<integer,integer>
 function Routes.networks(list)
   local out, nodes = {}, {}
   for i = 1, #list do
@@ -136,6 +167,7 @@ function Routes.networks(list)
   end
   local index, indices, lowlink, stack, on_stack = 0, {}, {}, {}, {}
   local result = {}
+  ---@param v integer
   local function strongconnect(v)
     index = index + 1
     indices[v], lowlink[v] = index, index
@@ -179,9 +211,12 @@ end
 
 -- Returns the cached routing graph, recomputing links and networks only when invalidated or after
 -- FALLBACK_CHECK_TICKS. `revision` advances only when the link signature actually changes.
+---@param force_refresh boolean?
+---@return GateGraph
 function Routes.get(force_refresh)
   Routes.init_storage()
   local data = storage.routes
+  ---@cast data GateGraph
   local now = game and game.tick or 0
   if not force_refresh and not data.dirty and (now - (data.checked_tick or 0)) < FALLBACK_CHECK_TICKS then
     return data
@@ -224,10 +259,14 @@ function Routes.get(force_refresh)
   return data
 end
 
+---@return GateRouteLink[]
 function Routes.links()
   return Routes.get().links
 end
 
+---@param source GateGraph|GateRouteLink[]
+---@param force integer?
+---@return table<integer,GateRouteLink[]>
 local function adjacency_of(source, force)
   if source and source.by_force then
     if force then
@@ -249,6 +288,11 @@ local function adjacency_of(source, force)
 end
 
 -- Shortest-hop routes from surface `from` to `to` (used by LTN surface connection sync).
+---@param source GateGraph|GateRouteLink[]
+---@param from integer
+---@param to integer
+---@param force integer?
+---@return GateRouteLink[][]
 function Routes.routes(source, from, to, force)
   if from == to then
     return {{}}
@@ -271,6 +315,8 @@ function Routes.routes(source, from, to, force)
     return {}
   end
   local found = {}
+  ---@param surface integer
+  ---@param path GateRouteLink[]
   local function walk(surface, path)
     if surface == to then
       found[#found + 1] = {table.unpack(path)}
@@ -290,6 +336,10 @@ end
 
 -- Cycle-free routes grouped by hop count (tiers[hops] = {route, ...}), bounded so dense graphs stay
 -- fast while disconnected islands on a direct hop can fall back to longer multi-hop routes.
+---@param out table<integer,GateRouteLink[]>
+---@param from integer
+---@param to integer
+---@return GateRouteLink[][][]?,integer,integer,integer?
 local function tiered_routes(out, from, to)
   local depth, frontier, surface_count = {[from] = 0}, {from}, 1
   while #frontier > 0 do
@@ -311,6 +361,9 @@ local function tiered_routes(out, from, to)
   end
   local max_hops = math.min(surface_count - 1, min_hops + 3)
   local tiers, seen, total = {}, {[from] = true}, 0
+  ---@param surface integer
+  ---@param path GateRouteLink[]
+  ---@param hops integer
   local function dfs(surface, path, hops)
     if surface == to then
       local bucket = tiers[hops]
@@ -345,6 +398,8 @@ local function tiered_routes(out, from, to)
   return tiers, min_hops, max_hops, total
 end
 
+---@param train LuaTrain?
+---@return boolean
 local function is_single_headed(train)
   if not (train and train.valid) then
     return false
@@ -353,6 +408,11 @@ local function is_single_headed(train)
   return (#locos.front_movers > 0) ~= (#locos.back_movers > 0)
 end
 
+---@param from GateOrigin
+---@param goals LuaEntity[]
+---@param req_type string
+---@param single_headed boolean
+---@return LuaTrainManager.request_train_path_param?
 local function make_request(from, goals, req_type, single_headed)
   local request = {type = req_type, goals = goals}
   local kind = from.object_name
@@ -379,6 +439,7 @@ local function make_request(from, goals, req_type, single_headed)
     end
   elseif from.entity then
     -- An arrival gate record: trains emerge southbound on its arrival lane, not from its station.
+    ---@cast from StargateRecord
     local rail, dir = arrival_start(from)
     if not rail then
       return nil
@@ -390,6 +451,8 @@ local function make_request(from, goals, req_type, single_headed)
   return request
 end
 
+---@param goal LuaEntity|LuaEntity[]|nil
+---@return LuaEntity[]?
 local function normalize_goals(goal)
   if not goal then
     return nil
@@ -411,6 +474,14 @@ end
 -- Prefers fewest gate hops first, breaking ties by Factorio's rail pathfinder penalty (batched with
 -- `all-goals-penalties` when several gates share a start), and falls back to +1 hop only when every
 -- shorter-hop route is unreachable by rail (such as a gate on another Fulgora island).
+---@param source GateGraph|GateRouteLink[]
+---@param start GateOrigin
+---@param start_surface integer
+---@param goal_surface integer
+---@param goal LuaEntity|LuaEntity[]|nil
+---@param train LuaTrain?
+---@param force integer?
+---@return GateRouteLink[]?
 function Routes.best(source, start, start_surface, goal_surface, goal, train, force)
   if start_surface == goal_surface then
     return {}
@@ -438,6 +509,8 @@ function Routes.best(source, start, start_surface, goal_surface, goal, train, fo
   local final_goals = normalize_goals(goal)
   local step_cache, final_cache = {}, {}
 
+  ---@param from GateOrigin
+  ---@return string
   local function origin_key(from)
     local kind = from.object_name
     if kind == "LuaTrain" then
@@ -448,6 +521,10 @@ function Routes.best(source, start, start_surface, goal_surface, goal, train, fo
     return "g:" .. (from.unit_number or from.entity.unit_number)
   end
 
+  ---@param from GateOrigin
+  ---@param target_goals LuaEntity[]
+  ---@param cache_key string
+  ---@return number?
   local function step_cost(from, target_goals, cache_key)
     local hit = step_cache[cache_key]
     if hit ~= nil then
@@ -470,6 +547,7 @@ function Routes.best(source, start, start_surface, goal_surface, goal, train, fo
     if candidates and #candidates > 0 then
       local best, best_cost
       for _, route in ipairs(candidates) do
+        ---@type number?, GateOrigin
         local cost_sum, from = 0, start
         for _, link in ipairs(route) do
           local station = link.gate.station
@@ -513,6 +591,9 @@ end
 
 -- Temporary schedule records for a route's departure gates, in order. `wait` may be a WaitCondition[]
 -- table or a function(gate_name) -> WaitCondition[].
+---@param route GateRouteLink[]
+---@param wait WaitCondition[]|fun(name:string):WaitCondition[]|nil
+---@return ScheduleRecord[]
 function Routes.records(route, wait)
   local records = {}
   local is_fn = type(wait) == "function"

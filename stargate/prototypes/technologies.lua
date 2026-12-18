@@ -38,6 +38,11 @@ if space_age then
   end
 end
 
+---@param key string
+---@param cost integer
+---@param item string
+---@param prerequisites string[]?
+---@return string
 local function upgrade(key, cost, item, prerequisites)
   local icon = "__base__/graphics/icons/" .. item .. ".png"
   local name = "bte-stargate-" .. key

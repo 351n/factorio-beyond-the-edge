@@ -1,4 +1,5 @@
-data:extend({
+---@type (RecipePrototype|RecipeCategory)[]
+local recipes = {
   {
     type = "recipe",
     name = "bte-stargate-construction-kit",
@@ -48,4 +49,5 @@ data:extend({
     hidden = true,
     hide_from_player_crafting = true
   }
-})
+}
+data:extend(recipes)

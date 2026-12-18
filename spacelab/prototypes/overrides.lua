@@ -4,6 +4,7 @@ for _, recipe_name in pairs({
   "electromagnetic-science-pack",
   "metallurgic-science-pack",
 }) do
+  ---@type RecipePrototype?
   local recipe = data.raw.recipe[recipe_name]
   if recipe then
     recipe.surface_conditions = nil

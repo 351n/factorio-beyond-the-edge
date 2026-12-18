@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Check the full tree once. Standalone Factorio runners check their own mods.
+python3 "$REPO_DIR/tests/check-lua.py"
+export BTE_LUA_CHECKED="$REPO_DIR"
+
+# The Factorio runners share a cache and must run sequentially.
+"$REPO_DIR/tests/run-prototype-tests.sh"
+"$REPO_DIR/warp-drive/tests/run-runtime-tests.sh"
+"$REPO_DIR/stargate/tests/run-runtime-tests.sh"
+"$REPO_DIR/stargate/tests/run-ltn-tests.sh"
+"$REPO_DIR/stargate/tests/run-cybersyn-tests.sh"
+npm --prefix "$REPO_DIR/tools/html-emulator" test
