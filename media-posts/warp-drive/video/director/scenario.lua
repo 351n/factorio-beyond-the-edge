@@ -16,17 +16,31 @@ local COMB_CLOSE = {1208, 172 + C}
 -- Surface list: its first row ("Space map").
 local SPACE_MAP = {160 - D.BORDER, 118 + T}
 
+---@param p number[]
+---@param ms integer?
 local function click(p, ms) D.input("click", p[1], p[2], ms or 450) end
 -- Moves the pointer out of the way at the bottom right, so no tooltip stays up.
 local function away() D.input("move", 1880, 1050, 350) end
 
 -- Places world point (wx, wy) at screen pixel (sx, sy) at zoom z.
+---@param wx number
+---@param wy number
+---@param z number
+---@param sx number
+---@param sy number
+---@return number,number,number
 local function at(wx, wy, z, sx, sy)
   return wx - (sx - 960) / (32 * z), wy - (sy - (540 - D.CY)) / (32 * z), z
 end
 -- Camera moves run at one zoom speed through the whole film, and quickly: a slow zoom over
 -- Factorio's detailed sprites shimmers. `secs = true` times the move by its zoom change.
 local ZOOM_SECS, MIN_SECS = 1.4, 1.0  -- seconds per e-fold of zoom; shortest move
+---@param wx number
+---@param wy number
+---@param z number
+---@param sx number
+---@param sy number
+---@param secs number|true|nil
 local function frame(wx, wy, z, sx, sy, secs)
   local x, y = at(wx, wy, z, sx, sy)
   if secs == true then
@@ -37,25 +51,35 @@ end
 -- The widest zoom used: any wider and the ship loses its detail.
 local Z_MIN = 0.45
 -- The free area right of the surface list is centred at x = 1125.
+---@param z number
+---@param secs number|true|nil
 local function on_drive(z, secs) frame(DRIVE[1], DRIVE[2], z, 1125, 560, secs) end
 -- The cruise view: widest zoom, the drive 30% above the bottom edge, space ahead of the ship.
+---@param secs number|true|nil
 local function cruise(secs) frame(DRIVE[1], DRIVE[2], Z_MIN, 1125, 760, secs) end
 -- The same zoom with the drive lower still: more of the asteroid field ahead.
+---@param secs number|true|nil
 local function field(secs) frame(DRIVE[1], DRIVE[2], Z_MIN, 1125, 1000, secs) end
 
+---@param v integer
 local function speed_limit(v)
   local cb = D.combinator().get_control_behavior()
+  ---@cast cb LuaConstantCombinatorControlBehavior
   local f = cb.sections[1].filters[1]
   f.min = v
   cb.sections[1].set_slot(1, f)
 end
 local function in_warp() return D.platform().name:find("WARP%-") ~= nil end
+---@return number
 local function cleared_km()
   local pl = D.platform()
   return pl.space_connection and (pl.distance or 0) * pl.space_connection.length or 0
 end
 -- Opens the speed limit combinator, changes its value by script while the window is open (the edit
 -- rings the slot at that moment), and closes it.
+---@param p string
+---@param v integer
+---@return WarpStep[]
 local function change_speed_limit(p, v)
   return {
     {p .. "-open", after = 4.5, run = function() D.open(D.combinator()) end},
@@ -67,15 +91,18 @@ end
 -- The opening shot: the hub low in the picture, a strip of space ahead of the ship. In this
 -- framing the hub is at (1125, 960) and the drive 32 tiles above it at (1125, 499).
 local HUB_AT, DRIVE_AT = {1125, 960}, {1125, 499}
+---@param secs number|true|nil
 local function hub_wide(secs) frame(0, 0, Z_MIN, HUB_AT[1], HUB_AT[2], secs) end
 -- The hub window's schedule: the play button of the Shattered Planet record (measured in the film).
 local SHATTERED_GO = {1166, 783}
 -- Clicking an entity needs the game's own hover selection, off otherwise so no box shows.
+---@param on boolean
 local function select_on(on)
   D.player().game_view_settings.update_entity_selection = on
   if not on then D.player().clear_selected_entity() end
 end
 -- The last shot, like the author's: the drive 40% from the left, a strip of space at the top.
+---@param secs number|true|nil
 local function last(secs) frame(DRIVE[1], DRIVE[2], 0.7, 768, 930, secs) end
 local function charging()
   local st = remote.call("bte-warp-drive-runtime-test", "sound_state", D.platform().index)
@@ -83,6 +110,10 @@ local function charging()
 end
 -- Engage warp with a real click on the button: the pointer rests on it first, a second real click
 -- follows if the first was lost, and only then the test interface engages (logged).
+---@param p string
+---@param wait number
+---@param first fun()?
+---@return WarpStep[]
 local function engage_steps(p, wait, first)
   return {
     {p .. "-hover", after = wait, run = function() D.input("move", ENGAGE[1], ENGAGE[2], 600) end},
@@ -96,12 +127,14 @@ local function engage_steps(p, wait, first)
     end},
   }
 end
+---@param t WarpStep[]
+---@param list WarpStep[]
 local function push(t, list) for _, x in ipairs(list) do t[#t + 1] = x end end
 
 local steps = {
   setup = function()
     -- Two platforms fewer, so the surface list fits without a scroll bar.
-    for _, pl in pairs(game.forces.player.platforms) do
+    for _, pl in pairs(game.forces["player"].platforms) do
       if pl.name == "Hopper 3" or pl.name == "Hopper 4" then pl.hub.die() end
     end
     D.set_mode("warp")

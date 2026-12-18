@@ -1,7 +1,8 @@
 -- A deeper disconnected route must not replace the Shattered Planet as the destination for
 -- platforms in the vanilla route graph. Its large starmap radii reproduce that modded-map
 -- edge case in both research-branch runs.
-data:extend({
+---@type (ElectricEnergyInterfacePrototype|SpaceConnectionPrototype|SpaceLocationPrototype)[]
+local fixtures = {
   {
     type = "electric-energy-interface",
     name = "bte-warp-drive-branch-power-source",
@@ -45,4 +46,5 @@ data:extend({
     to = "warp-test-remote-outer",
     length = 1000
   }
-})
+}
+data:extend(fixtures)

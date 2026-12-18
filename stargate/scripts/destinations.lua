@@ -1,3 +1,9 @@
+---@class GateChunk : ChunkPosition.struct
+---@field d number?
+---@field tie number?
+
+---@alias GateCharted fun(surface:LuaSurface, chunk:GateChunk):boolean
+
 -- Emergency landings for interrupted train transfers. A destination is a surface
 -- the traveller's force has visited, picked at random, and on it the nearest unexplored (uncharted)
 -- chunk to the force's spawn position that has collision-free solid ground for the traveller; ties at
@@ -22,6 +28,8 @@ local MAX_CHUNK_TRIES = 32
 local CHUNK_SEARCH_RADIUS = 15
 
 local collides_water = {}
+---@param name string
+---@return boolean
 local function checks_ground(name)
   local cached = collides_water[name]
   if cached == nil then
@@ -35,10 +43,14 @@ end
 
 local LIMBO = "bte-stargate-limbo"
 
+---@param surface LuaSurface
+---@return boolean
 local function is_world(surface)
   return surface and surface.valid and surface.platform == nil and surface.name ~= LIMBO
 end
 
+---@param position MapPosition
+---@return GateChunk
 local function chunk_of(position)
   return {x = math.floor(position.x / 32), y = math.floor(position.y / 32)}
 end
@@ -50,6 +62,8 @@ end
 
 -- The surfaces the force has visited: spawn chunk charted, or a gate of that force already standing
 -- on the surface (covers custom scenarios and headless runs, which never chart).
+---@param force LuaForce
+---@return LuaSurface[]
 function Destinations.surfaces(force)
   local has_gate = {}
   for _, record in pairs(storage.gates or {}) do
@@ -73,6 +87,11 @@ end
 -- can beat the `MAX_CHUNK_TRIES`-th candidate's Euclidean distance.
 -- `charted(surface, chunk)` defaults to the force's own map; tests pass their own, because headless
 -- runs never chart.
+---@param force LuaForce
+---@param surface LuaSurface
+---@param center GateChunk
+---@param charted GateCharted?
+---@return GateChunk[]
 local function nearest_uncharted_candidates(force, surface, center, charted)
   charted = charted or function(s, chunk) return force.is_chunk_charted(s, chunk) end
   local candidates = {}
@@ -85,6 +104,9 @@ local function nearest_uncharted_candidates(force, surface, center, charted)
   local half_x = settings.width > 0 and settings.width / 64 or math.huge
   local half_y = settings.height > 0 and settings.height / 64 or math.huge
 
+  ---@param x number
+  ---@param y number
+  ---@param distance number
   local function insert_candidate(x, y, distance)
     local item = {x = x, y = y, d = distance, tie = math.random()}
     local pos = #candidates + 1
@@ -107,6 +129,8 @@ local function nearest_uncharted_candidates(force, surface, center, charted)
     end
   end
 
+  ---@param dx number
+  ---@param dy number
   local function check(dx, dy)
     local distance = dx * dx + dy * dy
     if distance > cutoff then
@@ -138,6 +162,10 @@ local function nearest_uncharted_candidates(force, surface, center, charted)
 end
 
 -- For tests: how many uncharted chunks the search would try on `surface`.
+---@param force LuaForce
+---@param surface LuaSurface
+---@param charted GateCharted?
+---@return integer
 function Destinations.candidate_count(force, surface, charted)
   return #nearest_uncharted_candidates(force, surface, chunk_of(force.get_spawn_position(surface)), charted)
 end
@@ -145,6 +173,10 @@ end
 -- Finds solid, collision-free ground inside `chunk` for prototype `name`, or nil if water, lava, or
 -- obstacles cover the whole chunk. Spidertron bodies have an empty collision mask, so they also check
 -- `"character"` to keep their legs off deep ocean or lava.
+---@param surface LuaSurface
+---@param chunk GateChunk
+---@param name string
+---@return MapPosition?
 local function landing_in_chunk(surface, chunk, name)
   local center = {x = chunk.x * 32 + 16, y = chunk.y * 32 + 16}
   if not surface.is_chunk_generated(chunk) then
@@ -164,6 +196,11 @@ end
 -- Up to `MAX_CHUNK_TRIES` charted chunks inside the map, farthest from `center` first: where a
 -- traveller lands once no uncharted chunk is left in reach (a small moon or a building interior a radar
 -- has fully charted). Walks the surface's generated chunks, so it runs only in that rare case.
+---@param force LuaForce
+---@param surface LuaSurface
+---@param center GateChunk
+---@param charted GateCharted?
+---@return GateChunk[]
 local function farthest_charted_candidates(force, surface, center, charted)
   charted = charted or function(s, chunk) return force.is_chunk_charted(s, chunk) end
   local settings = surface.map_gen_settings
@@ -189,6 +226,10 @@ local function farthest_charted_candidates(force, surface, center, charted)
   return candidates
 end
 
+---@param surface LuaSurface
+---@param candidates GateChunk[]
+---@param name string
+---@return MapPosition?
 local function first_landing(surface, candidates, name)
   for i = 1, #candidates do
     local position = landing_in_chunk(surface, candidates[i], name)
@@ -205,6 +246,11 @@ local BLOCKED_TICKS = 60
 -- Where on `surface` a traveller of `force` (`name`, `"character"` by default) lands: the nearest
 -- uncharted chunk to the force's spawn position with solid collision-free ground; failing that, the
 -- charted chunk farthest from it with such ground; or nil when the surface has no ground to land on.
+---@param force LuaForce
+---@param surface LuaSurface
+---@param name string?
+---@param charted GateCharted?
+---@return MapPosition?
 function Destinations.location(force, surface, name, charted)
   name = name or "character"
   storage.destinations_exhausted = storage.destinations_exhausted or {}
@@ -239,6 +285,10 @@ end
 
 -- A random destination for `force` and prototype `name`: a visited surface picked at random and a
 -- collision-free position on it. Another surface is tried only when that one has no ground to land on.
+---@param force LuaForce
+---@param name string
+---@param excluded integer?
+---@return LuaSurface?,MapPosition?
 function Destinations.pick(force, name, excluded)
   local surfaces = Destinations.surfaces(force)
   while #surfaces > 0 do

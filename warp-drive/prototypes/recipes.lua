@@ -1,4 +1,5 @@
-data:extend({
+---@type RecipePrototype[]
+local recipes = {
   {
     type = "recipe",
     name = "bte-warp-drive",
@@ -15,4 +16,5 @@ data:extend({
     allow_productivity = false,
     main_product = "bte-warp-drive"
   }
-})
+}
+data:extend(recipes)

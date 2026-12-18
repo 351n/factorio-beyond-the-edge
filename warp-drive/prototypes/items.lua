@@ -1,4 +1,5 @@
-data:extend({
+---@type ItemPrototype[]
+local items = {
   {
     type = "item",
     name = "bte-warp-drive",
@@ -10,4 +11,5 @@ data:extend({
     stack_size = 1,
     weight = 1000 * kg
   }
-})
+}
+data:extend(items)

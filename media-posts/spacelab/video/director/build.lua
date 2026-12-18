@@ -17,7 +17,14 @@ B.order = {"gf", "gf3", "syn", "grid", "cond", "cryo2", "safe"}
 
 local surf, force
 
+---@param name string
+---@param x number
+---@param y number
+---@param dir defines.direction?
+---@param extra {recipe:string?}?
+---@return LuaEntity
 local function ent(name, x, y, dir, extra)
+  ---@type LuaSurface.create_entity_param
   local spec = {name = name, position = {x, y}, direction = dir, force = force, create_build_effect_smoke = false}
   for k, v in pairs(extra or {}) do spec[k] = v end
   local e = surf.create_entity(spec)
@@ -25,6 +32,10 @@ local function ent(name, x, y, dir, extra)
   return e
 end
 
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
 local function tiles(x1, y1, x2, y2)
   local t = {}
   for x = math.floor(x1), math.ceil(x2) - 1 do
@@ -39,11 +50,20 @@ local D = defines.direction
 local OPP = {[D.north] = D.south, [D.south] = D.north, [D.east] = D.west, [D.west] = D.east}
 
 -- An inserter that drops toward `to` (an inserter's direction points at its pickup side).
+---@param name string
+---@param x number
+---@param y number
+---@param to defines.direction
+---@return LuaEntity
 local function ins(name, x, y, to)
   local e = ent(name, x, y, OPP[to])
   return e
 end
 
+---@param x number
+---@param y number
+---@param items [string,integer][]
+---@return LuaEntity
 local function source(x, y, items)
   local e = ent("infinity-chest", x, y)
   for i, it in ipairs(items) do
@@ -52,6 +72,9 @@ local function source(x, y, items)
   return e
 end
 
+---@param x number
+---@param y number
+---@return LuaEntity
 local function sink(x, y)
   local e = ent("infinity-chest", x, y)
   e.remove_unfiltered_items = true
@@ -59,6 +82,11 @@ local function sink(x, y)
 end
 
 -- A straight belt from (x, y), n tiles toward dir.
+---@param x number
+---@param y number
+---@param n number
+---@param dir defines.direction?
+---@return LuaEntity[]
 local function belt(x, y, n, dir)
   local dx = (dir == D.east and 1) or (dir == D.west and -1) or 0
   local dy = (dir == D.south and 1) or (dir == D.north and -1) or 0
@@ -70,10 +98,12 @@ local function belt(x, y, n, dir)
 end
 
 -- Fills both lanes of every belt tile, cycling through `seq` (item names).
+---@param belts LuaEntity[]
+---@param seq string[]
 local function fill(belts, seq)
   local k = 0
   for _, b in ipairs(belts) do
-    for line = 1, 2 do
+    for _, line in ipairs({defines.transport_line.left_line, defines.transport_line.right_line}) do
       local tl = b.get_transport_line(line)
       for p = 0, 3 do
         local pos = p * 0.25 + 0.125
@@ -88,6 +118,11 @@ end
 
 -- An output belt whose end inserter only takes an item when the machine's output inserter is
 -- waiting to drop one: the belt stays full and moves one step each time something is made.
+---@param src LuaEntity
+---@param belts LuaEntity[]
+---@param x number
+---@param y number
+---@param dir defines.direction
 local function drained(src, belts, x, y, dir)
   local e = ins("fast-inserter", x, y, dir)
   local dx = (dir == D.east and 1) or (dir == D.west and -1) or 0
@@ -98,6 +133,8 @@ local function drained(src, belts, x, y, dir)
   storage.drains[#storage.drains + 1] = {src = src, sink = e}
 end
 
+---@param e LuaEntity
+---@param items [string,integer][]
 local function filtered(e, items)
   e.use_filters = true
   e.inserter_filter_mode = "whitelist"
@@ -105,18 +142,23 @@ local function filtered(e, items)
 end
 
 -- Substations are replaced by one invisible pole per scene (data.lua).
-local function power() end
+---@param x number
+---@param y number
+local function power(x, y) end
 
 -- Feeds every fluid input of a machine with an infinity pipe at the end of a short pipe, and
 -- drains every fluid output the same way. `side(a, b)` prefers connection a over b; without it
 -- every connection is used (a Cryogenic Plant only takes fluid through some of the ones it lists).
 local FLUID_TEMP = {steam = 165}
+---@param e LuaEntity
+---@param len number
+---@param side fun(a:PipeConnection,b:PipeConnection):boolean
 local function plumb(e, len, side)
   for i = 1, e.fluids_count do
     local f = e.get_fluid_filter(i)
     if f then
       local conns = {}
-      for _, c in pairs(e.get_fluid_box_pipe_connections(i)) do
+      for _, c in pairs(e.get_fluid_box_pipe_connections(i) or {}) do
         if not side then
           conns[#conns + 1] = c
         elseif not conns[1] or side(c, conns[1]) then
@@ -140,10 +182,19 @@ local function plumb(e, len, side)
   end
 end
 
+---@param c PipeConnection
+---@param best PipeConnection
+---@return boolean
 local function west(c, best) return c.target_position.x < best.target_position.x end
 
 local GF_FEED = {{"nutrients", 100}, {"bioflux", 10}, {"calcite", 10}, {"carbon", 20}}
 
+---@param x number
+---@param y number
+---@param recipe string?
+---@param seed string
+---@param pipes number?
+---@return LuaEntity
 local function growth_facility(x, y, recipe, seed, pipes)
   local e = ent("bte-growth-facility", x, y, nil, {recipe = recipe})
   if pipes then plumb(e, pipes, west) end
@@ -154,6 +205,10 @@ local function growth_facility(x, y, recipe, seed, pipes)
   return e
 end
 
+---@param x number
+---@param y number
+---@param recipe string?
+---@return LuaEntity,integer,integer,integer,integer
 local function crusher(x, y, recipe)
   local e = ent("crusher", x, y, nil, {recipe = recipe})
   local bb = e.bounding_box
@@ -163,6 +218,7 @@ end
 
 -- Scenes ----------------------------------------------------------------------------------------
 
+---@return LuaEntity
 local function scene_gf()
   local x, y = B.at.gf[1], B.at.gf[2]
   tiles(x - 10, y - 9, x + 14, y + 9)
@@ -302,6 +358,9 @@ local SAFE_RIGHT = {"bte-shattered-synthesis",
   "bte-oxide-asteroid-crushing-stone-focused", "bte-oxide-asteroid-crushing-flurolite-focused"}
 
 -- One 11-tile row from left edge l, top tile row t: chest, inserter, crusher, inserter, belt, drain.
+---@param l number
+---@param t number
+---@param recipe string?
 local function safe_unit(l, t, recipe)
   local proto = prototypes.recipe[recipe]
   local input = proto.ingredients[1].name
@@ -337,7 +396,7 @@ local SCENES = {gf = scene_gf, gf3 = scene_gf3, syn = scene_syn, grid = scene_gr
   cryo2 = scene_cryo2, safe = scene_safe}
 
 function B.build()
-  force = game.forces.player
+  force = game.forces["player"]
   storage.drains = {}
   storage.pipes = {}
   storage.demo = {}

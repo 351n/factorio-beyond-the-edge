@@ -1,6 +1,16 @@
 local Drive = require("__bte-warp-drive__/scripts/drive")
 local Research = require("__bte-warp-drive__/scripts/research")
 
+---@class WarpGuiCallbacks
+---@field snapshot fun(record:WarpRecord):WarpSnapshot?
+---@field set_mode fun(record:WarpRecord,mode:WarpMode):boolean
+---@field engage fun(record:WarpRecord):boolean
+---@field disengage fun(record:WarpRecord):boolean
+---@field start_detector fun(record:WarpRecord):boolean
+---@field stop_detector fun(record:WarpRecord):boolean
+
+---@alias WarpView table<string,LuaGuiElement>
+
 local Gui = {}
 
 local DRIVE_NAME = "bte-warp-drive-controller"
@@ -138,6 +148,7 @@ local snapshot_callback
 local set_mode_callback
 local button_callbacks
 
+---@param config WarpGuiCallbacks
 function Gui.configure(config)
   if snapshot_callback or button_callbacks then
     error("Warp Drive GUI callbacks may only be configured once")
@@ -152,10 +163,14 @@ function Gui.configure(config)
   }
 end
 
+---@param value number|string
+---@return string
 local function bold_number(value)
   return "[font=default-bold]" .. tostring(value) .. "[/font]"
 end
 
+---@param joules number
+---@return string
 local function format_energy(joules)
   if joules >= 1000000000 then
     return bold_number(string.format("%.2f", joules / 1000000000)) .. " GJ"
@@ -166,6 +181,8 @@ local function format_energy(joules)
   return bold_number(string.format("%.2f", joules / 1000)) .. " kJ"
 end
 
+---@param watts number
+---@return string
 local function format_power(watts)
   if watts >= 1000000000 then
     return bold_number(string.format("%.2f", watts / 1000000000)) .. " GW"
@@ -176,6 +193,8 @@ local function format_power(watts)
   return bold_number(string.format("%.2f", watts / 1000)) .. " kW"
 end
 
+---@param seconds number
+---@return LocalisedString
 local function format_duration(seconds)
   if seconds < 60 then
     return {"bte-warp-drive.duration-seconds", math.ceil(seconds)}
@@ -192,6 +211,8 @@ local function format_duration(seconds)
   return {"bte-warp-drive.duration-years-days", math.floor(seconds / 31536000), math.floor(seconds % 31536000 / 86400)}
 end
 
+---@param value number|string
+---@return string
 local function format_km(value)
   local text = string.format("%.0f", value)
   while true do
@@ -203,27 +224,39 @@ local function format_km(value)
   end
 end
 
+---@param location LuaSpaceLocationPrototype
+---@return LocalisedString
 local function location_label(location)
   return {"", string.format("[%s=%s] ", location.type, location.name), location.localised_name}
 end
 
+---@param key string
+---@param practical boolean?
+---@return string
 local function condition_locale(key, practical)
   local stem = (key:gsub("_", "-")) .. "-condition"
   return "bte-warp-drive." .. ((practical or WARP_CONDITIONS[key]) and "" or "research-") .. stem
 end
 
+---@param a SignalID|PrototypeWithQuality|string|nil
+---@param b SignalID?
+---@return boolean
 local function signals_equal(a, b)
+  ---@cast a SignalID?
   if (a == nil) ~= (b == nil) then
     return false
   end
   if not a then
     return true
   end
+  ---@cast b -nil
   return (a.type or "item") == (b.type or "item")
     and a.name == b.name
     and (a.quality or "normal") == (b.quality or "normal")
 end
 
+---@param text string
+---@return integer?
 local function clamp_constant(text)
   local value = tonumber(text)
   if not value then
@@ -235,6 +268,10 @@ end
 -- Builders. Every element that rendering touches has a unique name, so the view can index the
 -- whole tree by name; see view_from_frame.
 
+---@param parent LuaGuiElement
+---@param name string
+---@param caption LocalisedString
+---@return LuaGuiElement
 local function add_heading(parent, name, caption)
   local heading = parent.add({type = "label", name = name, caption = caption, style = "heading_2_label"})
   heading.style.top_margin = 4
@@ -242,6 +279,9 @@ local function add_heading(parent, name, caption)
   return heading
 end
 
+---@param parent LuaGuiElement
+---@param name string
+---@param caption LocalisedString
 local function add_status_row(parent, name, caption)
   local row = parent.add({type = "flow", name = name .. "_row", direction = "horizontal"})
   local label = row.add({type = "label", name = name .. "_label", caption = caption})
@@ -252,6 +292,9 @@ local function add_status_row(parent, name, caption)
   value.style.single_line = false
 end
 
+---@param parent LuaGuiElement
+---@param name string
+---@param caption LocalisedString
 local function add_requirement(parent, name, caption)
   local row = parent.add({type = "flow", name = name .. "_row", direction = "horizontal"})
   row.style.vertical_align = "center"
@@ -266,9 +309,13 @@ local function add_requirement(parent, name, caption)
   value.style.single_line = false
 end
 
+---@param parent LuaGuiElement
+---@param name string
+---@param style string
 local function add_action_button(parent, name, style)
   local button = parent.add({type = "button", name = name, caption = "", style = style})
-  button.style.width = ACTION_BUTTON_WIDTH
+  -- The two equal columns divide an even number of pixels.
+  button.style.width = math.floor(ACTION_BUTTON_WIDTH)
   button.style.height = ACTION_BUTTON_HEIGHT
   button.style.font = "default-bold"
 end
@@ -276,6 +323,7 @@ end
 -- Plots the final-stretch tachyon density curve (from Solar System Edge to the deepest destination)
 -- as a continuous line chart on a non-linear distance axis (u = t^3), highlighting the platform's
 -- current position along the route.
+---@param parent LuaGuiElement
 local function add_density_graph(parent)
   local container = parent.add({type = "flow", name = "bte_warp_drive_density_graph", direction = "vertical"})
   container.style.top_margin = 4
@@ -345,6 +393,9 @@ end
 
 -- One condition: a checkbox with a dot that lights green while the condition holds, then its
 -- signal, comparator, and signal-or-constant editor.
+---@param parent LuaGuiElement
+---@param key string
+---@param condition WarpCondition
 local function add_condition_editor(parent, key, condition)
   local prefix = "bte_warp_drive_" .. key
   local header = parent.add({type = "flow", name = prefix .. "_header", direction = "horizontal"})
@@ -373,6 +424,9 @@ local function add_condition_editor(parent, key, condition)
   constant.style.width = 80
 end
 
+---@param parent LuaGuiElement
+---@param output string[]
+---@param record WarpRecord
 local function add_circuit_output(parent, output, record)
   local enabled_name, signal_name, stem = output[1], output[2], output[3]
   local row = parent.add({type = "flow", name = enabled_name .. "_row", direction = "horizontal"})
@@ -385,11 +439,14 @@ local function add_circuit_output(parent, output, record)
     signal = record[field[1]] or field[2]})
 end
 
+---@param player LuaPlayer
+---@return integer
 local function page_height(player)
   local available = player.display_resolution.height / player.display_scale - PAGE_HEIGHT_RESERVED
   return math.max(PAGE_HEIGHT_MIN, math.min(PAGE_HEIGHT_MAX, available))
 end
 
+---@param player LuaPlayer
 local function update_gui_height(player)
   local frame = player.gui.screen[GUI_NAME]
   local body = frame and frame.bte_warp_drive_body
@@ -400,6 +457,8 @@ end
 
 local update_gui
 
+---@param player LuaPlayer
+---@param record WarpRecord
 local function draw_gui(player, record)
   local old = player.gui.screen[GUI_NAME]
   if old then
@@ -655,6 +714,8 @@ for index = 1, DENSITY_GRAPH_COLUMNS do
   REQUIRED_ELEMENTS[#REQUIRED_ELEMENTS + 1] = "bte_warp_drive_density_bar_" .. index
 end
 
+---@param element LuaGuiElement
+---@param view WarpView
 local function index_elements(element, view)
   if element.name ~= "" then
     view[element.name] = element
@@ -664,6 +725,8 @@ local function index_elements(element, view)
   end
 end
 
+---@param frame LuaGuiElement
+---@return WarpView?
 local function view_from_frame(frame)
   if not frame or frame.tags.layout_version ~= LAYOUT_VERSION then
     return nil
@@ -680,14 +743,24 @@ end
 
 -- Rendering.
 
+---@param view WarpView
+---@param name string
+---@param visible boolean
 local function set_row_visible(view, name, visible)
   view[name .. "_row"].visible = visible
 end
 
+---@param view WarpView
+---@param name string
+---@param caption LocalisedString
 local function set_status(view, name, caption)
   view[name].caption = caption
 end
 
+---@param view WarpView
+---@param name string
+---@param state string
+---@param caption LocalisedString
 local function requirement(view, name, state, caption)
   local selected = REQUIREMENT_PRESENTATION[state]
   view[name .. "_icon"].sprite = selected[1]
@@ -703,6 +776,9 @@ local function requirement(view, name, state, caption)
   value.style.single_line = false
 end
 
+---@param button LuaGuiElement
+---@param key string
+---@param blocker string?
 local function render_button(button, key, blocker)
   button.caption = {"bte-warp-drive." .. key}
   button.enabled = blocker == nil
@@ -710,6 +786,9 @@ local function render_button(button, key, blocker)
 end
 
 -- The last deactivation reason, or `fallback` (default empty) before the drive's first exit.
+---@param record WarpRecord
+---@param fallback LocalisedString?
+---@return LocalisedString
 local function last_reason(record, fallback)
   if not record.last_exit_reason then
     return fallback or ""
@@ -719,6 +798,9 @@ local function last_reason(record, fallback)
 end
 
 -- Header headline, detail line, and progress bar when Warp drive mode is selected.
+---@param record WarpRecord
+---@param snapshot WarpSnapshot
+---@return string,LocalisedString,LocalisedString,number?,LocalisedString?
 local function warp_header_status(record, snapshot)
   if not snapshot.practical then
     return "off", {"bte-warp-drive.header-warp-locked-title"}, {"bte-warp-drive.header-warp-locked"}
@@ -760,6 +842,10 @@ local function warp_header_status(record, snapshot)
 end
 
 -- Header headline, detail line, and progress bar when Tachyon detector (science boost) mode is selected.
+---@param record WarpRecord
+---@param snapshot WarpSnapshot
+---@param research_snapshot WarpResearchSnapshot
+---@return string,LocalisedString,LocalisedString,number?,LocalisedString?
 local function detector_header_status(record, snapshot, research_snapshot)
   local power = record.detector_power or 0
   local power_ratio = math.min(1, power / DETECTOR_MAX_POWER_WATTS)
@@ -819,6 +905,9 @@ local function detector_header_status(record, snapshot, research_snapshot)
 end
 
 -- Effective speed, in cyan only while warp boosts it, and the arrival estimate at that speed.
+---@param travel LuaGuiElement
+---@param record WarpRecord
+---@param snapshot WarpSnapshot
 local function render_travel(travel, record, snapshot)
   travel.visible = snapshot.route_from ~= nil
   if not travel.visible then
@@ -834,6 +923,11 @@ local function render_travel(travel, record, snapshot)
   end
 end
 
+---@param view WarpView
+---@param record WarpRecord
+---@param snapshot WarpSnapshot
+---@param research_snapshot WarpResearchSnapshot|false|nil
+---@param mode WarpMode
 local function render_header(view, record, snapshot, research_snapshot, mode)
   local route = view.bte_warp_drive_route
   if snapshot.location then
@@ -868,10 +962,14 @@ local function render_header(view, record, snapshot, research_snapshot, mode)
   view.bte_warp_drive_status_progress.visible = progress ~= nil
   if progress then
     view.bte_warp_drive_status_progress.value = progress
+    ---@cast progress_caption -nil
     view.bte_warp_drive_status_progress.caption = progress_caption
   end
 end
 
+---@param view WarpView
+---@param record WarpRecord
+---@param snapshot WarpSnapshot
 local function render_warp(view, record, snapshot)
   local practical = snapshot.practical
   local engaged = record.state == "warp" or record.state == "charging"
@@ -942,6 +1040,9 @@ local function render_warp(view, record, snapshot)
     {"bte-warp-drive.ramp-" .. ramp_state})
 end
 
+---@param snapshot WarpSnapshot
+---@param research_snapshot WarpResearchSnapshot
+---@return LocalisedString
 local function detector_help(snapshot, research_snapshot)
   local best = research_snapshot.deepest_location
   local best_name = best and location_label(best) or {"bte-warp-drive.location-unknown"}
@@ -951,6 +1052,10 @@ local function detector_help(snapshot, research_snapshot)
     string.format("%.0f", research_snapshot.maximum_density)}
 end
 
+---@param view WarpView
+---@param record WarpRecord
+---@param snapshot WarpSnapshot
+---@param research_snapshot WarpResearchSnapshot
 local function render_detector(view, record, snapshot, research_snapshot)
   local practical = snapshot.practical
   view.bte_warp_drive_boost_controls.visible = true
@@ -1038,6 +1143,11 @@ local function render_detector(view, record, snapshot, research_snapshot)
     string.format("%.2f", practical and research_snapshot.science_boost_rate or research_snapshot.bonus_rate)})
 end
 
+---@param view WarpView
+---@param key string
+---@param condition WarpCondition
+---@param active boolean
+---@param practical boolean?
 local function render_condition(view, key, condition, active, practical)
   local prefix = "bte_warp_drive_" .. key
   local visible = practical or not WARP_CONDITIONS[key]
@@ -1078,6 +1188,10 @@ local function render_condition(view, key, condition, active, practical)
   end
 end
 
+---@param view WarpView
+---@param record WarpRecord
+---@param snapshot WarpSnapshot
+---@param mode WarpMode
 local function render_circuit(view, record, snapshot, mode)
   local practical = snapshot.practical
   view.bte_warp_drive_warp_circuit_panel.visible = mode == "warp"
@@ -1104,6 +1218,9 @@ end
 -- `fast` refreshes run every 10-tick drive update while charging or in warp. They skip the
 -- detector figures, which scan every laboratory the force owns; the regular once-a-second
 -- refresh keeps detector mode current.
+---@param player LuaPlayer
+---@param record WarpRecord
+---@param fast boolean?
 update_gui = function(player, record, fast)
   local frame = player.gui.screen[GUI_NAME]
   if not frame or not record.entity or not record.entity.valid then
@@ -1134,6 +1251,7 @@ update_gui = function(player, record, fast)
   render_header(view, record, snapshot, research_snapshot, mode)
   render_warp(view, record, snapshot)
   if not fast then
+    ---@cast research_snapshot -false, -nil
     render_detector(view, record, snapshot, research_snapshot)
   end
   render_circuit(view, record, snapshot, mode)
@@ -1141,6 +1259,7 @@ end
 
 --- Refreshes every open drive window. With `fast`, only windows of drives that are charging or
 -- in warp are refreshed, without their research figures; see update_gui.
+---@param fast boolean?
 function Gui.refresh_open_windows(fast)
   for _, player in pairs(game.connected_players) do
     local frame = player.gui.screen[GUI_NAME]
@@ -1155,12 +1274,15 @@ function Gui.refresh_open_windows(fast)
   end
 end
 
+---@param setting string
 function Gui.refresh_for_setting(setting)
   if setting == IMPATIENT_SETTING then
     Gui.refresh_open_windows()
   end
 end
 
+---@param element LuaGuiElement
+---@return WarpRecord?
 local function gui_record(element)
   local frame = element
   while frame and frame.name ~= GUI_NAME do
@@ -1169,13 +1291,19 @@ local function gui_record(element)
   return frame and Drive.get(frame.tags.platform_index)
 end
 
+---@param player_index integer
+---@param record WarpRecord
 local function refresh(player_index, record)
   if snapshot_callback then
-    update_gui(game.get_player(player_index), record)
+    update_gui(game.players[player_index], record)
   end
 end
 
 -- The record field an activate or deactivate condition element edits, or nil for other elements.
+---@param record WarpRecord
+---@param element LuaGuiElement
+---@param part string?
+---@return WarpCondition?,string?
 local function condition_field(record, element, part)
   local field = CONDITION_ELEMENTS[element.name]
   if field and (not part or field.part == part) then
@@ -1183,14 +1311,16 @@ local function condition_field(record, element, part)
   end
 end
 
+---@alias WarpGuiEvent {player_index:integer, element:LuaGuiElement}
 local handlers = {}
 
+---@param event EventData.on_gui_opened
 function handlers.on_gui_opened(event)
   local entity = event.entity
   if not entity or entity.name ~= DRIVE_NAME then
     return
   end
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   -- Clear the native combinator GUI before drawing ours; doing this before the cursor check
   -- preserves Factorio's wire and planner interactions without exposing internal slots.
   player.opened = nil
@@ -1205,8 +1335,9 @@ function handlers.on_gui_opened(event)
   end
 end
 
+---@param event EventData.CustomInputEvent
 function handlers.on_custom_open(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   local entity = player and player.selected
   if not entity or not entity.valid or entity.name ~= DRIVE_NAME then
     return
@@ -1223,6 +1354,7 @@ function handlers.on_custom_open(event)
   end
 end
 
+---@param event WarpGuiEvent
 function handlers.on_gui_click(event)
   local element = event.element
   if not element or not element.valid then
@@ -1240,7 +1372,7 @@ function handlers.on_gui_click(event)
   if element.name ~= GUI_CLOSE then
     return
   end
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   player.opened = nil
   local frame = player.gui.screen[GUI_NAME]
   if frame then
@@ -1248,6 +1380,7 @@ function handlers.on_gui_click(event)
   end
 end
 
+---@param event EventData.on_gui_switch_state_changed
 function handlers.on_gui_switch_state_changed(event)
   local element = event.element
   if not element or not element.valid or element.name ~= GUI_MODE_SWITCH then
@@ -1261,6 +1394,7 @@ function handlers.on_gui_switch_state_changed(event)
   refresh(event.player_index, record)
 end
 
+---@param event WarpGuiEvent
 function handlers.on_gui_checked_state_changed(event)
   local element = event.element
   if not element or not element.valid then
@@ -1282,6 +1416,7 @@ function handlers.on_gui_checked_state_changed(event)
   refresh(event.player_index, record)
 end
 
+---@param event WarpGuiEvent
 function handlers.on_gui_elem_changed(event)
   local element = event.element
   if not element or not element.valid then
@@ -1304,6 +1439,7 @@ function handlers.on_gui_elem_changed(event)
   refresh(event.player_index, record)
 end
 
+---@param event WarpGuiEvent
 function handlers.on_gui_selection_state_changed(event)
   local element = event.element
   if not element or not element.valid then
@@ -1313,10 +1449,12 @@ function handlers.on_gui_selection_state_changed(event)
   local condition = record and condition_field(record, element, "comparator")
   if condition then
     condition.comparator = CIRCUIT_COMPARATORS[element.selected_index] or ">"
+    ---@cast record -nil
     refresh(event.player_index, record)
   end
 end
 
+---@param event WarpGuiEvent
 function handlers.on_gui_text_changed(event)
   local element = event.element
   if not element or not element.valid then
@@ -1330,6 +1468,7 @@ function handlers.on_gui_text_changed(event)
   end
 end
 
+---@param event WarpGuiEvent
 function handlers.on_gui_confirmed(event)
   local element = event.element
   if not element or not element.valid then
@@ -1343,19 +1482,22 @@ function handlers.on_gui_confirmed(event)
   local value = clamp_constant(element.text)
   condition.constant = value or (condition.constant or 0)
   element.text = tostring(condition.constant)
+  ---@cast record -nil
   refresh(event.player_index, record)
 end
 
+---@param event {player_index:integer}
 function handlers.on_display_changed(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   if player and player.gui.screen[GUI_NAME] then
     update_gui_height(player)
     player.gui.screen[GUI_NAME].force_auto_center()
   end
 end
 
+---@param event {player_index:integer,element:LuaGuiElement?}
 function handlers.on_gui_closed(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   local frame = player.gui.screen[GUI_NAME]
   if frame and event.element == frame then
     frame.destroy()
@@ -1364,8 +1506,9 @@ end
 
 -- Vanilla entity dialogs close when the player switches surfaces; custom screen frames do not,
 -- so close the window when the player leaves this drive's surface.
+---@param event {player_index:integer}
 function handlers.on_player_changed_surface(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   local frame = player and player.gui.screen[GUI_NAME]
   if not frame then
     return
@@ -1379,8 +1522,9 @@ end
 
 -- Entering a cutscene clears player.opened to nil without firing on_gui_closed, which would leave
 -- the custom screen frame stuck over Space Age victory or Stargate transit cutscenes.
+---@param event EventData.on_player_controller_changed
 function handlers.on_player_controller_changed(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   if player and player.controller_type == defines.controllers.cutscene then
     local frame = player.gui.screen[GUI_NAME]
     if frame then

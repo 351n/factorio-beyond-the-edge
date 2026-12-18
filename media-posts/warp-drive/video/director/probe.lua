@@ -1,10 +1,16 @@
 local D = require("director")
+---@param wx number
+---@param wy number
+---@param z number
+---@param sx number
+---@param sy number
+---@return number,number,number
 local function at(wx, wy, z, sx, sy)
   return wx - (sx - 960) / (32 * z), wy - (sy - (540 - D.CY)) / (32 * z), z
 end
 return {
   setup = function()
-    for _, pl in pairs(game.forces.player.platforms) do
+    for _, pl in pairs(game.forces["player"].platforms) do
       if pl.name == "Hopper 3" or pl.name == "Hopper 4" then pl.hub.die() end
     end
     D.log("mode %s", tostring(D.set_mode("warp")))

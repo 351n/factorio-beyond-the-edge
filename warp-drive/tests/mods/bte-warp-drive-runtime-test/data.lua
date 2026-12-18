@@ -1,3 +1,6 @@
+---@param name string
+---@param usage_priority string
+---@return ElectricEnergyInterfacePrototype
 local function interface(name, usage_priority)
   return {
     type = "electric-energy-interface",

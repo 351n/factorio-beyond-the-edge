@@ -1,3 +1,16 @@
+---@class GateShot
+---@field surface string?
+---@field scene string?
+---@field zoom number?
+---@field hold MapPosition.struct?
+---@field hold_only boolean?
+---@field hold_ticks integer?
+---@field hold_within number?
+---@field at string?
+---@field lead number?
+---@field ease number?
+---@field glide number?
+
 -- The clips the director can film. `ticks` are the trip's event ticks (counted from loading the
 -- save), found with `./record.sh plan`, which logs them; every take plays out the same, so they hold
 -- for every clip. A clip runs from `start` to `stop`, each an event and an offset in ticks.
@@ -17,6 +30,8 @@ local trip = {
   ticks = {second_sent = 2141, sent = 1141, gone = 1261, arrived = 1261, stopped = 1550, loaded = 1611, back = 2166, back_gone = 2283},
 }
 
+---@param t GateShot
+---@return GateShot
 local function clip(t)
   for k, v in pairs(trip) do
     if t[k] == nil then t[k] = v end

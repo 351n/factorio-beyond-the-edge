@@ -1,3 +1,7 @@
+---@alias GateArcEffect LuaEntity|LuaRenderObject
+
+---@alias GateArcPair {id:integer,[integer]:number[]}
+
 local Arcs = {}
 -- Charging strikes only. During the discharge they run at their peak rate; they stop when the
 -- veil starts forming (gate.lua).
@@ -9,6 +13,8 @@ local ZAP = "bte-stargate-charge-zap"
 local tips = {}
 local slope = math.tan(math.rad(50))
 local radius = 5.05 + (0.15 * 0.64 - 0.25) * 0.78 * 0.85
+---@param i integer
+---@return boolean
 local function exposed_tip(i) return i ~= 4 and i ~= 5 end
 for i = 0, 8 do
   local angle = math.rad(90 + i * 40)
@@ -30,6 +36,9 @@ for i = 0, 8 do
   end
 end
 
+---@param a GateArcPair
+---@param b GateArcPair?
+---@return boolean
 local function separate(a, b)
   return not b or (a[1] ~= b[1] and a[1] ~= b[2] and a[2] ~= b[1] and a[2] ~= b[2])
 end
@@ -51,6 +60,9 @@ for _, last in ipairs(all) do
   end
 end
 
+---@param record StargateRecord
+---@param routes GateArcPair[]
+---@return GateArcPair
 local function choose(record, routes)
   local last, older = by_id[record.last_arc_pair], by_id[record.older_arc_pair]
   local eligible = {}
@@ -64,12 +76,20 @@ end
 
 -- Store the light alongside its beam entities so redraws and interrupted
 -- activations remove both together. Natural expiry covers isolated flashes.
+---@param record StargateRecord
+---@param segments GateArcEffect[]
+---@param x number
+---@param y number
+---@param scale number
+---@param intensity number
+---@param duration integer
 local function glow(record, segments, x, y, scale, intensity, duration)
   segments[#segments + 1] = rendering.draw_light({sprite = "utility/light_medium",
     target = {record.cx + x, record.cy + y}, surface = record.entity.surface,
     scale = scale, intensity = intensity, color = {0.32, 0.75, 1}, time_to_live = duration})
 end
 
+---@param effects GateArcEffect[]?
 local function clear(effects)
   if not effects then return end
   for _, effect in ipairs(effects) do
@@ -77,6 +97,7 @@ local function clear(effects)
   end
 end
 
+---@param record StargateRecord
 function Arcs.stop(record)
   if record.charge_arc and record.charge_arc.valid then record.charge_arc.destroy() end
   clear(record.charge_segments)
@@ -89,6 +110,11 @@ function Arcs.stop(record)
 end
 
 -- Append one jagged bolt. Its last segment always lands exactly on the target.
+---@param record StargateRecord
+---@param a number[]
+---@param b number[]
+---@param segments GateArcEffect[]
+---@param duration integer
 local function bolt(record, a, b, segments, duration)
   local x, y = record.cx + a[1], record.cy + a[2]
   local dx, dy = b[1] - a[1], b[2] - a[2]
@@ -111,6 +137,9 @@ end
 
 -- Start at most one flash per update. Each lasts ten ticks; gaps of six or nine
 -- ticks near full charge let independent strikes overlap without launching a volley.
+---@param record StargateRecord
+---@param now integer
+---@param fill number
 function Arcs.update(record, now, fill)
   local double = record.railway == "left" or record.railway == "right"
   if double and not record.arc_double then Arcs.stop(record) end

@@ -25,6 +25,9 @@ local animation_speed = (0.5 / 4) / 4
 local sprite_path = "__bte-spacelab__/graphics/entity/growth-facility/growth-facility-"
 local frame_count = 16
 
+---@param name string
+---@param options Animation
+---@return Animation
 local function sprite_layer(name, options)
   options.frame_count = options.frame_count or frame_count
   options.animation_speed = options.animation_speed or animation_speed
@@ -52,6 +55,7 @@ local no_recipe_tint = {
 -- The fluid, then the light from each tank's base and surface (neutral additive glows tinted with
 -- the fluid colour), then the specimens over them as soft silhouettes, so the glow does not wash
 -- them out. This matches the order the model renders and previews them in.
+---@type WorkingVisualisation[]
 local working_visualisations = {}
 -- Four identical blades make a quarter-turn seamless. Ten poses played three
 -- times per 16-frame mechanical loop retain the original 270-degree travel.
@@ -103,6 +107,7 @@ for _, recipe in pairs(recipe_channels) do
   })
 end
 
+---@type AssemblingMachinePrototype
 local growth_facility = {
   type = "assembling-machine",
   name = "bte-growth-facility",

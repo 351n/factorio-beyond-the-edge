@@ -1,4 +1,5 @@
-data:extend({
+---@type ItemPrototype[]
+local items = {
   {
     type = "item",
     name = "bte-stargate-construction-kit",
@@ -11,4 +12,5 @@ data:extend({
     weight = 1000 * kg,
     place_result = "bte-stargate-construction-site"
   }
-})
+}
+data:extend(items)

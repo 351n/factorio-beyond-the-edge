@@ -4,6 +4,7 @@
 -- mouse and keyboard input ("DIRECTOR input ..."). Every step logs "DIRECTOR mark <name> <s>",
 -- seconds from the end of the opening black, which the edit uses to time its overlays.
 local D = require("director")
+---@type WarpScene
 local steps = require(require("scene"))
 
 script.on_event(defines.events.on_tick, function()

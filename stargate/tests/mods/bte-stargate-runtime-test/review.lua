@@ -1,10 +1,15 @@
 -- Interactions between station layouts, circuits, saved games, and the two ends of a link.
 local Review = {}
 local RED = defines.wire_connector_id.circuit_red
+---@param method string
+---@param ... unknown
+---@return unknown
 local function call(method, ...)
   return remote.call("bte-stargate-test", method, ...)
 end
 
+---@param name string
+---@return LuaSurface
 local function lab(name)
   local s = game.create_surface("bte-review-" .. name)
   s.generate_with_lab_tiles = true
@@ -13,34 +18,56 @@ local function lab(name)
   return s
 end
 
+---@param s LuaSurface
+---@param x number?
+---@return integer
 local function gate(s, x)
   x = x or 0
   local g = s.create_entity{name = "bte-stargate", position = {x, 0}, force = "player", raise_built = true}
   s.create_entity{name = "substation", position = {x + 11, -6}, force = "player"}
   local power = s.create_entity{name = "bte-stargate-test-power", position = {x + 14, -6}, force = "player"}
   power.power_production, power.electric_buffer_size, power.energy = 1e9, 1e10, 1e10
+  ---@cast g -nil
   return g.unit_number
 end
 
+---@param id integer
+---@return LuaLogisticSection?
 local function wire(id)
   local g = game.get_entity_by_unit_number(id)
+  ---@cast g -nil
   local comb = g.surface.create_entity{name = "constant-combinator", position = {-8, 5}, force = "player"}
+  ---@cast comb -nil
   comb.get_wire_connector(RED, true).connect_to(g.get_wire_connector(RED, true), false)
-  return comb.get_or_create_control_behavior().get_section(1)
+  local behavior = comb.get_or_create_control_behavior()
+  ---@cast behavior LuaConstantCombinatorControlBehavior
+  return behavior.get_section(1)
 end
 
+---@param id integer
+---@param key string
+---@param signal SignalID?
 local function output(id, key, signal)
   call("set_circuit", id, "signal", key, signal)
 end
 
+---@param id integer
+---@param name string
+---@return integer
 local function value(id, name)
   return game.get_entity_by_unit_number(id).get_signal({type = "virtual", name = "signal-" .. name}, RED)
 end
 
+---@class TestVirtualSignal : SignalID, SignalFilter.struct
+
+---@param name string
+---@return TestVirtualSignal
 local function virtual(name)
   return {type = "virtual", name = "signal-" .. name, quality = "normal"}
 end
 
+---@param s LuaSurface
+---@return integer
 local function station(s)
   local id = gate(s)
   assert(call("set_station", id, "single"))
@@ -51,6 +78,10 @@ local function station(s)
 end
 
 -- A temporary stop in a player schedule is not a dispatcher assignment either.
+---@param entrance LuaSurface
+---@param destination LuaSurface
+---@param temporary boolean
+---@return LuaEntity?
 local function send_train(entrance, destination, temporary)
   local stop = destination.create_entity{name = "train-stop", position = {-1, 61}, direction = defines.direction.south, force = "player"}
   stop.backer_name = destination.name .. " unload"
@@ -59,18 +90,20 @@ local function send_train(entrance, destination, temporary)
   loco.insert{name = "coal", count = 10}
   local schedule = loco.train.get_schedule()
   schedule.add_record{station = station.backer_name, temporary = temporary, wait_conditions = {{type = "time", ticks = 600}}}
-  schedule.add_record{station = stop.backer_name, wait_conditions = {{type = "time", ticks = 6000}}}
+  schedule.add_record{station = assert(stop).backer_name, wait_conditions = {{type = "time", ticks = 6000}}}
   schedule.go_to_station(1)
   loco.train.manual_mode = false
   return stop
 end
 
+---@param expect fun(label:string,actual:unknown,expected:unknown)
+---@return GateTestStep[]
 function Review.steps(expect)
   local a, b, c, x, y, z, victim, stop
   return {
     {1, function()
       for _, key in ipairs({"experimental-gates", "multiple-gates", "circuit-control", "duplex", "rail-transit", "double-track"}) do
-        game.forces.player.technologies["bte-stargate-" .. key].researched = true
+        game.forces["player"].technologies["bte-stargate-" .. key].researched = true
       end
       call("harmless_kawoosh", true)
     end},
@@ -143,6 +176,7 @@ function Review.steps(expect)
       call("set_field", a, "address_on", nil)
       call("set_field", a, "read_on", nil)
       local behavior = game.get_entity_by_unit_number(a).get_or_create_control_behavior()
+      ---@cast behavior LuaAssemblingMachineControlBehavior
       behavior.circuit_enable_disable = true
       behavior.circuit_condition = {first_signal = virtual("G"), comparator = ">", constant = 0}
       call("rebuild")

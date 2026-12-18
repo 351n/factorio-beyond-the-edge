@@ -1,3 +1,5 @@
+---@alias GateBurst {gate:LuaEntity, surface:LuaSurface, cx:number, cy:number, at:integer}
+
 local Hazards = {}
 local protected = {["rail-signal"] = true, ["rail-chain-signal"] = true, ["rail-ramp"] = true,
   ["rail-support"] = true, ["straight-rail"] = true, ["half-diagonal-rail"] = true,
@@ -15,15 +17,25 @@ local STRIKE = 64
 
 -- Footprint except the two northern rows, plus an 8-tile-wide plume 6 tiles out of the front
 -- (south) without its two far corner tiles.
+---@param x number
+---@param y number
+---@return number[][],number[][]
 local function zones(x, y)
   return {{x - 7, y - 5, x + 7, y + 7}, {x - 4, y + 7, x + 4, y + 13}},
     {{x - 4, y + 12, x - 3, y + 13}, {x + 3, y + 12, x + 4, y + 13}}
 end
 
+---@param p MapPosition.struct
+---@param z number[]
+---@return boolean
 local function within(p, z)
   return p.x >= z[1] and p.x < z[3] and p.y >= z[2] and p.y < z[4]
 end
 
+---@param p MapPosition.struct
+---@param list number[][]
+---@param corners number[][]
+---@return boolean
 local function inside(p, list, corners)
   for _, z in ipairs(corners) do
     if within(p, z) then return false end
@@ -36,20 +48,28 @@ end
 
 -- A caught character is held in place and dies with the gate as the cause when the column
 -- strikes, so the death screen names the Stargate instead of the last enemy seen.
+---@param character LuaEntity
+---@param gate LuaEntity
+---@param at integer
 local function catch(character, gate, at)
   storage.kawoosh_victims = storage.kawoosh_victims or {}
   local key = character.unit_number
   if storage.kawoosh_victims[key] then return end
+  ---@cast key -nil
   storage.kawoosh_victims[key] = {entity = character, gate = gate, position = character.position,
     speed = character.character_running_speed_modifier, at = at}
   character.character_running_speed_modifier = -1
 end
 
+---@param entity LuaEntity
+---@return boolean
 local function vehicle(entity)
   return entity.type == "car" or entity.type == "spider-vehicle" or entity.type == "locomotive"
     or entity.type:match("%-wagon$") ~= nil
 end
 
+---@param entity LuaEntity
+---@return LuaEntity[]
 local function riders(entity)
   local passenger = (entity.type == "car" or entity.type == "spider-vehicle") and entity.get_passenger() or nil
   local list = {}
@@ -61,6 +81,8 @@ end
 
 -- Test centres, not bounding boxes: a character standing in the rear two rows is safe even
 -- when its collision box crosses the boundary.
+---@param burst GateBurst
+---@return LuaEntity[]
 local function caught(burst)
   local x, y = burst.cx, burst.cy
   local list, corners = zones(x, y)
@@ -77,6 +99,7 @@ end
 
 -- At ignition, people in the zone are held so they cannot run clear. The column strikes STRIKE
 -- ticks later and destroys whatever stands in the zone then.
+---@param record StargateRecord
 function Hazards.burst(record)
   if not settings.global["bte-stargate-deadly-kawoosh"].value then return end
   -- Tests spare every burst (true), or all but those on chosen surfaces ({deadly = set of indices}).
@@ -95,6 +118,7 @@ function Hazards.burst(record)
   table.insert(storage.kawoosh_bursts, burst)
 end
 
+---@param victim {entity:LuaEntity,speed:number?}
 local function release(victim)
   local character = victim.entity
   if character.valid then character.character_running_speed_modifier = victim.speed or 0 end
@@ -102,6 +126,8 @@ end
 
 -- Whether the gate still forms or holds its veil. A connection closed before the column reaches
 -- full length cancels the strike.
+---@param gate LuaEntity
+---@return boolean?
 local function burning(gate)
   if not gate.valid then return false end
   local record = storage.gates[gate.unit_number]
@@ -109,6 +135,7 @@ local function burning(gate)
     or record.receiving == "forming" or record.receiving == "steady")
 end
 
+---@param burst GateBurst
 local function strike(burst)
   local gate = burst.gate
   if not (burst.surface.valid and burning(gate)) then
@@ -135,6 +162,7 @@ local function strike(burst)
   end
 end
 
+---@return boolean
 function Hazards.pending()
   return (storage.kawoosh_victims ~= nil and next(storage.kawoosh_victims) ~= nil)
     or (storage.kawoosh_bursts ~= nil and next(storage.kawoosh_bursts) ~= nil)
@@ -172,6 +200,7 @@ function Hazards.update()
 end
 
 -- Use the same visual fire as a train wreck. It must not spread to a neighbouring gate.
+---@param record StargateRecord
 function Hazards.explode(record)
   local surface = record.surface
   surface.create_entity({name = "massive-explosion", position = record.center})
@@ -180,6 +209,7 @@ function Hazards.explode(record)
   local blasts = {"explosion", "medium-explosion", "medium-explosion", "big-explosion", "big-explosion", "massive-explosion"}
   for x = -6, 6, 3 do
     for y = -6, 6, 3 do
+      ---@return number
       local function jitter() return (math.random() - 0.5) * 2.6 end
       surface.create_entity({name = blasts[math.random(#blasts)],
         position = {record.cx + x + jitter(), record.cy + y + jitter()}})

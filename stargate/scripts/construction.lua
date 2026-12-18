@@ -1,3 +1,21 @@
+---@class GateBuild
+---@field entity LuaEntity
+---@field finish_tick integer
+---@field stage integer
+---@field bar_left number
+---@field bar_top number
+---@field bar_fill LuaRenderObject
+---@field bar_background LuaRenderObject
+---@field cold_key string?
+---@field variation integer?
+
+---@alias GateColdSite {thermometer:LuaEntity?, frost:LuaEntity?}
+
+---@class GatePlan
+---@field requirements {name:string,amount:integer,first_slot:integer,slots:integer}[]
+---@field build_ticks integer
+---@field stages integer
+
 -- Stargate construction. The player fills a construction site (a chest whose slots are filtered to the
 -- bill of materials, laid out by data-final-fixes.lua). Every 30 ticks each site is checked, and once
 -- it holds the full bill it is replaced in place by an assembling gate, which plays through its stage
@@ -23,6 +41,9 @@ local BAR_OFFSET = 5.2
 -- Ticks before a gate that could not be finished tries again (see finish).
 local RETRY_TICKS = 600
 
+---@param entity LuaEntity
+---@param event GateBuildEvent?
+---@return boolean
 function Construction.admit(entity, event)
   local surface, pos = entity.surface, entity.position
   local slot = storage.replacing_site
@@ -39,6 +60,7 @@ function Construction.admit(entity, event)
   end
   if entity.name == SITE and (player or robot) then
     local kit = {name = "bte-stargate-construction-kit", count = 1, quality = entity.quality}
+    ---@cast kit ItemStackDefinition
     if (player or robot).insert(kit) == 0 then
       surface.spill_item_stack({position = pos, stack = kit, enable_looted = true, force = entity.force})
     end
@@ -48,6 +70,7 @@ function Construction.admit(entity, event)
 end
 
 local plan_data
+---@return GatePlan
 local function plan()
   plan_data = plan_data or prototypes.mod_data[PLAN].data
   return plan_data
@@ -69,16 +92,23 @@ local THERMOMETER = "bte-stargate-thermometer"
 local SITE_FROST = "bte-stargate-site-frost"
 local FROST_DY = 0.05
 
+---@param entity LuaEntity
+---@return string
 local function cold_key(entity)
   return entity.surface_index .. ":" .. entity.position.x .. ":" .. entity.position.y
 end
 
+---@param surface LuaSurface
+---@return boolean?
 local function needs_heating(surface)
   local planet = surface.planet
   return planet ~= nil and planet.prototype.entities_require_heating
 end
 
 -- Whether `entity` (a site or a gate under construction) is frozen, placing its thermometer first.
+---@param entity LuaEntity
+---@param key string
+---@return boolean
 local function is_cold(entity, key)
   local cold = storage.cold[key]
   if not cold then
@@ -98,6 +128,7 @@ local function is_cold(entity, key)
   return cold.thermometer ~= nil and cold.thermometer.frozen
 end
 
+---@param cold GateColdSite?
 local function remove_site_frost(cold)
   if cold and cold.frost then
     if cold.frost.valid then
@@ -107,6 +138,8 @@ local function remove_site_frost(cold)
   end
 end
 
+---@param key string
+---@return boolean
 local function key_in_use(key)
   for id, site in pairs(storage.sites or {}) do
     if site.valid and (storage.site_keys and storage.site_keys[id] or cold_key(site)) == key then
@@ -122,6 +155,7 @@ local function key_in_use(key)
 end
 
 -- Forgets a footprint's frost, once nothing is being built there any more.
+---@param key string
 local function forget_cold(key)
   if key_in_use(key) then
     return
@@ -137,6 +171,7 @@ local function forget_cold(key)
 end
 
 -- Lays the frozen picture over a cold site, or takes it away.
+---@param site LuaEntity
 local function frost_site(site)
   local key = cold_key(site)
   local frozen = is_cold(site, key)
@@ -153,12 +188,14 @@ local function frost_site(site)
 end
 
 -- Filters each material's slots, so only the bill of materials can be delivered, and starts watching the site.
+---@param site LuaEntity
 function Construction.register(site)
   if not (site and site.valid) then
     return
   end
   local inventory = site.get_inventory(defines.inventory.chest)
   for _, requirement in ipairs(plan().requirements) do
+    ---@cast inventory LuaInventory
     for slot = requirement.first_slot, requirement.first_slot + requirement.slots - 1 do
       -- Any quality at or above normal; a bare name would accept normal quality only.
       inventory.set_filter(slot, {name = requirement.name, quality = "normal", comparator = ">="})
@@ -180,6 +217,8 @@ function Construction.rebuild()
   end
 end
 
+---@param contents ItemWithQualityCount[]
+---@return table<string,integer>
 local function totals(contents)
   local counts = {}
   for _, item in pairs(contents) do
@@ -188,6 +227,8 @@ local function totals(contents)
   return counts
 end
 
+---@param contents ItemWithQualityCount[]
+---@return boolean
 local function is_complete(contents)
   local counts = totals(contents)
   for _, requirement in ipairs(plan().requirements) do
@@ -199,6 +240,9 @@ local function is_complete(contents)
 end
 
 -- Spills whatever the bill did not need, material by material, in the order the contents list it.
+---@param surface LuaSurface
+---@param position MapPosition
+---@param contents ItemWithQualityCount[]
 local function spill_surplus(surface, position, contents)
   local needed = {}
   for _, requirement in ipairs(plan().requirements) do
@@ -221,6 +265,9 @@ end
 -- Destroys `old` and creates `name` in its place, keeping position, force, quality, health fraction,
 -- and last user. If that fails, which only another mod's entity in the footprint should be able to
 -- cause, the old building is put back and returned second.
+---@param old LuaEntity
+---@param name string
+---@return LuaEntity?,LuaEntity?
 local function replace(old, name)
   local surface, position, force, quality = old.surface, old.position, old.force, old.quality
   local old_name = old.name
@@ -248,6 +295,9 @@ local function replace(old, name)
   return new, nil
 end
 
+---@param id integer
+---@param build GateBuild
+---@param keep_cold boolean?
 local function discard_build(id, build, keep_cold)
   if not keep_cold and build.cold_key then
     forget_cold(build.cold_key)
@@ -261,6 +311,8 @@ local function discard_build(id, build, keep_cold)
 end
 
 -- Starts timing an assembling gate and draws its progress bar over the front of the platform.
+---@param entity LuaEntity
+---@param finish_tick integer
 local function start_build(entity, finish_tick)
   local existing = storage.builds[entity.unit_number]
   if existing then
@@ -285,6 +337,7 @@ end
 
 -- Replaces a full site with an assembling gate and starts the clock. If the gate cannot be placed the
 -- site is put back with everything that was in it.
+---@param site LuaEntity
 local function complete(site)
   local contents = site.get_inventory(defines.inventory.chest).get_contents()
   local position, surface = site.position, site.surface
@@ -303,6 +356,8 @@ end
 
 -- Replaces an assembling gate with the finished one. If that fails, the assembling gate is restored
 -- and tries again shortly.
+---@param id integer
+---@param build GateBuild
 local function finish(id, build)
   local entity = build.entity
   -- The finished gate freezes by itself; a gate that could not be placed keeps its thermometer.
@@ -317,6 +372,8 @@ local function finish(id, build)
 end
 
 -- Shows the stage picture and bar for the fraction of the build that has passed.
+---@param build GateBuild
+---@param remaining integer
 local function show_progress(build, remaining)
   local bill = plan()
   local fraction = math.min(1, math.max(0, 1 - remaining / bill.build_ticks))
@@ -374,6 +431,7 @@ function Construction.update()
   end
 end
 
+---@param entity LuaEntity
 function Construction.register_assembling(entity)
   Construction.init_storage()
   if entity and entity.valid and not storage.builds[entity.unit_number] then
@@ -381,6 +439,7 @@ function Construction.register_assembling(entity)
   end
 end
 
+---@param entity LuaEntity
 function Construction.removed(entity)
   local id = entity and entity.unit_number
   if not id then
@@ -401,6 +460,7 @@ function Construction.removed(entity)
   end
 end
 
+---@param surface_index integer
 function Construction.surface_deleted(surface_index)
   for id, site in pairs(storage.sites or {}) do
     if not site.valid or site.surface_index == surface_index then

@@ -1,4 +1,5 @@
-data:extend({
+---@type ItemPrototype[]
+local items = {
   {
     type = "item",
     name = "bte-growth-facility",
@@ -28,4 +29,5 @@ data:extend({
     order = "z[bte]-a[bte-flurolite]",
     stack_size = 50
   }
-})
+}
+data:extend(items)

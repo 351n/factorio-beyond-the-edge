@@ -1,4 +1,5 @@
-data:extend({
+---@type ModBoolSettingPrototype[]
+local toggles = {
   {
     type = "bool-setting",
     name = "bte-warp-drive-severely-impatient",
@@ -6,4 +7,5 @@ data:extend({
     default_value = false,
     order = "a"
   }
-})
+}
+data:extend(toggles)

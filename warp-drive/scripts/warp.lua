@@ -57,18 +57,27 @@ local COOLDOWN_TICKS = 600
 local UPDATE_TICKS = 10
 local TICKS_PER_SECOND = 60
 
+---@param platform LuaSpacePlatform
+---@return number
 local function platform_speed_km_per_second(platform)
   return (platform.speed or 0) * TICKS_PER_SECOND
 end
 
+---@param platform LuaSpacePlatform
+---@return number
 local function engine_warp_limit(platform)
   return math.max(0, platform_speed_km_per_second(platform)) / MINIMUM_SPEED
 end
 
+---@param level number?
+---@return number
 local function warp_multiplier(level)
   return WARP_BOOST_PER_LEVEL * math.max(0, level or 0)
 end
 
+---@param platform LuaSpacePlatform
+---@param level number?
+---@return number
 local function effective_speed_km_per_second(platform, level)
   local speed = platform_speed_km_per_second(platform)
   return speed * (level and warp_multiplier(level) or 1)
@@ -76,22 +85,33 @@ end
 
 -- LuaSpacePlatform.weight is already expressed in kilograms. Prototype weight constants use
 -- grams internally, but applying that data-stage conversion here under-scales runtime loads.
+---@param platform LuaSpacePlatform
+---@return number
 local function platform_weight_kg(platform)
   return platform.weight
 end
 
+---@param platform LuaSpacePlatform
+---@return number
 local function support_watts_per_level(platform)
   return platform_weight_kg(platform) * SUPPORT_WATTS_PER_KG
 end
 
+---@param platform LuaSpacePlatform
+---@param level number
+---@return number
 local function support_watts(platform, level)
   return support_watts_per_level(platform) * level
 end
 
+---@param platform LuaSpacePlatform
+---@return number
 local function required_charge(platform)
   return platform_weight_kg(platform) * CHARGE_JOULES_PER_KG
 end
 
+---@param record WarpRecord
+---@return PowerBankState
 local function bank(record)
   if not record.bank then
     -- Drives from before the bank kept the reserve on the record.
@@ -101,14 +121,20 @@ local function bank(record)
   return record.bank
 end
 
+---@param record WarpRecord
+---@return number
 local function reserve(record)
   return bank(record).charge or 0
 end
 
+---@param record WarpRecord
+---@param joules number
 local function set_reserve(record, joules)
   bank(record).charge = joules
 end
 
+---@param platform LuaSpacePlatform
+---@return number?
 local function connection_margin(platform)
   local connection = platform.space_connection
   if not connection or connection.length <= 0 then
@@ -119,6 +145,9 @@ end
 
 -- LuaSpacePlatform.speed has no travel sign. Distance deltas are therefore the authoritative
 -- direction sample; retaining the last nonzero sign also bridges ticks where distance stalls.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@return number
 local function update_direction(record, platform)
   local distance = platform.distance
   if not distance then
@@ -138,6 +167,9 @@ end
 
 -- Warp changes normalized connection distance directly, bypassing Factorio's natural arrival
 -- handling. Keep the final 1,000 km unwarped so normal travel completes the endpoint transition.
+---@param platform LuaSpacePlatform
+---@param direction number
+---@return boolean
 local function endpoint_clear(platform, direction)
   local margin = connection_margin(platform)
   local distance = platform.distance
@@ -150,6 +182,8 @@ local function endpoint_clear(platform, direction)
   return distance < 1 - margin and distance > margin
 end
 
+---@param force LuaForce
+---@return boolean
 local function practical_researched(force)
   local technology = force.technologies[PRACTICAL_TECH]
   return technology ~= nil and technology.researched
@@ -157,6 +191,9 @@ end
 
 -- True when a condition is enabled, has a first signal, and holds on the summed red and green
 -- networks. A disabled or incomplete condition is never true.
+---@param record WarpRecord
+---@param condition WarpCondition
+---@return boolean
 local function condition_true(record, condition)
   if not condition or not condition.enabled or not condition.first_signal then
     return false
@@ -190,15 +227,21 @@ local function condition_true(record, condition)
   return first ~= second
 end
 
+---@param record WarpRecord
+---@return boolean
 local function activate_requested(record)
   return condition_true(record, record.activate)
 end
 
 -- The deactivate condition wins over the activate condition and the Engage button.
+---@param record WarpRecord
+---@return boolean
 local function deactivate_requested(record)
   return condition_true(record, record.deactivate)
 end
 
+---@param record WarpRecord
+---@param path string
 local function play_global_sound(record, path)
   local entity = record.entity
   if entity and entity.valid then
@@ -208,6 +251,7 @@ local function play_global_sound(record, path)
   end
 end
 
+---@param record WarpRecord
 local function reset_charge_sound(record)
   record.charge_sound_next_tick = nil
   record.charge_sound_step = nil
@@ -216,6 +260,8 @@ end
 
 -- Factorio cannot stop or retain runtime sounds. Half-second one-shots therefore emulate a
 -- loop and only select a new charge step at a file boundary, avoiding mid-waveform clicks.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
 local function update_charge_sound(record, platform)
   if record.state ~= "charging" then
     reset_charge_sound(record)
@@ -236,6 +282,7 @@ local function update_charge_sound(record, platform)
   record.charge_sound_next_tick = game.tick + CHARGE_SOUND_TICKS
 end
 
+---@param record WarpRecord
 local function reset_warp_background_sound(record)
   record.warp_sound_next_tick = nil
   record.warp_background_sound_index = nil
@@ -244,6 +291,7 @@ end
 
 -- The activation's last seconds fade in the end of the synthesized background loop. Segment
 -- 01 begins exactly when activation ends, then the two six-second phase-contiguous files alternate.
+---@param record WarpRecord
 local function start_warp_sound(record)
   reset_charge_sound(record)
   play_global_sound(record, WARP_ACTIVATION_SOUND)
@@ -251,6 +299,7 @@ local function start_warp_sound(record)
   record.warp_sound_next_tick = game.tick + WARP_ACTIVATION_SOUND_TICKS
 end
 
+---@param record WarpRecord
 local function update_warp_background_sound(record)
   if record.state ~= "warp" then
     reset_warp_background_sound(record)
@@ -273,6 +322,9 @@ local function update_warp_background_sound(record)
   record.warp_sound_next_tick = game.tick + WARP_BACKGROUND_TICKS
 end
 
+---@param record WarpRecord
+---@param power LuaEntity
+---@param disabled boolean?
 local function disable_power(record, power, disabled)
   disabled = disabled == true
   if record.power_options ~= nil or not record.power_idled or record.power_disabled ~= disabled then
@@ -285,11 +337,17 @@ local function disable_power(record, power, disabled)
   end
 end
 
+---@param record WarpRecord
+---@param ticks integer
+---@param reason string
 local function start_cooldown(record, ticks, reason)
   record.cooldown_until = math.max(record.cooldown_until or 0, game.tick + ticks)
   record.last_exit_reason = reason
 end
 
+---@param record WarpRecord
+---@param reason string?
+---@return boolean
 local function start_failed_activation(record, reason)
   local step = record.state == "charging" and record.charge_sound_step
   if not step then
@@ -304,6 +362,8 @@ local function start_failed_activation(record, reason)
   return true
 end
 
+---@param record WarpRecord
+---@param reason string
 local function exit_warp(record, reason)
   local was_warp = record.state == "warp"
   if was_warp then
@@ -340,6 +400,10 @@ end
 
 -- Every entry requirement except the reserve itself: charging may begin, or continue, only
 -- while these all hold.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@param direction number
+---@return boolean
 local function prerequisites_met(record, platform, direction)
   return practical_researched(platform.force)
     and platform.space_connection ~= nil
@@ -350,6 +414,10 @@ local function prerequisites_met(record, platform, direction)
     and game.tick >= record.cooldown_until
 end
 
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@param direction number
+---@return string?
 local function immediate_exit_reason(record, platform, direction)
   if deactivate_requested(record) then
     return "circuit-deactivate"
@@ -367,6 +435,8 @@ end
 -- (Warp.tick) with record.power_options, which these 10-tick updates set. The bank asks the
 -- network adaptively, so the drive takes what the ship can spare instead of its full demand at once.
 -- The reserve refills (and an engaged drive charges) at up to one warp level of support power.
+---@param platform LuaSpacePlatform
+---@return number
 local function refill_watts(platform)
   return support_watts_per_level(platform)
 end
@@ -374,6 +444,11 @@ end
 -- Hands a settled drive or detector bank to the engine (PowerBank.enter_direct) and snapshots the
 -- network's cumulative input counter so any later shortfall is caught accurately. Each platform has
 -- at most one drive, so POWER_NAME's input count on that network belongs to this drive alone.
+---@param record WarpRecord
+---@param store PowerBankState
+---@param power LuaEntity
+---@param need number
+---@param capacity number
 local function begin_direct(record, store, power, need, capacity)
   PowerBank.expected(store)
   PowerBank.enter_direct(store, power, need, capacity)
@@ -386,6 +461,8 @@ end
 
 -- Verifies a direct bank received what it assumed from its network's flow statistics, charging any
 -- shortfall to the store and waking the adaptive tick path.
+---@param record WarpRecord
+---@param power LuaEntity
 local function check_direct(record, power)
   local store = record.bank
   if not (store and store.direct) then
@@ -429,6 +506,12 @@ end
 
 -- What the interface asks for from the next tick on (PowerBank.tick options), reusing one table per
 -- record so 10-tick updates allocate nothing.
+---@param record WarpRecord
+---@param power LuaEntity
+---@param sink boolean?
+---@param capacity number
+---@param load number
+---@param max_draw number
 local function request_power(record, power, sink, capacity, load, max_draw)
   if record.power_disabled ~= false or record.power_idled then
     power.disabled_by_script = false
@@ -437,7 +520,7 @@ local function request_power(record, power, sink, capacity, load, max_draw)
   end
   local options = record.power_options_buf
   if not options then
-    options = {}
+    options = {capacity = capacity}
     record.power_options_buf = options
   end
   options.sink = sink or nil
@@ -459,6 +542,8 @@ local function request_power(record, power, sink, capacity, load, max_draw)
 end
 
 -- The average power delivered since the last update, in watts.
+---@param record WarpRecord
+---@return number
 local function sample_power(record)
   local delivered = PowerBank.delivered(bank(record))
   record.support_power = delivered
@@ -466,6 +551,8 @@ local function sample_power(record)
 end
 
 -- Experimental research uses the same private interface for the detector, which stores nothing.
+---@param record WarpRecord
+---@param power LuaEntity
 local function initialize_detector_mode(record, power)
   if record.power_mode ~= "experimental" then
     power.energy = 0
@@ -480,6 +567,8 @@ end
 -- Samples the detector's delivered power and keeps it asking adaptively for up to its maximum.
 -- Both modes share it: before Practical research for the research acceleration, afterwards for
 -- the Tachyon Science Boost while the drive is idle.
+---@param record WarpRecord
+---@param power LuaEntity?
 local function update_detector(record, power)
   if not power then
     record.detector_power_ratio = 0
@@ -492,6 +581,8 @@ local function update_detector(record, power)
   request_power(record, power, true, 0, 0, DETECTOR_MAX_POWER_WATTS)
 end
 
+---@param record WarpRecord
+---@param power LuaEntity?
 local function stop_detector(record, power)
   if power then
     disable_power(record, power, true)
@@ -502,6 +593,7 @@ end
 
 -- The Start and Stop buttons latch the detector; its conditions set and reset that latch while
 -- they hold, the stop condition taking precedence.
+---@param record WarpRecord
 local function update_detector_latch(record)
   if condition_true(record, record.detector_stop) then
     record.detector_on = false
@@ -518,6 +610,8 @@ local EMPTY_FILTER = {}
 local ASTEROID_FIND_FILTER = {type = "asteroid"}
 local ASTEROID_STRIP_FILTER = {type = "asteroid", area = nil}
 
+---@param surface LuaSurface
+---@param filter EntitySearchFilters
 local function destroy_asteroids(surface, filter)
   local asteroids = surface.find_entities_filtered(filter)
   for index = 1, #asteroids do
@@ -525,6 +619,9 @@ local function destroy_asteroids(surface, filter)
   end
 end
 
+---@param platform LuaSpacePlatform
+---@param surface LuaSurface
+---@param strip BoundingBox?
 local function clear_warp_asteroids(platform, surface, strip)
   platform.destroy_asteroid_chunks(EMPTY_FILTER)
   surface = surface or platform.surface
@@ -538,6 +635,9 @@ end
 
 -- At warp entry the activation shockwave sweeps the asteroids away instead: each vanishes the
 -- tick the ring's oval front reaches it.
+---@param platform LuaSpacePlatform
+---@param center MapPosition.struct
+---@param radius number
 local function sweep_warp_asteroids(platform, center, radius)
   local depth = radius * Shockwaves.ROUND_DEPTH
   local area = {{center.x - radius, center.y - depth}, {center.x + radius, center.y + depth}}
@@ -553,6 +653,12 @@ local function sweep_warp_asteroids(platform, center, radius)
   end
 end
 
+---@param record WarpRecord
+---@param left number
+---@param right number
+---@param top number
+---@param bottom number
+---@param has_foundation boolean?
 local function set_bounds_from_extents(record, left, right, top, bottom, has_foundation)
   record.lightning_bounds = {
     left = left - WARP_EFFECT_FIELD_MARGIN,
@@ -567,6 +673,8 @@ local function set_bounds_from_extents(record, left, right, top, bottom, has_fou
 end
 
 -- Cache occupied extents outside the 10-tick update so large platforms get a proportional field.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
 local function update_warp_effect_bounds(record, platform)
   local left
   local right
@@ -596,6 +704,8 @@ local function update_warp_effect_bounds(record, platform)
 end
 
 -- Rounds an expected number of starts per update up or down at random, keeping its average.
+---@param expected number
+---@return integer
 local function random_count(expected)
   local count = math.floor(expected)
   if math.random() < expected - count then
@@ -621,12 +731,15 @@ local STREAK_SPEC = {
   frame_speed = 1
 }
 
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
 local function render_warp_streaks(record, platform)
   local bounds = record.lightning_bounds
   if record.bounds_dirty or not bounds or not bounds.asteroid_strip then
     update_warp_effect_bounds(record, platform)
     bounds = record.lightning_bounds
   end
+  ---@cast bounds -nil
   local width = bounds.right - bounds.left
   local height = bounds.bottom - bounds.top
   local count = math.floor(width * height / WARP_STREAK_TILES)
@@ -646,6 +759,8 @@ local function render_warp_streaks(record, platform)
   end
 end
 
+---@param surface LuaSurface
+---@param position MapPosition
 local function strike(surface, position)
   -- execute_lightning rejects space-platform surfaces because their planet has no lightning
   -- generator. Direct creation is the engine-supported path also used by menu simulations.
@@ -656,6 +771,8 @@ end
 -- strike whose cloud is drawn at the entity position and whose bolt lands LIGHTNING_BOLT_LENGTH
 -- tiles south, so the cloud goes that far north of the landing point. The square root spreads
 -- landings evenly over the disc instead of crowding its centre.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
 local function render_warp_lightning(record, platform)
   local entity = record.entity
   if entity and entity.valid and math.random() < LIGHTNING_DRIVE_STRIKE_CHANCE then
@@ -669,6 +786,9 @@ local function render_warp_lightning(record, platform)
 end
 
 -- The smallest shockwave reach that covers the platform's foundation from the drive.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@return number
 local function shockwave_reach(record, platform)
   local bounds = record.lightning_bounds
   local center = record.entity.position
@@ -682,6 +802,7 @@ local function shockwave_reach(record, platform)
   end
   local sweep = farthest > 0 and math.min(SHOCKWAVE_MAX_REACH, Shockwaves.sweep_reach(farthest)) or 0
   local margin = WARP_EFFECT_FIELD_MARGIN
+  ---@cast bounds -nil
   local dx = math.max(center.x - bounds.left, bounds.right - center.x) - margin
   local dy = math.max(center.y - bounds.top, bounds.bottom - center.y) - margin
   local reach = math.sqrt(dx * dx + dy * dy)
@@ -693,6 +814,8 @@ local function shockwave_reach(record, platform)
   return math.max(SHOCKWAVE_REACHES[#SHOCKWAVE_REACHES], sweep)
 end
 
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
 local function render_warp_effect(record, platform)
   render_warp_streaks(record, platform)
   render_warp_lightning(record, platform)
@@ -701,6 +824,9 @@ end
 -- Entry spends 80 % of the full reserve (PowerBank.activate), retaining 20 % as support
 -- reserve. The bank's request then climbs to the support demand; support shortfall checks are
 -- deferred two updates while it does.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@return boolean
 local function enter_warp(record, platform)
   local charge = required_charge(platform)
   local buffer = Drive.ensure_power(record)
@@ -730,6 +856,7 @@ local function enter_warp(record, platform)
   return true
 end
 
+---@param record WarpRecord
 local function update_experimental(record)
   start_failed_activation(record, "research-revoked")
   if record.state == "warp" then
@@ -748,6 +875,10 @@ local function update_experimental(record)
   record.state = record.detector_power_ratio > 0.01 and "detecting" or "detector-offline"
 end
 
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@param direction number
+---@param charge_buffer LuaEntity
 local function update_active_warp(record, platform, direction, charge_buffer)
   check_direct(record, charge_buffer)
   local delivered_watts = sample_power(record)
@@ -830,6 +961,8 @@ local function update_active_warp(record, platform, direction, charge_buffer)
   -- natural travel, because Factorio advances the ordinary one-times speed itself.
   local connection = platform.space_connection
   local margin = connection_margin(platform)
+  -- Active warp has passed the endpoint and connection checks.
+  ---@cast connection -nil
   local extra_distance = direction * (warp_multiplier(level) - 1) * platform.speed
     * UPDATE_TICKS / connection.length
   local boundary = direction > 0 and 1 - margin or margin
@@ -844,6 +977,8 @@ local function update_active_warp(record, platform, direction, charge_buffer)
   end
 end
 
+---@param record WarpRecord
+---@param charge_buffer LuaEntity
 local function update_cooldown(record, charge_buffer)
   Drive.destroy_support(record)
   stop_detector(record, charge_buffer)
@@ -851,6 +986,9 @@ local function update_cooldown(record, charge_buffer)
   record.state = "cooldown"
 end
 
+---@param record WarpRecord
+---@param charge_buffer LuaEntity
+---@param reason string?
 local function reset_preparation(record, charge_buffer, reason)
   local failed_activation = start_failed_activation(record, reason)
   reset_charge_sound(record)
@@ -867,6 +1005,8 @@ end
 
 -- Effective operating mode of a drive: before Practical research the drive can only run as a
 -- tachyon detector; after it, the player chooses between "detector" (science boost) and "warp".
+---@param record WarpRecord
+---@return WarpMode
 local function effective_mode(record)
   local entity = record and record.entity
   if not entity or not entity.valid or not practical_researched(entity.force) then
@@ -877,6 +1017,8 @@ end
 
 -- Not engaged: the reserve stays empty, and the power interface serves the Tachyon Science Boost
 -- detector only while the drive is in detector mode and switched on.
+---@param record WarpRecord
+---@param charge_buffer LuaEntity
 local function update_idle(record, charge_buffer)
   reset_charge_sound(record)
   Drive.destroy_support(record)
@@ -897,6 +1039,7 @@ end
 
 -- Engaging pauses the detector. Its last sample is discarded, so detector energy delivered before
 -- this update is never credited to the warp reserve.
+---@param record WarpRecord
 local function begin_charging(record)
   record.state = "charging"
   PowerBank.delivered(bank(record))
@@ -908,6 +1051,10 @@ end
 -- condition, then continues on its own until warp entry. Interrupted preparation loses its
 -- accumulated reserve; reaching full charge must be one continuous final step after every other
 -- entry requirement is satisfied.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@param direction number
+---@param charge_buffer LuaEntity
 local function update_idle_or_charging(record, platform, direction, charge_buffer)
   local deactivate = deactivate_requested(record)
   if record.state ~= "charging" then
@@ -942,6 +1089,9 @@ local function update_idle_or_charging(record, platform, direction, charge_buffe
 end
 
 -- Charging progress, or detector power relative to its maximum, for the core overlays.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@return number
 local function visual_level(record, platform)
   if record.state == "detecting" then
     return (record.detector_power or 0) / DETECTOR_MAX_POWER_WATTS
@@ -952,6 +1102,10 @@ end
 
 -- Advances the drive's electrical and warp state. Returns false when the power interface could
 -- not be created, which skips this update's sound scheduling.
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@param direction number
+---@return boolean
 local function update_state(record, platform, direction)
   local practical = practical_researched(platform.force)
   record.practical_cached = practical
@@ -984,6 +1138,8 @@ local function update_state(record, platform, direction)
   return true
 end
 
+---@param record WarpRecord
+---@return boolean,LuaSpacePlatform?
 function Warp.update(record)
   local entity = record.entity
   if not entity or not entity.valid then
@@ -1021,6 +1177,8 @@ end
 -- growing activation shockwaves, drifting background anomalies smoothly south, and clearing
 -- asteroids while warp holds. Returns false once the drive is completely idle or on direct power,
 -- letting control.lua remove it from storage.active_drives.
+---@param record WarpRecord
+---@return boolean?
 function Warp.tick(record)
   local power = record.power
   local options = record.power_options
@@ -1036,7 +1194,10 @@ function Warp.tick(record)
     if not store.direct then
       PowerBank.tick(store, power, options)
       if PowerBank.ready_for_direct(store, options) then
-        begin_direct(record, store, power, PowerBank.direct_need(options),
+        -- ready_for_direct has checked that direct_need is non-nil.
+        local need = PowerBank.direct_need(options)
+        ---@cast need -nil
+        begin_direct(record, store, power, need,
           options.sink and 0 or options.capacity)
       end
     end
@@ -1060,6 +1221,7 @@ function Warp.tick(record)
       if record.asteroid_sweep then
         local center, radius, pending = Shockwaves.front(record)
         if center then
+          ---@cast radius -nil
           sweep_warp_asteroids(platform, center, radius)
           return true
         elseif pending then
@@ -1068,6 +1230,7 @@ function Warp.tick(record)
         record.asteroid_sweep = nil
       end
       local bounds = record.lightning_bounds
+      ---@cast surface LuaSurface
       clear_warp_asteroids(platform, surface, bounds and bounds.asteroid_strip)
       return true
     end
@@ -1078,6 +1241,9 @@ function Warp.tick(record)
     or record.anomalies ~= nil
 end
 
+---@param record WarpRecord
+---@param value number?
+---@return number
 function Warp.set_test_reserve(record, value)
   local store = bank(record)
   if value ~= nil then
@@ -1091,6 +1257,48 @@ function Warp.set_test_reserve(record, value)
   return store.charge or 0
 end
 
+---@class WarpSnapshot
+---@field mode WarpMode
+---@field practical boolean
+---@field travel_active boolean
+---@field clearance boolean
+---@field endpoint_blocked boolean
+---@field activate_active boolean
+---@field deactivate_active boolean
+---@field detector_start_active boolean
+---@field detector_stop_active boolean
+---@field detector_paused boolean
+---@field prerequisites_met boolean
+---@field speed_ready boolean
+---@field power_ready boolean
+---@field cooldown_ready boolean
+---@field mode_switch_blocker string?
+---@field detector_start_blocker string?
+---@field detector_stop_blocker string?
+---@field engage_blocker string?
+---@field disengage_blocker string?
+---@field location LuaSpaceLocationPrototype?
+---@field route_from LuaSpaceLocationPrototype?
+---@field route_to LuaSpaceLocationPrototype?
+---@field destination LuaSpaceLocationPrototype?
+---@field closest_endpoint LuaSpaceLocationPrototype?
+---@field remaining_km number?
+---@field endpoint_distance_km number
+---@field required_charge number
+---@field stored_charge number
+---@field charge_ratio number
+---@field speed number
+---@field effective_speed number
+---@field warp_boost number
+---@field support_required number
+---@field mass_kg number
+---@field demand_watts number
+---@field engine_level_limit number
+---@field outage_seconds number
+---@field cooldown_seconds number
+
+---@param record WarpRecord
+---@return WarpSnapshot?
 function Warp.snapshot(record)
   local entity = record.entity
   local platform = entity and entity.valid and entity.surface.platform
@@ -1196,6 +1404,9 @@ end
 --- Why the Engage button cannot start warp now, or nil when it can: already engaged, waiting
 -- for the switch to practical mode, held off by the deactivate condition, locked out, or
 -- missing a specific entry requirement (travel, speed, or endpoint clearance).
+---@param record WarpRecord
+---@param platform LuaSpacePlatform
+---@return string?
 function Warp.engage_blocker(record, platform)
   if record.state == "warp" then
     return "warp"
@@ -1221,6 +1432,9 @@ end
 
 --- Switches the drive's operating mode between "detector" and "warp". Blocked before Practical
 -- research (for "warp") and while charging or in warp. Returns whether the mode changed.
+---@param record WarpRecord
+---@param mode WarpMode
+---@return boolean
 function Warp.set_mode(record, mode)
   local entity = record and record.entity
   if not entity or not entity.valid or (mode ~= "warp" and mode ~= "detector") then
@@ -1252,6 +1466,8 @@ function Warp.set_mode(record, mode)
 end
 
 --- The Start buttons: latch the detector on for the next update. Returns whether it changed.
+---@param record WarpRecord
+---@return boolean
 function Warp.start_detector(record)
   if effective_mode(record) ~= "detector" or record.detector_on
       or condition_true(record, record.detector_stop) then
@@ -1263,6 +1479,8 @@ function Warp.start_detector(record)
 end
 
 --- The Stop buttons: latch the detector off for the next update. Returns whether it changed.
+---@param record WarpRecord
+---@return boolean
 function Warp.stop_detector(record)
   if not record.detector_on or condition_true(record, record.detector_start) then
     return false
@@ -1274,6 +1492,8 @@ end
 --- The large left button. Before Practical research it is Start tachyon detector; after it,
 -- Engage begins charging immediately rather than at the next 10-tick update, so the buildup hum
 -- answers the click. Returns whether the drive engaged.
+---@param record WarpRecord
+---@return boolean
 function Warp.engage(record)
   local entity = record.entity
   local platform = entity and entity.valid and entity.surface.platform
@@ -1296,6 +1516,8 @@ end
 --- The large right button. Before Practical research it is Stop tachyon detector; after it,
 -- Disengage abandons charging with the usual interrupted-activation lockout, or exits warp.
 -- Returns whether anything was disengaged.
+---@param record WarpRecord
+---@return boolean
 function Warp.disengage(record)
   local entity = record.entity
   local platform = entity and entity.valid and entity.surface.platform
@@ -1318,6 +1540,7 @@ function Warp.disengage(record)
   return false
 end
 
+---@param event {surface_index:integer,name:defines.events?,tile:LuaTilePrototype?,tiles:{position:TilePosition}[]?}
 function Warp.platform_tiles_changed(event)
   local surface = game.get_surface(event.surface_index)
   local platform = surface and surface.platform

@@ -44,6 +44,7 @@ for index = 1, 20 do
     "bte-warp-drive-failed-activation-%02d", index)
 end
 
+---@param message string
 local function fail(message)
   error("WARP_TEST_FAIL: " .. message)
 end
@@ -217,7 +218,7 @@ local function check_lab_accepts_every_pack()
 end
 
 local function check_research_queue_is_the_writable_path()
-  local force = game.forces.player
+  local force = game.forces["player"]
   local ok = pcall(function()
     force.current_research = TECHNOLOGY
   end)
@@ -246,7 +247,7 @@ script.on_init(function()
   check_research_queue_is_the_writable_path()
   check_warp_sounds()
 
-  local force = game.forces.player
+  local force = game.forces["player"]
   local platform = force.create_space_platform({
     name = "Warp API invariants",
     planet = "nauvis",
@@ -272,6 +273,7 @@ script.on_nth_tick(60, function()
   -- LuaSpacePlatform.speed is kilometres per tick; 1 therefore matches 60 km/s in the UI.
   platform.speed = 1
   local connection = platform.space_connection
+  if type(connection) == "string" then connection = prototypes.space_connection[connection] end
   local distance = platform.distance
   if not connection or not distance then
     return

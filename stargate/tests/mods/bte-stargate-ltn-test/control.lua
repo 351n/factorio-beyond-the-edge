@@ -14,16 +14,22 @@ local TIMEOUT = 30000
 -- Registers the LTN event handlers (below), from on_init and on_load.
 local register
 
+---@param message string
 local function fail(message)
   error("STARGATE_LTN_TEST_FAIL: " .. message)
 end
 
+---@param label string
+---@param actual unknown
+---@param expected unknown
 local function expect(label, actual, expected)
   if actual ~= expected then
     fail(label .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual))
   end
 end
 
+---@param name string
+---@return LuaSurface
 local function lab(name)
   local s = game.create_surface(name)
   s.generate_with_lab_tiles = true
@@ -32,25 +38,38 @@ local function lab(name)
   return s
 end
 
+---@param s LuaSurface
+---@param x number
+---@param from number?
+---@param to number?
 local function straight(s, x, from, to)
   for y = from, to, 2 do
     s.create_entity({name = "straight-rail", position = {x, y}, direction = defines.direction.north, force = "player"})
   end
 end
 
+---@param s LuaSurface
+---@param x number
+---@param mode string?
+---@param name string
+---@return LuaEntity
 local function gate(s, x, mode, name)
-  local g = s.create_entity({name = GATE, position = {x, 0}, force = "player", raise_built = true})
+  local g = assert(s.create_entity({name = GATE, position = {x, 0}, force = "player", raise_built = true}))
   remote.call("bte-stargate-test", "set_duplex", g.unit_number, true)
   remote.call("bte-stargate-test", "set_station", g.unit_number, mode)
   remote.call("bte-stargate-test", "set_name", g.unit_number, name)
   return g
 end
 
+---@param a LuaEntity
+---@param b LuaEntity
 local function connect(a, b)
   assert(remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number))
   assert(remote.call("bte-stargate-test", "set_enabled", a.unit_number, true))
 end
 
+---@param s LuaSurface
+---@param x number
 local function power(s, x)
   s.create_entity({name = "substation", position = {x - 10, -6}, force = "player"})
   local source = s.create_entity({name = "bte-stargate-test-power", position = {x - 12, -6}, force = "player"})
@@ -59,10 +78,13 @@ end
 
 -- A U-turn from the track out of a single-track gate at x 0 (lane x 1) round to the east and north
 -- into the next one's lane; returns that gate's x (as the runtime test's chain does). Used both ways.
+---@param s LuaSurface
+---@param from number?
+---@return number
 local function loop(s, from)
   from = from or 21
   straight(s, 1, 9, from)
-  local rail = s.find_entity("straight-rail", {1, from})
+  local rail = assert(s.find_entity("straight-rail", {1, from}))
   local tail
   for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
     local e = rail.get_rail_end(way)
@@ -82,7 +104,7 @@ local function loop(s, from)
         best, turn = extension, t
       end
     end
-    local built = s.create_entity({name = best.name, position = best.position, direction = best.direction, force = "player"})
+    local built = assert(s.create_entity({name = best.name, position = best.position, direction = best.direction, force = "player"}))
     for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
       local e = built.get_rail_end(way)
       local at = e.location.position
@@ -100,10 +122,14 @@ end
 -- A one-way right-hand loop for a `right`-mode gate at {gx, 0}: southbound out of its arrival lane
 -- (gx - 1) to `from`, U-turn east to northbound at gx + 25, then an S-jog west from y 85 into its
 -- departure lane (gx + 3). Returns the northbound lane x (gx + 25).
+---@param s LuaSurface
+---@param gx number
+---@param from number?
+---@return number
 local function rhd_loop(s, gx, from)
   local arrive, depart = gx - 1, gx + 3
   straight(s, arrive, 9, from)
-  local rail = s.find_entity("straight-rail", {arrive, from})
+  local rail = assert(assert(s.find_entity("straight-rail", {arrive, from})))
   local tail
   for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
     local e = rail.get_rail_end(way)
@@ -111,6 +137,7 @@ local function rhd_loop(s, gx, from)
       tail = e
     end
   end
+  ---@param want fun(direction:defines.direction,goal:defines.direction):number?
   local function step_turn(want)
     local best, score
     for _, ext in pairs(tail.get_rail_extensions("rail")) do
@@ -121,7 +148,7 @@ local function rhd_loop(s, gx, from)
         end
       end
     end
-    local built = s.create_entity({name = best.name, position = best.position, direction = best.direction, force = "player"})
+    local built = assert(s.create_entity({name = best.name, position = best.position, direction = best.direction, force = "player"}))
     for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
       local e = built.get_rail_end(way)
       local at = e.location.position
@@ -142,7 +169,7 @@ local function rhd_loop(s, gx, from)
   end
   local up = tail.location.position.x
   straight(s, up, 85, tail.location.position.y - 1)
-  rail = s.find_entity("straight-rail", {up, 85})
+  rail = assert(s.find_entity("straight-rail", {up, 85}))
   for _, way in pairs({defines.rail_direction.front, defines.rail_direction.back}) do
     local e = rail.get_rail_end(way)
     if e.location.direction == defines.direction.north then
@@ -170,9 +197,18 @@ end
 
 -- An LTN stop on `network` with a constant combinator on its input sending `signals`, on the side
 -- away from the track at x 1.
+---@param s LuaSurface
+---@param position MapPosition
+---@param direction defines.direction
+---@param name string
+---@param network integer?
+---@param signals [string,string,integer][]
+---@param lane number?
+---@return LuaEntity
 local function ltn_stop(s, position, direction, name, network, signals, lane)
   local stop = s.create_entity({name = "logistic-train-stop", position = position, direction = direction,
     force = "player", raise_built = true})
+  assert(stop)
   stop.backer_name = name
   local input = s.find_entities_filtered({name = "logistic-train-stop-input", position = stop.position, radius = 3})[1]
   if not input then
@@ -180,7 +216,10 @@ local function ltn_stop(s, position, direction, name, network, signals, lane)
   end
   local combinator = s.create_entity({name = "constant-combinator", position = {input.position.x + (input.position.x < (lane or 1) and -2 or 2), input.position.y},
     force = "player"})
-  local section = combinator.get_or_create_control_behavior().get_section(1)
+  assert(combinator)
+  local behavior = combinator.get_or_create_control_behavior()
+  ---@cast behavior LuaConstantCombinatorControlBehavior
+  local section = assert(behavior.get_section(1))
   -- This LTN's default network is none (0).
   signals[#signals + 1] = {"virtual", "ltn-network-id", network}
   for i, signal in ipairs(signals) do
@@ -195,6 +234,9 @@ local south, north = defines.direction.south, defines.direction.north
 
 -- Signals both ways across the track at `y`: LTN looks for a path from the depot to the provider only
 -- beyond the train's own block.
+---@param s LuaSurface
+---@param y number?
+---@param lane number?
 local function signals(s, y, lane)
   lane = lane or 1
   s.create_entity({name = "rail-signal", position = {lane - 1.5, y}, direction = north, force = "player"})
@@ -203,19 +245,28 @@ end
 
 -- Locomotive, `wagons` cargo wagons (default 1), and (unless `single_headed`) a rear locomotive,
 -- heading south (or north with `northwards`) for `depot` on track `lane`.
+---@param s LuaSurface
+---@param depot string?
+---@param lane number?
+---@param y number?
+---@param northwards boolean?
+---@param wagons integer?
+---@param single_headed boolean?
+---@return LuaEntity
 local function train(s, depot, lane, y, northwards, wagons, single_headed)
   lane, y, wagons = lane or 1, y or 290, wagons or 1
+  ---@type defines.direction, defines.direction, number
   local ahead, behind, step = south, north, -7
   if northwards then
     ahead, behind, step = north, south, 7
   end
-  local loco = s.create_entity({name = "locomotive", position = {lane, y}, direction = ahead, force = "player"})
+  local loco = assert(s.create_entity({name = "locomotive", position = {lane, y}, direction = ahead, force = "player"}))
   for i = 1, wagons do
     s.create_entity({name = "cargo-wagon", position = {lane, y + i * step}, direction = ahead, force = "player"})
   end
   loco.get_fuel_inventory().insert({name = "nuclear-fuel", count = 3})
   if not single_headed then
-    local back = s.create_entity({name = "locomotive", position = {lane, y + (wagons + 1) * step}, direction = behind, force = "player"})
+    local back = assert(s.create_entity({name = "locomotive", position = {lane, y + (wagons + 1) * step}, direction = behind, force = "player"}))
     back.get_fuel_inventory().insert({name = "nuclear-fuel", count = 3})
   end
   loco.train.get_schedule().add_record({station = depot, wait_conditions = {{type = "inactivity", ticks = 120}}})
@@ -257,6 +308,11 @@ local function multi_hop()
     want = "LTN depot > LTN provider > LTN gate A > LTN gate B2 > LTN requester > LTN gate C > LTN gate B1"}
 end
 
+---@param name string?
+---@param key string?
+---@param item string?
+---@param network integer?
+---@return DispatcherCase
 local function advanced(name, key, item, network)
   key, item, network = key or "", item or "stone", network or 2
   local home, away = lab("bte-ltn-" .. key .. "home"), lab("bte-ltn-" .. key .. "away")
@@ -387,7 +443,7 @@ end
 script.on_init(function()
   for _, name in pairs({"bte-stargate-experimental-gates", "bte-stargate-duplex", "bte-stargate-rail-transit",
       "bte-stargate-double-track", "bte-stargate-multiple-gates", "bte-stargate-unlimited"}) do
-    game.forces.player.technologies[name].researched = true
+    game.forces["player"].technologies[name].researched = true
   end
   -- Each train is sent once LTN has read the stops: one it saw arrive before then would never count
   -- as parked.
@@ -400,6 +456,8 @@ script.on_init(function()
   register()
 end)
 
+---@param train LuaTrain
+---@return string
 local function stations(train)
   local list = {}
   for _, record in pairs(train.get_schedule().get_records() or {}) do
@@ -411,6 +469,8 @@ local function stations(train)
 end
 
 -- The case whose depot, provider, or requester is the stop with unit number `id`.
+---@param id integer
+---@return DispatcherCase?
 local function case_of(id)
   for _, case in pairs(storage.cases) do
     for _, stop in pairs({case.depot, case.provider, case.requester}) do
@@ -423,6 +483,7 @@ end
 
 register = function()
   script.on_event(remote.call(LTN, "on_dispatcher_updated"), function(event)
+    ---@cast event {deliveries:table<integer,{train:LuaTrain,to_id:integer}>,new_deliveries:integer[]}
     -- A train waiting in limbo between two gates still carries its delivery: LTN sees it there.
     for _, delivery in pairs(event.deliveries) do
       local front = delivery.train and delivery.train.valid and delivery.train.front_stock
@@ -450,6 +511,7 @@ register = function()
     end
   end)
   script.on_event(remote.call(LTN, "on_dispatcher_no_train_found"), function(event)
+    ---@cast event {to_id:integer}
     local case = case_of(event.to_id)
     if case then
       case.no_train = serpent.line(event):sub(1, 300)
@@ -460,6 +522,7 @@ register = function()
     storage.completed = (storage.completed or 0) + 1
   end)
   script.on_event(remote.call(LTN, "on_delivery_failed"), function(event)
+    ---@cast event {to_id:integer}
     local lost = storage.cases[4]
     if lost.destroyed and not lost.failed then
       lost.failed = game.tick
@@ -470,6 +533,7 @@ register = function()
 end
 script.on_load(register)
 
+---@return string
 local function report()
   local where = {}
   for _, train in pairs(game.train_manager.get_trains({})) do
@@ -552,7 +616,9 @@ script.on_event(defines.events.on_tick, function(event)
           end
           local comb = case.requester.surface.find_entities_filtered({name = "constant-combinator", position = case.requester.position, radius = 6})[1]
           if comb then
-            comb.get_control_behavior().get_section(1).clear_slot(1)
+            local behavior = comb.get_control_behavior()
+            ---@cast behavior LuaConstantCombinatorControlBehavior
+            behavior.get_section(1).clear_slot(1)
           end
         elseif (train.station == case.depot or train.station == case.start_depot) and case.reached and (case ~= lost or lost.replaced) then
           case.returned = case.returned or game.tick

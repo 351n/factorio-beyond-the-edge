@@ -4,6 +4,8 @@ local Gate = require("scripts.gate")
 local Transfer = require("scripts.transfer")
 local Riders = {}
 
+---@param entry GateCar
+---@param to integer
 local function track(entry, to)
   local rider = entry.rider
   if not (rider and rider.character.valid) then return end
@@ -20,6 +22,8 @@ function Riders.rebuild()
 end
 
 -- Rolling stock seats only a driver. Remote drivers are controllers, not characters to transport.
+---@param car LuaEntity
+---@return LuaEntity?
 function Riders.eject(car)
   local driver = car.get_driver()
   if not driver then return end
@@ -35,6 +39,11 @@ function Riders.eject(car)
   return driver
 end
 
+---@param entry GateCar
+---@param car LuaEntity
+---@param record StargateRecord
+---@param to integer
+---@param delay integer
 function Riders.board(entry, car, record, to, delay)
   for _, player in pairs(game.connected_players) do
     if player.opened == car then
@@ -57,8 +66,12 @@ end
 
 -- Changing controllers raises events immediately. Ignore our own changes during the one-tick
 -- surface hop (as in Transfer.arrive). Never take a player out of remote view to start a shot.
+---@param entry GateCar
+---@param gate LuaEntity
+---@param tick integer
 function Riders.show(entry, gate, tick)
   local rider = entry.rider
+  ---@cast rider -nil
   local player = rider.player and game.get_player(rider.player)
   local character = rider.character
   if not (player and player.valid and player.connected and character.valid and gate.valid) then return end
@@ -75,6 +88,10 @@ function Riders.show(entry, gate, tick)
   storage.rail_showing = nil
 end
 
+---@param entry GateCar
+---@param surface LuaSurface?
+---@param position MapPosition?
+---@param car LuaEntity?
 function Riders.land(entry, surface, position, car)
   local rider = entry.rider
   if not rider then return end
@@ -83,7 +100,7 @@ function Riders.land(entry, surface, position, car)
   if rider.player then storage.rail_viewers[rider.player] = nil end
   entry.rider = nil
   local player = rider.player and game.get_player(rider.player)
-  if character.valid and surface then
+  if character.valid and surface and position then
     character.teleport(position, surface)
     if not car then
       local gate = Gate.portal_at(surface, character.position)
@@ -99,6 +116,8 @@ function Riders.land(entry, surface, position, car)
   if car and car.valid and character.valid then car.set_driver(character) end
 end
 
+---@param entry GateCar
+---@param car LuaEntity
 function Riders.release(entry, car)
   if entry.rider then Riders.land(entry, car.surface, car.position, car) end
   if not entry.watchers then return end
@@ -110,6 +129,8 @@ end
 
 -- An independently destroyed parking clone still has a working exit. Keep the unseated rider
 -- inside the arrival zone without immediately taking the reverse trip.
+---@param entry GateCar
+---@param target StargateRecord
 function Riders.recover(entry, target)
   if not entry.rider then return end
   local character = entry.rider.character
@@ -120,6 +141,7 @@ end
 -- End our camera before disconnect so the engine logs out the rider with its character. The
 -- queue still owns that character and seats it on arrival, even if nobody is watching. A return
 -- before release finds the same entry by character unit number in reshow().
+---@param event EventData.on_pre_player_left_game
 function Riders.disconnect(event)
   local index = event.player_index
   local entry = storage.rail_viewers and storage.rail_viewers[index]
@@ -133,6 +155,8 @@ function Riders.disconnect(event)
   end
 end
 
+---@param event {player_index:integer,name:defines.events}
+---@return boolean
 function Riders.reshow(event)
   local index = event.player_index
   if storage.rail_showing == index then return true end

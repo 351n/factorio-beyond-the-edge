@@ -1,3 +1,11 @@
+---@class LabShot
+---@field name string
+---@field surface string
+---@field s number
+---@field alt boolean?
+---@field cam number[]
+---@field moves [number,number,number[]][]?
+
 -- Space Lab demo (v3): the shots, in order.
 --   s        seconds the shot lasts
 --   surface  "demo" (the demo platform built by build.lua) or a surface name (Stargazer: platform-8)
@@ -7,7 +15,8 @@
 --   alt      false hides alt-mode icons
 -- Cards are drawn at the top of the frame in the edit, so a scene sits centred a little low; on
 -- Stargazer the credits take the right third, so the outro subject sits at x + 10 / zoom.
-return {
+---@type {shots:LabShot[]}
+local sequence = {
   shots = {
     -- The Growth Facility up close: the title.
     {name = "gf-hero", s = 9, surface = "demo", alt = false, cam = {60.5, 1, 1.6}},
@@ -36,3 +45,4 @@ return {
     {name = "outro", s = 32, surface = "platform-8", cam = {-53 + 10 / 0.6, 102, 0.6}},
   },
 }
+return sequence

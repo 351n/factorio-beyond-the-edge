@@ -1,3 +1,15 @@
+---@class LtnDelivery
+---@field train LuaTrain
+---@field from_id integer?
+---@field to_id integer?
+---@field surface_connections {entity1:LuaEntity,entity2:LuaEntity}[]?
+
+---@class LtnEvent
+---@field train_id integer
+---@field train LuaTrain
+---@field new_deliveries integer[]
+---@field deliveries table<integer,LtnDelivery>
+
 -- Optional LTN (Logistic Train Network) support: paired station gates carry LTN deliveries between
 -- surfaces, also through chains of gates. How it works and why: docs/logistic-trains.md.
 local Routes = require("scripts.routes")
@@ -12,6 +24,8 @@ local ALL_NETWORKS = -1
 -- LTN's mark for temporary stops it cleans up on depot reset (`not_at_station` + `time` with `or`),
 -- naming the gate itself so the first condition is false while standing at the gate and a fast train
 -- reaching the hidden stop between 3-tick checks stays bound to it until taken.
+---@param gate_name string
+---@return WaitCondition[]
 local function wait_for(gate_name)
   return {
     {type = "not_at_station", station = gate_name},
@@ -19,6 +33,7 @@ local function wait_for(gate_name)
   }
 end
 
+---@return boolean
 local function available()
   return Ltn.active and remote.interfaces[LTN] ~= nil
 end
@@ -37,6 +52,8 @@ end
 
 -- Syncs LTN's surface connections with the shared routing graph: one connection per reachable pair
 -- of surfaces of the same force, skipped completely until `graph.revision` advances.
+---@param graph GateGraph
+---@param force_update boolean?
 function Ltn.sync(graph, force_update)
   if not available() then
     return
@@ -90,6 +107,9 @@ end
 
 -- Adds a route's departure gates as temporary stops at `index`, in the order the train meets them,
 -- redirecting the train to the first gate when inserting at its active destination.
+---@param schedule LuaSchedule
+---@param index integer
+---@param route GateRouteLink[]
 local function add_stops(schedule, index, route)
   local records = Routes.records(route, wait_for)
   for i = #records, 1, -1 do
@@ -102,6 +122,11 @@ local function add_stops(schedule, index, route)
 end
 
 -- All stops matching the train's home depot record on `surface_index` (fast-pathed when parked there).
+---@param train LuaTrain
+---@param schedule LuaSchedule
+---@param surface_index integer
+---@param force LuaForce
+---@return string?,LuaEntity[]?
 local function depot_stops(train, schedule, surface_index, force)
   local first = schedule.get_record({schedule_index = 1})
   local name = first and first.station
@@ -120,6 +145,8 @@ local function depot_stops(train, schedule, surface_index, force)
   return name, stops
 end
 
+---@param delivery LtnDelivery
+---@return boolean
 local function ours(delivery)
   for _, connection in pairs(delivery.surface_connections or {}) do
     local e1, e2 = connection.entity1, connection.entity2
@@ -133,6 +160,8 @@ end
 -- Routes one new delivery: looks up provider and requester in O(1) by unit_number (no on_stops_updated
 -- subscription needed), handles trains that already reached a same-surface provider before LTN raised
 -- on_dispatcher_updated, and inserts each cross-surface leg's gates from the back forward.
+---@param delivery LtnDelivery
+---@param graph GateGraph
 local function route_delivery(delivery, graph)
   local train = delivery.train
   if not (train and train.valid and ours(delivery)) then
@@ -160,6 +189,7 @@ local function route_delivery(delivery, graph)
   if r_type ~= "requester" then
     return
   end
+  ---@cast r_index -nil
   local schedule = train.get_schedule()
   local depot_name, depots = depot_stops(train, schedule, here, force)
   if requester.surface_index ~= here and depots and #depots > 0 then
@@ -185,6 +215,7 @@ local function route_delivery(delivery, graph)
   end
 end
 
+---@param event LtnEvent
 function Ltn.on_dispatcher_updated(event)
   local new_deliveries = event.new_deliveries
   if not (new_deliveries and next(new_deliveries)) then
@@ -203,6 +234,7 @@ end
 -- When `ltn-dispatcher-requester-delivery-reset` is enabled, LTN resets the train's schedule as it
 -- leaves the requester (stripping return gate stops before raising on_delivery_completed). Re-adds
 -- the return route to the train's home depot surface whenever that stripped it.
+---@param event LtnEvent
 function Ltn.on_delivery_completed(event)
   local data = storage.ltn
   local home = data and data.homes and data.homes[event.train_id]
@@ -242,6 +274,7 @@ function Ltn.on_delivery_completed(event)
   end
 end
 
+---@param event LtnEvent
 function Ltn.on_delivery_failed(event)
   local data = storage.ltn
   if data and data.homes and event.train_id then
@@ -249,6 +282,11 @@ function Ltn.on_delivery_failed(event)
   end
 end
 
+---@param candidates integer[]
+---@param clone LuaEntity
+---@param car LuaEntity
+---@param neighbours LuaEntity[]
+---@return boolean
 function Ltn.parked(candidates, clone, car, neighbours)
   if not available() then
     return false
@@ -298,6 +336,8 @@ end
 -- A parked carriage came out of limbo as `clone`: what LTN knows of it follows. The delivery rides
 -- the transfer's first carriage, the one handed it in parked, so LTN still counts it as on
 -- its way while the whole train waits between the gates and sends no other train.
+---@param car LuaEntity
+---@param clone LuaEntity
 function Ltn.released(car, clone)
   if not available() then
     return
@@ -313,6 +353,7 @@ function Ltn.released(car, clone)
   end
 end
 
+---@param train LuaTrain
 function Ltn.arrived(train)
   if not (available() and train.valid) then
     return

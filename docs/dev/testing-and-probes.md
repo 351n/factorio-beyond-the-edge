@@ -88,7 +88,7 @@ Use `FACTORIO_BIN` for every test runner and `FACTORIO_DATA` for `node render.mj
 
 ## LuaLS and Factorio types
 
-See [Lua static type checking](lua-static-checking.md) for the shared [setup](lua-static-checking.md#setup), [current check](lua-static-checking.md#run-the-current-check), and [coverage by mod](lua-static-checking.md#coverage-by-mod). The generated types come from the installed game's API documentation. Static checks complement the prototype dumps and runtime tests.
+The Factorio test runners start with [Lua static type checking](lua-static-checking.md). The generated types come from the installed game's API documentation. Run `./tests/run-all-tests.sh` to check Lua once before the game and browser suites.
 
 ## Local Factorio and Mod References
 

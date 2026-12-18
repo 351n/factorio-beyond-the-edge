@@ -1,3 +1,11 @@
+-- The window owns these pickers and their tags. Other choose-element buttons
+-- may hold a prototype name rather than a signal.
+---@class GateControl : LuaGuiElement
+---@field elem_value SignalID?
+---@field tags {key:string,signal:string,use:string,ids:integer[]}
+
+---@alias GateView table<string,LuaGuiElement>
+
 -- Paired gate controls and circuit readbacks. One window per player; storage.open_gui[player_index]
 -- is the local gate. All edits go through the same checks as the simulation.
 -- A gate's station is a hidden train stop that trains never stop at, so its train stop window is never
@@ -64,6 +72,8 @@ for _, key in ipairs(Circuits.keys) do
 end
 
 -- The window. Saves from before it stopped attaching to the train stop window may still hold it there.
+---@param player LuaPlayer
+---@return LuaGuiElement?
 local function window_of(player)
   return player.gui.screen[WINDOW] or player.gui.relative[WINDOW]
 end
@@ -72,6 +82,8 @@ function Gui.init_storage()
   storage.open_gui = storage.open_gui or {}
 end
 
+---@param text string
+---@return integer
 local function clamp_constant(text)
   local value = tonumber(text)
   if not value then
@@ -82,12 +94,17 @@ end
 
 -- A gate's name as every caption shows it: cyan and bold. The destination drop-down lists plain names.
 -- `colour_only` keeps the caption's own font, for the header's large bold line.
+---@param r StargateRecord
+---@param colour_only boolean?
+---@return string
 local function label(r, colour_only)
   if colour_only then return "[color=#5ee0ff]" .. r.name .. "[/color]" end
   return "[font=default-bold][color=#5ee0ff]" .. r.name .. "[/color][/font]"
 end
 
 -- A signal count as the game prints it on a slot: 1234, 12.3k, 4.5M.
+---@param n number
+---@return string?
 local function short_count(n)
   local size = math.abs(n)
   if size < 1000 then return tostring(n) end
@@ -99,14 +116,21 @@ local function short_count(n)
   end
 end
 
+---@param seconds number
+---@return string
 local function clock(seconds)
   return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
+---@param key string?
+---@param ... Any?
+---@return LocalisedString
 local function text(key, ...)
   return {"bte-stargate-gui." .. key, ...}
 end
 
+---@param record StargateRecord
+---@return boolean
 local function double_mode(record)
   return record.railway == "right" or record.railway == "left"
 end
@@ -119,11 +143,18 @@ local TONES = {
 }
 
 -- No pole reaches the gate's capacitor, so it cannot charge or send. A receiver needs no power.
+---@param record StargateRecord
+---@return boolean
 local function off_grid(record)
   local unit = record and record.capacitor
   return unit ~= nil and unit.valid and not unit.is_connected_to_electric_network()
 end
 
+---@param record StargateRecord
+---@param partner StargateRecord?
+---@param reason string?
+---@param signals table<string,number>
+---@return string,string,LocalisedString
 local function status(record, partner, reason, signals)
   if not record.link then
     if record.receiving or Gate.locked(record) or (storage.veil_fades or {})[record.unit_number] then
@@ -133,6 +164,7 @@ local function status(record, partner, reason, signals)
       return "waiting", "cooling", text("cooling-detail")
     end
     if reason == "status-frozen" then
+      ---@cast partner -nil
       return "bad", "status-off", text("frozen-gate", label(record.entity.frozen and record or partner))
     end
     if off_grid(record) then return "bad", "status-no-power", text("no-power-detail", label(record)) end
@@ -166,6 +198,11 @@ local function status(record, partner, reason, signals)
   return "good", "status-open", text("sending-detail", record.inbound or 0, partner.inbound or 0)
 end
 
+---@param view GateView
+---@param record StargateRecord
+---@param partner StargateRecord?
+---@param reason string?
+---@param signals table<string,number>
 local function refresh_header(view, record, partner, reason, signals)
   local tone, headline, activity = status(record, partner, reason, signals)
   view.bte_stargate_title.caption = text("title", label(record, true))
@@ -213,6 +250,9 @@ local function refresh_header(view, record, partner, reason, signals)
   view.bte_stargate_time.caption = time or ""
 end
 
+---@param element LuaGuiElement
+---@param name string
+---@return LuaGuiElement?
 local function find(element, name)
   if element.name == name then
     return element
@@ -225,6 +265,8 @@ local function find(element, name)
   end
 end
 
+---@param target StargateRecord
+---@return LocalisedString
 local function busy_reason(target)
   local partner = Gate.partner(target)
   if target.link and partner then return text("busy-with", label(target), label(partner)) end
@@ -233,6 +275,8 @@ end
 
 -- Factorio disables a whole drop-down, not individual entries. Mark unavailable gates
 -- in the list. They can still be selected; activation waits until they are free.
+---@param dropdown LuaGuiElement
+---@param record StargateRecord
 local function fill_partners(dropdown, record)
   local candidates = Gate.candidates(record)
   local parts, busy = {}, {}
@@ -259,6 +303,8 @@ end
 
 -- `value` watts as the game writes power: three significant figures and an SI prefix.
 local PREFIXES = {"", "k", "M", "G", "T"}
+---@param value number
+---@return LocalisedString
 local function watts(value)
   local index = 1
   while value >= 999.5 and index < #PREFIXES do
@@ -268,6 +314,9 @@ local function watts(value)
   return {"bte-stargate-gui.watts", string.format("%." .. digits .. "f", value), PREFIXES[index]}
 end
 
+---@param view GateView
+---@param side string
+---@param record StargateRecord?
 local function endpoint(view, side, record)
   local prefix = "bte_stargate_" .. side .. "_"
   view[prefix .. "row"].visible = record ~= nil
@@ -284,6 +333,8 @@ local function endpoint(view, side, record)
   bar.tooltip, energy.tooltip = tip, tip
 end
 
+---@param element LuaGuiElement
+---@param view GateView
 local function index_elements(element, view)
   if element.name ~= "" then
     view[element.name] = element
@@ -293,6 +344,8 @@ local function index_elements(element, view)
   end
 end
 
+---@param window LuaGuiElement
+---@return GateView?
 local function view_from_frame(window)
   if not window or window.tags.layout_version ~= LAYOUT_VERSION then
     return nil
@@ -307,16 +360,23 @@ local function view_from_frame(window)
   return view
 end
 
+---@param a SignalID|PrototypeWithQuality|string|nil
+---@param b SignalID?
+---@return boolean
 local function signals_equal(a, b)
+  ---@cast a SignalID?
   if (a == nil) ~= (b == nil) then
     return false
   end
   if not a then
     return true
   end
+  ---@cast b -nil
   return (a.type or "item") == (b.type or "item") and a.name == b.name and (a.quality or "normal") == (b.quality or "normal")
 end
 
+---@param player LuaPlayer
+---@param scroll LuaGuiElement?
 local function update_scroll_height(player, scroll)
   if scroll and scroll.valid then
     scroll.style.maximal_height = math.max(200, math.floor(player.display_resolution.height / player.display_scale - PREVIEW_SIZE - 136))
@@ -326,12 +386,18 @@ end
 local open
 
 -- Syncs a signal picker of the read or address rows and its corner value (blank without one).
+---@param view GateView
+---@param key string?
+---@param signal SignalID?
+---@param value number?
 local function show_signal(view, key, signal, value)
   local button = view["bte_stargate_signal_" .. key]
   if not signals_equal(button.elem_value, signal) then button.elem_value = signal end
   view["bte_stargate_count_" .. key].caption = signal and value and short_count(value) or ""
 end
 
+---@param player LuaPlayer
+---@param record StargateRecord
 local function refresh(player, record)
   local window = window_of(player)
   if not window then
@@ -378,7 +444,7 @@ local function refresh(player, record)
   else
     notice.visible = false
   end
-  view.bte_stargate_hazard.parent.visible = settings.global["bte-stargate-deadly-kawoosh"].value
+  view.bte_stargate_hazard.parent.visible = settings.global["bte-stargate-deadly-kawoosh"].value == true
   local circuits = Progression.has(force, "circuit-control")
   view.bte_stargate_circuit_body.visible = circuits
   local target = Gate.address(record)
@@ -388,6 +454,7 @@ local function refresh(player, record)
   view.bte_stargate_circuit_status.tooltip = not circuits and text("need-circuit") or ""
   view.bte_stargate_circuit_light.sprite = wired and "utility/status_working" or "utility/status_inactive"
   view.bte_stargate_circuit_notice.visible = busy == true
+  ---@cast target -nil
   if busy then view.bte_stargate_circuit_notice.caption = busy_reason(target) end
   local addressed = Circuits.addressed(record)
   view.bte_stargate_address_use.enabled = circuits
@@ -444,6 +511,7 @@ local function refresh(player, record)
   end
 end
 
+---@param player LuaPlayer
 local function close(player)
   for _, root in pairs({player.gui.screen, player.gui.relative}) do
     if root[WINDOW] then
@@ -453,10 +521,16 @@ local function close(player)
   storage.open_gui[player.index] = nil
 end
 
+---@param parent LuaGuiElement
+---@param key string?
 local function heading(parent, key)
   parent.add({type = "label", style = "heading_2_label", caption = {"bte-stargate-gui." .. key}})
 end
 
+---@param parent LuaGuiElement
+---@param name string
+---@param width integer
+---@return LuaGuiElement
 local function detail(parent, name, width)
   local text = parent.add({type = "label", name = "bte_stargate_" .. name})
   text.style.single_line = false
@@ -464,6 +538,8 @@ local function detail(parent, name, width)
   return text
 end
 
+---@param window LuaGuiElement
+---@param entity LuaEntity
 local function header(window, entity)
   local frame = window.add({type = "frame", name = "bte_stargate_header", direction = "horizontal",
     style = "inside_shallow_frame_with_padding"})
@@ -494,6 +570,7 @@ local function header(window, entity)
   detail(main, "last_shutdown", SUMMARY_WIDTH).style.font_color = {0.8, 0.8, 0.8}
 end
 
+---@param parent LuaGuiElement
 local function energy_panel(parent)
   heading(parent, "stored-energy")
   parent.add({type = "checkbox", name = "bte_stargate_keep_charged", state = false,
@@ -513,6 +590,8 @@ end
 
 -- Selector and, in station mode, the chosen layout drawn from above with which way trains
 -- run on each track. The window is rebuilt when the mode changes (open() / refresh()).
+---@param parent LuaGuiElement
+---@param record StargateRecord
 local function station_panel(parent, record)
   heading(parent, "station")
   local row = parent.add({type = "flow", direction = "horizontal"})
@@ -538,6 +617,11 @@ local function station_panel(parent, record)
 end
 
 -- A signal picker with the signal's current value in its corner, as on a roboport.
+---@param parent LuaGuiElement
+---@param name string
+---@param count_name string?
+---@param tags Tags?
+---@return LuaGuiElement
 local function signal_button(parent, name, count_name, tags)
   local button = parent.add({type = "choose-elem-button", name = name, elem_type = "signal", tags = tags})
   local corner = button.add({type = "flow", direction = "vertical", ignored_by_interaction = true})
@@ -550,6 +634,11 @@ local function signal_button(parent, name, count_name, tags)
 end
 
 -- A label aligned right beside a signal picker, as the roboport's statistics.
+---@param parent LuaGuiElement
+---@param key string?
+---@param caption LocalisedString
+---@param tags Tags?
+---@return LuaGuiElement
 local function signal_row(parent, key, caption, tags)
   local row = parent.add({type = "flow", direction = "horizontal"})
   row.style.vertical_align = "center"
@@ -560,6 +649,8 @@ local function signal_row(parent, key, caption, tags)
   return row
 end
 
+---@param parent LuaGuiElement
+---@return LuaGuiElement
 local function circuit_panel(parent)
   local panel = parent.add({type = "flow", direction = "vertical"})
   panel.style.width = CIRCUIT_WIDTH
@@ -613,6 +704,8 @@ local function circuit_panel(parent)
   return panel
 end
 
+---@param player LuaPlayer
+---@param record StargateRecord
 open = function(player, record)
   close(player)
   local entity = record.entity
@@ -699,12 +792,19 @@ open = function(player, record)
   refresh(player, record)
 end
 
+---@param player_index integer
+---@return StargateRecord?
 local function shown(player_index)
   local id = storage.open_gui[player_index]
   return id and Gate.get(id)
 end
 
 -- Writes the circuit condition from a signal, comparator index, and constant text.
+---@param record StargateRecord
+---@param signal SignalID?
+---@param comparator_index integer
+---@param constant_text string
+---@param key string?
 function Gui.write_condition_values(record, signal, comparator_index, constant_text, key)
   if not Progression.has(record.entity.force, "circuit-control") then return end
   record[key or "activate"] = {
@@ -715,32 +815,44 @@ function Gui.write_condition_values(record, signal, comparator_index, constant_t
 end
 
 -- Switches the gate's activation or deactivation condition on or off, keeping its settings.
+---@param record StargateRecord
+---@param key string?
+---@param on boolean
 function Gui.use_condition(record, key, on)
   if not Progression.has(record.entity.force, "circuit-control") then return end
   record[key .. "_on"] = on == true
 end
 
 -- Writes the circuit condition from the window's signal, comparator, and constant.
+---@param window LuaGuiElement?
+---@param record StargateRecord
+---@param key string?
 local function write_condition(window, record, key)
   local prefix = "bte_stargate_" .. key .. "_"
+  ---@cast window -nil
+  local picker = find(window, prefix .. "signal")
+  ---@cast picker GateControl
   Gui.write_condition_values(
     record,
-    find(window, prefix .. "signal").elem_value,
+    picker.elem_value,
     find(window, prefix .. "comparator").selected_index,
     find(window, prefix .. "constant").text, key
   )
 end
 
+---@param element LuaGuiElement
+---@return boolean?
 local function owned(element)
   return element and element.valid and element.get_mod() == "bte-stargate"
 end
 
+---@param event {entity:LuaEntity?,player_index:integer}
 function Gui.on_opened(event)
   local entity = event.entity
   if not (entity and entity.valid and (entity.name == GATE or entity.name == STATION)) then
     return
   end
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   -- Clear the native assembling-machine or train-stop GUI before checking cursor tools, so
   -- internal slots never flash while wires and planners keep working normally.
   player.opened = nil
@@ -754,8 +866,9 @@ function Gui.on_opened(event)
   end
 end
 
+---@param event EventData.on_gui_closed
 function Gui.on_closed(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   if event.element and event.element.valid and event.element.name == WINDOW then
     close(player)
   elseif event.entity and event.entity.valid and event.entity.name == STATION and player.gui.relative[WINDOW] then
@@ -763,8 +876,9 @@ function Gui.on_closed(event)
   end
 end
 
+---@param event EventData.on_player_changed_surface
 function Gui.on_surface_changed(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   if not (player and window_of(player)) then
     return
   end
@@ -774,15 +888,17 @@ function Gui.on_surface_changed(event)
   end
 end
 
+---@param event EventData.on_player_controller_changed
 function Gui.on_controller_changed(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   if player and player.controller_type == defines.controllers.cutscene and window_of(player) then
     close(player)
   end
 end
 
+---@param event EventData.on_player_display_resolution_changed|EventData.on_player_display_scale_changed
 function Gui.on_display_changed(event)
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   local window = player and window_of(player)
   if window then
     update_scroll_height(player, find(window, "bte_stargate_scroll"))
@@ -790,9 +906,10 @@ function Gui.on_display_changed(event)
   end
 end
 
+---@param event EventData.on_gui_click
 function Gui.on_click(event)
   if not owned(event.element) then return end
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   local record = shown(event.player_index)
   local name = event.element.name
   if name == "bte_stargate_close" then
@@ -800,13 +917,16 @@ function Gui.on_click(event)
     player.opened = nil
   elseif record and (name == "bte_stargate_activate" or name == "bte_stargate_deactivate") then
     local ok, reason = Gate.set_enabled(record, name == "bte_stargate_activate")
+    ---@cast reason -nil
     if not ok then player.create_local_flying_text({text = reason, create_at_cursor = true}) end
     Gui.update()
   end
 end
 
+---@param event EventData.on_gui_text_changed
 function Gui.on_text_changed(event)
   local element = event.element
+  ---@cast element GateControl
   local record = owned(element) and shown(event.player_index)
   if not record then
     return
@@ -814,27 +934,31 @@ function Gui.on_text_changed(event)
   if element.name == "bte_stargate_name" then
     Gate.set_name(record, element.text)
   elseif element.tags.key then
-    write_condition(window_of(game.get_player(event.player_index)), record, element.tags.key)
+    write_condition(window_of(game.players[event.player_index]), record, element.tags.key)
   end
 end
 
+---@param event EventData.on_gui_confirmed
 function Gui.on_confirmed(event)
   local element = event.element
+  ---@cast element GateControl
   local record = owned(element) and shown(event.player_index)
   if record and element.tags.key then
     local clamped = clamp_constant(element.text)
     element.text = tostring(clamped)
-    write_condition(window_of(game.get_player(event.player_index)), record, element.tags.key)
+    write_condition(window_of(game.players[event.player_index]), record, element.tags.key)
   end
 end
 
+---@param event EventData.on_gui_selection_state_changed
 function Gui.on_selection_changed(event)
   local element = event.element
+  ---@cast element GateControl
   local record = owned(element) and shown(event.player_index)
   if not record then
     return
   end
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   if element.name == "bte_stargate_partner" then
     local id = element.tags.ids[element.selected_index]
     local target = id ~= 0 and Gate.get(id) or nil
@@ -851,6 +975,7 @@ function Gui.on_selection_changed(event)
     if ok then
       open(player, record)
     else
+      ---@cast reason -nil
       player.create_local_flying_text({text = reason, create_at_cursor = true})
       player.play_sound({path = "utility/cannot_build"})
       for index, value in ipairs(MODES) do
@@ -864,25 +989,30 @@ function Gui.on_selection_changed(event)
   end
 end
 
+---@param event EventData.on_gui_elem_changed
 function Gui.on_elem_changed(event)
   local element = event.element
+  ---@cast element GateControl
   local record = owned(element) and shown(event.player_index)
   if record and element.tags.key then
-    write_condition(window_of(game.get_player(event.player_index)), record, element.tags.key)
+    write_condition(window_of(game.players[event.player_index]), record, element.tags.key)
   elseif record and element.tags.signal and Progression.has(record.entity.force, "circuit-control") then
     Circuits.set_signal(record, element.tags.signal, element.elem_value)
   end
   -- Show the new signal's count at once rather than on the next periodic refresh.
-  if record then refresh(game.get_player(event.player_index), record) end
+  if record then refresh(game.players[event.player_index], record) end
 end
 
+---@param event EventData.on_gui_checked_state_changed
+---@return nil
 function Gui.on_checked(event)
   local element = event.element
+  ---@cast element GateControl
   local record = owned(element) and shown(event.player_index)
   if not record then
     return
   end
-  local player = game.get_player(event.player_index)
+  local player = game.players[event.player_index]
   local circuits = Progression.has(record.entity.force, "circuit-control")
   if element.name == "bte_stargate_keep_charged" then
     Gate.set_keep_charged(record, element.state)
@@ -897,13 +1027,16 @@ function Gui.on_checked(event)
   refresh(player, record)
 end
 
+---@param event EventData.on_gui_switch_state_changed
 function Gui.on_switch(event)
   local element = event.element
+  ---@cast element GateControl
   local record = owned(element) and shown(event.player_index)
   if record and element.name == "bte_stargate_direction" then
     local ok, reason = Gate.direction(record, element.switch_state == "right")
-    if not ok then game.get_player(event.player_index).create_local_flying_text({text = reason, create_at_cursor = true}) end
-    refresh(game.get_player(event.player_index), record)
+    ---@cast reason -nil
+    if not ok then game.players[event.player_index].create_local_flying_text({text = reason, create_at_cursor = true}) end
+    refresh(game.players[event.player_index], record)
   end
 end
 

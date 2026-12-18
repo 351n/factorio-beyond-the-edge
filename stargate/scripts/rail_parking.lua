@@ -13,6 +13,7 @@ local CAPACITY = LANES * ROWS
 
 -- Reconstruct the pool on configuration change. Also converts in-flight saves from the version
 -- that assigned an array of physical slots at admission. Slot zero is a valid parking place.
+---@param kept table<integer,boolean>?
 function Parking.rebuild(kept)
   local pool = {next = 0, free = {}, reserved = 0}
   local used = {}
@@ -36,17 +37,24 @@ function Parking.rebuild(kept)
   storage.rail_slots, storage.rail_parked = pool, nil
 end
 
+---@return integer
 function Parking.free()
   local pool = storage.rail_slots
   return CAPACITY - pool.next + #pool.free - pool.reserved
 end
 
+---@param slot integer
+---@return number,number
 local function coordinates(slot)
   return X + slot % LANES * WIDTH, 1 - EDGE + math.floor(slot / LANES) * ROW
 end
 
 -- A 32-tile track crosses at most two chunks. Request just those, once per column of chunks,
 -- while the first carriage is still approaching. The engine can generate them between ticks.
+---@param surface LuaSurface
+---@param x number
+---@param y number
+---@return boolean
 local function request(surface, x, y)
   local pending = false
   for at = y, y + LENGTH - 2, LENGTH - 2 do
@@ -58,6 +66,9 @@ local function request(surface, x, y)
   return pending
 end
 
+---@param transfer GateTrain
+---@param count integer
+---@return boolean
 function Parking.reserve(transfer, count)
   local pool = storage.rail_slots
   if Parking.free() < count then return false end
@@ -76,6 +87,7 @@ function Parking.reserve(transfer, count)
   return true
 end
 
+---@param transfer GateTrain
 function Parking.cancel(transfer)
   if transfer.reserved then
     local pool = storage.rail_slots
@@ -84,6 +96,7 @@ function Parking.cancel(transfer)
   end
 end
 
+---@param entry {slot:integer?}
 function Parking.release(entry)
   if entry.slot then
     local free = storage.rail_slots.free
@@ -94,6 +107,8 @@ end
 
 -- The first use of a slot lays the whole rail. A fast train can beat the asynchronous request,
 -- and a deleted limbo can be recreated mid-trip. Force generation only on those cold misses.
+---@param transfer GateTrain
+---@return integer?,LuaSurface?,MapPosition.struct?
 function Parking.take(transfer)
   local pool = storage.rail_slots
   if (transfer.reserved or 0) > 0 then
@@ -120,6 +135,8 @@ function Parking.take(transfer)
 end
 
 -- Restore the credit before another transfer can claim it during a clone retry.
+---@param transfer GateTrain
+---@param slot integer
 function Parking.retry(transfer, slot)
   Parking.release({slot = slot})
   transfer.reserved = (transfer.reserved or 0) + 1

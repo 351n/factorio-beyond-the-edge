@@ -13,6 +13,27 @@
 -- staggered across alternating 10-tick updates (3 Hz fade/hue, 1 Hz scale/spin) so large ships
 -- stay light on UPS. State lives in record.anomalies; each render object also expires on its own
 -- shortly after its anomaly would end.
+---@class WarpAnomaly
+---@field born number
+---@field life number
+---@field x number
+---@field y number
+---@field vx number
+---@field vy number
+---@field scale_from number
+---@field scale_to number
+---@field hue_from number
+---@field hue_shift number
+---@field s1 number
+---@field t1 number
+---@field sp1 number
+---@field front boolean
+---@field obj1 LuaRenderObject
+---@field obj2 LuaRenderObject? Legacy second layer.
+---@field posed_at integer?
+---@field a1 number?
+---@field layers {stretch:number,turn:number,spin:number,object:LuaRenderObject}[]?
+
 local Anomalies = {}
 
 local ANIMATION = "bte-warp-drive-anomaly"
@@ -49,11 +70,16 @@ local SPIN = 1 / 25000
 local SATURATION = 0.45
 local BRIGHTNESS = 0.55
 
+---@param x number
+---@return number
 local function smoothstep(x)
   x = math.max(0, math.min(1, x))
   return x * x * (3 - 2 * x)
 end
 
+---@param low number
+---@param high number
+---@return number
 local function between(low, high)
   return low + math.random() * (high - low)
 end
@@ -63,6 +89,9 @@ local TARGET = {0, 0}
 local COLOR = {0, 0, 0, 0}
 
 -- A pastel colour of `hue` (0 to 1, wrapping), premultiplied by `alpha`.
+---@param hue number
+---@param alpha number
+---@return number[]
 local function pastel(hue, alpha)
   local h = (hue % 1) * 6
   local i = math.floor(h)
@@ -80,6 +109,7 @@ local function pastel(hue, alpha)
 end
 
 -- Upgrades legacy dual-layer anomaly records from older saves by dropping the second layer.
+---@param anomaly WarpAnomaly
 local function upgrade_anomaly(anomaly)
   local layers = anomaly.layers
   if layers then
@@ -97,6 +127,7 @@ local function upgrade_anomaly(anomaly)
   end
 end
 
+---@param anomaly WarpAnomaly
 local function destroy_anomaly(anomaly)
   if anomaly.layers or anomaly.obj2 then
     upgrade_anomaly(anomaly)
@@ -106,12 +137,17 @@ local function destroy_anomaly(anomaly)
   end
 end
 
+---@param bounds WarpBounds
+---@return number
 local function split_line(bounds)
   local platform_top = bounds.platform_top or (bounds.top + FALLBACK_MARGIN)
   return math.max(bounds.top, math.min(bounds.bottom, platform_top - FRONT_CLEARANCE))
 end
 
 -- Smoothly fades clouds near the far outer top and bottom bounds so vertical wrapping is invisible.
+---@param y number
+---@param bounds WarpBounds
+---@return number
 local function edge_fade(y, bounds)
   if not bounds then
     return 1
@@ -121,6 +157,10 @@ end
 
 -- Draws one anomaly at a random place in `bounds`. The first fill starts each part-way through
 -- its life (`pre_aged`), so they do not all fade in and out together.
+---@param surface LuaSurface
+---@param bounds WarpBounds
+---@param pre_aged boolean?
+---@return WarpAnomaly
 local function spawn(surface, bounds, pre_aged)
   local life = math.random(LIFE_MIN, LIFE_MAX)
   local age = pre_aged and math.random(0, life - 1) or 0
@@ -161,6 +201,10 @@ end
 
 -- Scales, turns, recolours, and fades one anomaly for `now`. Positions are already updated by
 -- Anomalies.tick; slow sub-degree spin and scale changes update every 60 ticks.
+---@param anomaly WarpAnomaly
+---@param field number
+---@param now integer
+---@param bounds WarpBounds
 local function pose(anomaly, field, now, bounds)
   local age = now - anomaly.born
   local progress = age / anomaly.life
@@ -182,6 +226,7 @@ local function pose(anomaly, field, now, bounds)
   end
 end
 
+---@param record WarpRecord
 function Anomalies.destroy(record)
   for _, anomaly in pairs(record.anomalies or {}) do
     destroy_anomaly(anomaly)
@@ -196,6 +241,9 @@ end
 -- Whether any connected player is viewing `surface` directly or through an open Warp Drive window.
 -- Purely visual per-tick LuaRendering updates are skipped while nobody can see the surface, and
 -- wrap cleanly to the current tick the instant a player looks at the platform.
+---@param surface LuaSurface
+---@param platform_index integer
+---@return boolean
 local function surface_viewed(surface, platform_index)
   for _, player in pairs(game.connected_players) do
     if player.surface == surface then
@@ -214,6 +262,8 @@ end
 --- Advances anomaly positions southward at a speed proportional to the active warp level,
 -- staggered across odd and even ticks (30 Hz per cloud) to halve per-tick LuaRendering writes,
 -- and switches each cloud's render layer in place as it crosses ahead of the platform deck.
+---@param record WarpRecord
+---@param force_sync boolean?
 function Anomalies.tick(record, force_sync)
   local anomalies = record.anomalies
   if not anomalies then
@@ -277,6 +327,10 @@ function Anomalies.tick(record, force_sync)
 end
 
 --- Keeps the field filled while `active` (warp holds) over `bounds`, and fades it out otherwise.
+---@param record WarpRecord
+---@param surface LuaSurface
+---@param bounds WarpBounds
+---@param active boolean
 function Anomalies.update(record, surface, bounds, active)
   local tick = game.tick
   if bounds then

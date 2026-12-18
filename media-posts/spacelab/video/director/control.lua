@@ -9,8 +9,12 @@ local B = require("build")
 local has_only, ONLY = pcall(require, "only")
 local WARM, PRE, GAP = 3600, 120, 30  -- ticks of fast warm-up, then black before the first shot, between shots
 
+---@param f number
+---@return number
 local function ease(f) return f * f * (3 - 2 * f) end
 
+---@param p LuaPlayer
+---@param on boolean
 local function blackout(p, on)
   storage.black = storage.black or {}
   if on and not next(storage.black) then
@@ -26,6 +30,7 @@ local function blackout(p, on)
   end
 end
 
+---@param p LuaPlayer
 local function hide_gui(p)
   local v = p.game_view_settings
   for _, key in pairs{"show_controller_gui", "show_minimap", "show_research_info", "show_side_menu",
@@ -39,6 +44,8 @@ local function hide_gui(p)
   end
 end
 
+---@param shot LabShot
+---@return LuaSurface|string
 local function surface_of(shot)
   return shot.surface == "demo" and storage.demo[shot.name:match("^[^-]+")] or shot.surface
 end
@@ -60,6 +67,11 @@ end
 local has_view, VIEW = pcall(require, "view")
 local HIDE_TOP = has_view and VIEW.hide_top or 0
 
+---@param p LuaPlayer
+---@param surface string|LuaSurface
+---@param x number
+---@param y number
+---@param z number
 local function place(p, surface, x, y, z)
   -- The filmed area is the bottom of a taller window (record.sh HIDE_TOP): aim the window's
   -- centre that much higher, so the given point is centred in the filmed area.
@@ -69,6 +81,9 @@ local function place(p, surface, x, y, z)
 end
 
 -- Holds at cam, then follows each move in turn; zoom is eased on a log scale so it feels even.
+---@param shot LabShot
+---@param rt number
+---@return number,number,number
 local function camera(shot, rt)
   local c = shot.cam
   for _, m in ipairs(shot.moves or {}) do

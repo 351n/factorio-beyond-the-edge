@@ -1,29 +1,37 @@
 -- Clip 6, the end: from save "Continents-gates-video-6-start". The character, in mech armor, crosses
 -- to the Aquilo -> Fulgora gate while it charges, stops in front of it facing the camera, and walks
 -- through to Fulgora once it is open. Each step logs "DIRECTOR event <name> <tick>".
+local compass = require("compass")
+---@type string
 local CLIP_NAME = require("clip")
 local SCENE = require("clips")[CLIP_NAME]
 
+---@param name string
 local function log_event(name)
   log("DIRECTOR event " .. name .. " " .. storage.n)
 end
 
+---@return LuaPlayer
 local function player() return game.players[1] end
 
 -- Walks the character towards `to` (straight north with `north`); true once it is there.
+---@param to MapPosition
+---@param north boolean?
+---@return boolean?
 local function walk_to(to, north)
   local c = player().character
+  ---@cast c -nil
   local dx, dy = to[1] - c.position.x, to[2] - c.position.y
   if dx * dx + dy * dy < 0.04 then
     c.walking_state = {walking = false, direction = defines.direction.north}
     return true
   end
   local index = north and 0 or math.floor(math.atan2(dx, -dy) / (2 * math.pi) * 8 + 0.5) % 8
-  c.walking_state = {walking = true, direction = index * 2}
+  c.walking_state = {walking = true, direction = compass[index]}
 end
 
 local function gate()
-  return game.surfaces.aquilo.find_entities_filtered{name = "bte-stargate", position = SCENE.gate, radius = 1}[1]
+  return game.surfaces["aquilo"].find_entities_filtered{name = "bte-stargate", position = SCENE.gate, radius = 1}[1]
 end
 
 local function gate_open()
@@ -37,6 +45,7 @@ local steps = {
   -- is a teleport, too small to see.
   {until_ = function()
     local c = player().character
+    ---@cast c -nil
     if c.position.y > SCENE.stand[2] then
       c.walking_state = {walking = true, direction = defines.direction.northeast}
       return false
@@ -72,6 +81,7 @@ local steps = {
   {wait = 60, run = function() log("DIRECTOR done") end},
 }
 
+---@param p LuaPlayer
 local function start(p)
   local v = p.game_view_settings
   for _, key in pairs{"show_controller_gui", "show_minimap", "show_research_info", "show_side_menu", "show_alert_gui",

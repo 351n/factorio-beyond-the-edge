@@ -36,6 +36,27 @@
 -- A bank table holds only numbers, so it can live in storage: charge, request, step, hold_until,
 -- applied, received, tick, fed_since, direct, direct_from, drawn, and the delivery sums read by
 -- PowerBank.delivered.
+---@class PowerBankOptions
+---@field capacity number
+---@field load number?
+---@field max_draw number?
+---@field sink boolean?
+
+---@class PowerBankState
+---@field charge number?
+---@field applied number?
+---@field request number?
+---@field step number?
+---@field received number?
+---@field drawn number?
+---@field delivered_joules number?
+---@field direct number?
+---@field delivered_ticks integer?
+---@field tick integer?
+---@field fed_since integer?
+---@field hold_until integer?
+---@field direct_from integer?
+
 local PowerBank = {}
 
 local LEAK_PER_SECOND = 0.005
@@ -61,18 +82,27 @@ local SECONDARY_INPUT = defines.electric_interface_mode.secondary_input
 local verified = {}
 
 --- The leak of a store holding `charge` joules, in watts.
+---@param charge number
+---@return number
 function PowerBank.leak(charge)
   return charge * LEAK_PER_SECOND
 end
 
 --- The most a bank should ask for: what keeps a full store of `capacity` joules full under `load`
 --- watts, plus `refill` watts into the store.
+---@param capacity number
+---@param load number
+---@param refill number
+---@return number
 function PowerBank.max_draw(capacity, load, refill)
   return load + capacity * LEAK_PER_SECOND + refill
 end
 
 --- How long a store holding `charge` joules carries `load` watts with no input, in seconds.
 --- Solves dE/dt = -load - LEAK_PER_SECOND * E.
+---@param charge number
+---@param load number
+---@return number
 function PowerBank.cover_seconds(charge, load)
   if load <= 0 then
     return math.huge
@@ -86,6 +116,10 @@ end
 --- - max_draw: the most the interface may ask for, in watts (0 stops charging);
 --- - sink: nothing is stored; what arrives is spent at once (a machine without a store).
 --- Returns the joules delivered since the last tick.
+---@param bank PowerBankState
+---@param unit LuaEntity
+---@param options PowerBankOptions
+---@return number
 function PowerBank.tick(bank, unit, options)
   local now = game.tick
   local prev_tick = bank.tick
@@ -168,6 +202,8 @@ end
 
 --- The average power delivered since the last call, in watts, for callers that update less often
 --- than every tick. While direct with no ticked samples pending, returns the steady direct draw.
+---@param bank PowerBankState
+---@return number
 function PowerBank.delivered(bank)
   local ticks = bank.delivered_ticks or 0
   local watts = ticks > 0 and (bank.delivered_joules or 0) * TICKS_PER_SECOND / ticks or 0
@@ -180,6 +216,8 @@ end
 
 --- The steady draw, in watts, that keeps `options` satisfied once settled, if the bank may run
 --- direct: for a store, its load and full-store leak; for an unstored `sink`, `options.max_draw`.
+---@param options PowerBankOptions
+---@return number?
 function PowerBank.direct_need(options)
   local max_draw = options.max_draw or 0
   if max_draw <= 0 then
@@ -198,6 +236,9 @@ end
 --- Whether a bank ticked by PowerBank.tick with `options` should go direct: its store is full (or
 --- it is a `sink`), the network has met every request for DIRECT_AFTER_TICKS, and its learned
 --- request covers the need.
+---@param bank PowerBankState
+---@param options PowerBankOptions
+---@return boolean
 function PowerBank.ready_for_direct(bank, options)
   local need = PowerBank.direct_need(options)
   return need ~= nil and (options.sink or (bank.charge or 0) >= options.capacity * FULL)
@@ -207,6 +248,10 @@ end
 
 --- Hands the bank's steady draw, `need` watts (PowerBank.direct_need), to its interface `unit`: from
 --- the next tick the engine draws it and consumes it, and the store stays full until the bank leaves.
+---@param bank PowerBankState
+---@param unit LuaEntity
+---@param need number
+---@param capacity number?
 function PowerBank.enter_direct(bank, unit, need, capacity)
   verified[bank] = nil
   bank.direct, bank.direct_from = need, game.tick
@@ -222,6 +267,8 @@ function PowerBank.enter_direct(bank, unit, need, capacity)
 end
 
 --- Returns a direct bank to the adaptive request, ticked by PowerBank.tick from this tick on.
+---@param bank PowerBankState
+---@param unit LuaEntity
 function PowerBank.leave_direct(bank, unit)
   verified[bank] = nil
   if not bank.direct then
@@ -240,6 +287,9 @@ end
 
 --- Silences `unit` to a 1 J idle buffer, leaving direct mode if active and invalidating cached
 --- interface state so the next PowerBank.tick re-applies everything cleanly.
+---@param bank PowerBankState
+---@param unit LuaEntity
+---@param disabled boolean?
 function PowerBank.idle(bank, unit, disabled)
   PowerBank.leave_direct(bank, unit)
   verified[bank] = nil
@@ -255,6 +305,8 @@ end
 --- The joules the bank assumes its interface drew since the last call: what arrived while ticked,
 --- and its steady draw while direct. Compare their sum over a network with the interfaces' input
 --- count in the network's flow statistics.
+---@param bank PowerBankState
+---@return number
 function PowerBank.expected(bank)
   local joules = bank.drawn or 0
   if bank.direct then
@@ -268,6 +320,9 @@ end
 
 --- Charges `joules` the interface did not get, though direct mode assumed it, to the store, and
 --- leaves direct mode.
+---@param bank PowerBankState
+---@param unit LuaEntity
+---@param joules number
 function PowerBank.shortfall(bank, unit, joules)
   bank.charge = math.max(0, (bank.charge or 0) - joules)
   PowerBank.leave_direct(bank, unit)
@@ -275,6 +330,9 @@ end
 
 --- Spends ACTIVATION_SHARE of a store of `capacity` joules. Returns false, spending nothing, unless
 --- the store is full.
+---@param bank PowerBankState
+---@param capacity number
+---@return boolean
 function PowerBank.activate(bank, capacity)
   if (bank.charge or 0) + 1 < capacity then
     return false
@@ -287,6 +345,7 @@ function PowerBank.activate(bank, capacity)
 end
 
 --- Empties the store and forgets the learned request, as for a machine switched off for good.
+---@param bank PowerBankState
 function PowerBank.reset(bank)
   verified[bank] = nil
   bank.charge = 0

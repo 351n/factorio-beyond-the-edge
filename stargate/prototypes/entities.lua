@@ -23,6 +23,10 @@ local gate_sprites = "__bte-stargate__/graphics/entity/stargate/stargate-"
 -- Registration of the original portal sheets against the remodeled emitter lip,
 -- in tiles (six pixels at 64 px/tile). Rail and physical transit anchors stay fixed.
 local VEIL_DY = 6 / 64
+---@param path string
+---@param options Animation
+---@param dy number?
+---@return Animation
 local function sprite(path, options, dy)
   options.scale = options.scale or 0.5
   options.priority = "high"
@@ -30,6 +34,9 @@ local function sprite(path, options, dy)
   return util.sprite_load(path, options)
 end
 
+---@param path string
+---@param glow boolean?
+---@return Sprite
 local function picture(path, glow)
   local layers = {
     sprite(path .. "main", {}),
@@ -87,6 +94,9 @@ local connector = {
 local gate_connector = circuit_connector_definitions.create_vector(universal_connector_template,
   {connector, connector, connector, connector})
 
+---@generic T: EntityPrototype
+---@return T
+---@param properties T
 local function building(properties)
   for key, value in pairs(footprint) do
     properties[key] = value
@@ -220,6 +230,10 @@ data:extend({
 -- They sit on their own collision layer, which data-final-fixes.lua adds to ground characters,
 -- spidertron and pentapod legs, cars and tanks, and ground units (prototypes that collide on
 -- `player`), keeping a dedicated layer off player ghosts, buildings, and modded flying vehicles.
+---@param name string
+---@param half_width number
+---@param half_depth number
+---@return SimpleEntityWithOwnerPrototype
 local function barrier(name, half_width, half_depth)
   return {
     type = "simple-entity-with-owner",
@@ -250,6 +264,9 @@ data:extend({
 -- Keep the existing ring anchor so all companion sheets use the same shift. Only the arch
 -- draws above travellers; neither the body nor the veil sorts against them by position.
 local BODY = 2
+---@param name string
+---@param options Sprite?
+---@return Sprite
 local function part(name, options)
   options = options or {}
   options.scale, options.priority, options.shift = 0.5, "high", {0, -BODY}
@@ -258,6 +275,9 @@ end
 
 -- Status lamp tints: cyan ready, red alarm, and yellow while the gate starts up.
 local LAMP_TINTS = {cyan = {47, 210, 255}, red = {255, 42, 26}, yellow = {255, 196, 32}}
+---@param name string
+---@param alarm boolean|'yellow'|nil
+---@return Sprite
 local function lamps(name, alarm)
   return part(name, {blend_mode = "additive", draw_as_glow = true,
     tint = LAMP_TINTS[alarm == true and "red" or alarm or "cyan"]})
@@ -270,6 +290,9 @@ local lanes = require(gate_sprites .. "glow-lights-lanes")
 local LANE_PIECES = {[""] = {"centre", "sides", "both"}, ["-single"] = {"sides"}, ["-double"] = {"centre"}}
 -- The upper pair of locks: the top rows of glow-locks.png, all two tracks leave in view.
 local UPPER_LOCKS = 30
+---@param suffix string
+---@param alarm boolean|'yellow'|nil
+---@return Sprite[]
 local function glows(suffix, alarm)
   local layers = {lamps("glow-lights", alarm)}
   for _, name in ipairs(LANE_PIECES[suffix]) do
@@ -289,6 +312,10 @@ local function glows(suffix, alarm)
   return layers
 end
 
+---@param name string
+---@param render_layer RenderLayer
+---@param picture 'main'|'top'|'console'|'back'|'front'
+---@return SimpleEntityWithOwnerPrototype
 local function companion(name, render_layer, picture)
   local entity = {
     type = "simple-entity-with-owner",
@@ -313,6 +340,8 @@ local function companion(name, render_layer, picture)
     -- Both double-track layouts add only their small direction arrows, including while frozen.
     -- Every layout is the plain gate with the one track strip drawn on each lane: the centre one,
     -- or 2 tiles either side for two tracks. Rails do not freeze, so the frozen gate uses it too.
+    ---@param suffix string
+    ---@return Sprite[]
     local function tracks(suffix)
       local layers = {}
       for _, dx in ipairs(suffix == "-single" and {0} or suffix == "-double" and {-2, 2} or {}) do
@@ -322,6 +351,9 @@ local function companion(name, render_layer, picture)
       end
       return layers
     end
+    ---@param name string
+    ---@param ... Sprite
+    ---@return Sprite[]
     local function ground(name, ...)
       local layers = {part("main")}
       for _, layer in ipairs(tracks(name:sub(5))) do layers[#layers + 1] = layer end
@@ -457,6 +489,8 @@ data:extend({{
 -- The open veil as two plain animations, its light additive over its cover as in the companions
 -- above, for scripts/gate.lua to fade out as the gate closes. They use the same sheets, so the closing
 -- adds no pictures. The script syncs their frame with the companion they replace.
+---@param side string
+---@return AnimationPrototype
 local function veil_fade(side)
   local still = {}
   for frame = 1, VEIL_FRAMES do still[frame] = 1 end
@@ -471,6 +505,8 @@ end
 -- The burst lasts one veil loop at 4 ticks per frame. Hold the last frame one extra slot
 -- to cover the gate's 3-tick update. The shorter veil sheets start with a blank frame
 -- that repeats until the mist begins to clear (tools/sprites/kawoosh-bake.mjs).
+---@param count integer
+---@return integer[]
 local function opening_sequence(count)
   local sequence = {}
   for frame = 1, VEIL_FRAMES + 1 do
@@ -533,6 +569,8 @@ local splash = sprite(gate_sprites .. "glow-splash", {
   blend_mode = "additive",
   draw_as_glow = true
 }, VEIL_DY)
+---@class GateSplash : Animation, AnimationPrototype
+---@cast splash GateSplash
 splash.type = "animation"
 splash.name = "bte-stargate-splash"
 -- The train's column is clipped to the veil. Travellers need a centred radial flash that can
@@ -609,6 +647,8 @@ data:extend({charge_arc})
 
 -- Runtime playback can only attenuate, so give the bolt its own louder copy.
 local zap = table.deepcopy(data.raw.accumulator.accumulator.close_sound)
+-- Base supplies a single sound definition. This copy becomes a named sound.
+---@cast zap SoundPrototype
 zap.type, zap.name, zap.volume = "sound", "bte-stargate-charge-zap", 1.0
 data:extend({zap})
 
@@ -626,6 +666,10 @@ end
 
 -- Crossing sounds, processed from CC0 Freesound recordings (docs/dev/generated-assets.md).
 -- The engine picks one variation at random each time it plays.
+---@param prefix string
+---@param count integer
+---@param volume number
+---@return SoundDefinition[]
 local function variations(prefix, count, volume)
   local list = {}
   for i = 1, count do

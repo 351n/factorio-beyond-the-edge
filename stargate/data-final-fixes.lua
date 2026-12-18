@@ -6,11 +6,14 @@
 local construction = require("prototypes.construction")
 local bill = data.raw["mod-data"]["bte-stargate-construction-bill"].data.requirements
 
+---@cast bill {name:string, amount:integer}[]
 local item_types = {
   "item", "module", "capsule", "tool", "ammo", "armor", "gun", "repair-tool",
   "item-with-entity-data", "rail-planner", "spidertron-remote", "space-platform-starter-pack"
 }
 
+---@param name string
+---@return integer
 local function stack_size(name)
   for _, type_name in pairs(item_types) do
     local prototype = data.raw[type_name] and data.raw[type_name][name]

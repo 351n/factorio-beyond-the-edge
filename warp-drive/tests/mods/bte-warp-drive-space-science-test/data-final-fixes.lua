@@ -5,6 +5,7 @@
 -- These are exactly the four vanilla science pack recipes with planetary surface conditions.
 -- Space and Promethium Science Pack require gravity 0 and are already space-only; every
 -- other required pack has no surface condition at all.
+---@type string[]
 local RECIPES = {
   "metallurgic-science-pack",
   "agricultural-science-pack",

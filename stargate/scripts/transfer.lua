@@ -1,3 +1,26 @@
+---@alias GateWatcher {player:integer,character:LuaEntity}
+
+---@alias GateViewer {player:LuaPlayer,character:LuaEntity}
+
+---@alias GateHalo [string,number,number]
+
+---@class GateTransit
+---@field entity LuaEntity
+---@field from integer
+---@field to integer
+---@field start integer
+---@field due integer
+---@field switch integer
+---@field watchers GateWatcher[]
+---@field shape GateHalo
+---@field origin {surface:integer,position:MapPosition.struct}
+---@field sound {surface:integer,position:MapPosition}?
+---@field arriving integer?
+---@field outgoing boolean?
+---@field passage LuaRenderObject?
+---@field random {surface:integer,position:MapPosition}?
+---@field viewed boolean?
+
 -- Sending a traveller through a gate: a character on foot, a car, tank, or spidertron with whoever
 -- rides it (or nobody, or driven remotely), or a biter, spitter, or pentapod. Entering an open portal
 -- takes the traveller out of the world for Gate.TRAVEL_TICKS. It waits in limbo while a glow
@@ -62,7 +85,9 @@ end
 
 -- A train needs only its parking chunks. Generate the centre separately when a traveller uses it.
 -- Recheck the saved surface on configuration change, or lazily on an upgrade without a version bump.
+---@return LuaSurface
 function Transfer.limbo_surface()
+  ---@type LuaSurface?
   local surface = storage.limbo_surface
   if surface and surface.valid then return surface end
   surface = game.get_surface(LIMBO)
@@ -89,11 +114,13 @@ function Transfer.rebuild()
   if game.get_surface(LIMBO) then Transfer.limbo_surface() end
 end
 
+---@param event EventData.on_force_created
 function Transfer.on_force_created(event)
   local surface = game.get_surface(LIMBO)
   if surface then event.force.set_surface_hidden(surface, true) end
 end
 
+---@return LuaSurface
 local function limbo()
   local surface = Transfer.limbo_surface()
   if not surface.is_chunk_generated({3, 3}) then
@@ -104,6 +131,9 @@ local function limbo()
 end
 
 -- Where transfer `id` waits in limbo: characters at the centre, others each on their own spot.
+---@param id integer
+---@param entity LuaEntity
+---@return MapPosition
 local function parking(id, entity)
   if entity.type == "character" then
     return {0, 0}
@@ -116,6 +146,10 @@ end
 -- Moves `entity` to `position` on `surface` and returns it, or the clone that replaced it: units
 -- cannot be teleported across surfaces ("only players, characters, cars, and spidertrons"), and
 -- may refuse a crowded spot on their own surface, so they are cloned there and the original removed.
+---@param entity LuaEntity
+---@param position MapPosition
+---@param surface LuaSurface
+---@return LuaEntity
 local function move(entity, position, surface)
   if not UNITS[entity.type] then
     entity.teleport(position, surface)
@@ -134,6 +168,8 @@ end
 
 -- The characters riding along: the traveller itself, or a vehicle's driver and passenger. A remote
 -- driver is a player, not a character, and stays in remote view.
+---@param entity LuaEntity
+---@return LuaEntity[]
 local function crew(entity)
   if entity.type == "character" then
     return {entity}
@@ -150,6 +186,8 @@ local function crew(entity)
 end
 
 -- The players to give cutscenes: each controlling one of the riding characters.
+---@param entity LuaEntity
+---@return GateWatcher[]
 local function watching(entity)
   local list = {}
   for _, character in pairs(crew(entity)) do
@@ -161,6 +199,9 @@ local function watching(entity)
   return list
 end
 
+---@param player LuaPlayer
+---@param waypoint CutsceneWaypoint
+---@param from MapPosition?
 local function cutscene(player, waypoint, from)
   waypoint.transition_time = waypoint.transition_time or 1
   player.set_controller({type = defines.controllers.cutscene, waypoints = {waypoint}, start_position = from,
@@ -170,6 +211,8 @@ end
 -- Ends the player's cutscene and makes sure it controls `character` again. A cutscene started from
 -- another cutscene has no character to return to, which left the player a bodiless camera, so the
 -- character is handed back explicitly rather than trusted to the cutscene.
+---@param player LuaPlayer?
+---@param character LuaEntity
 local function leave_cutscene(player, character)
   if not (player and player.valid) then
     return
@@ -198,18 +241,26 @@ Transfer.LIMBO = LIMBO
 Transfer.leave_cutscene = leave_cutscene
 
 -- Holds `player`'s camera on the veil of `gate` (an entity) for `ticks`, starting from `from`.
+---@param player LuaPlayer
+---@param gate LuaEntity
+---@param ticks integer
+---@param from MapPosition?
+---@param transition integer?
 function Transfer.watch_gate(player, gate, ticks, from, transition)
   local view = {gate.position.x + 1, gate.position.y + 1 + VIEW_Y}
   cutscene(player, {position = view, transition_time = transition or 1, time_to_wait = ticks + SLACK}, from or view)
 end
 
+---@param watchers GateWatcher[]
 local function leave_all(watchers)
   for _, watcher in pairs(watchers) do
-    leave_cutscene(game.get_player(watcher.player), watcher.character)
+    leave_cutscene(game.players[watcher.player], watcher.character)
   end
 end
 
 -- Watchers whose player is still in a cutscene.
+---@param watchers GateWatcher[]
+---@return GateViewer[]
 local function in_cutscene(watchers)
   local list = {}
   for _, watcher in pairs(watchers) do
@@ -225,6 +276,8 @@ end
 -- on foot and 4 by 4 otherwise. A Spidertron's body stands high on its legs.
 local TALL_LIGHT = "bte-stargate-traveller-tall"
 local HALO_SCALE = 2
+---@param entity LuaEntity
+---@return GateHalo
 local function glow_shape(entity)
   local box = entity.prototype.selection_box
   local width, height = box.right_bottom.x - box.left_top.x, box.right_bottom.y - box.left_top.y
@@ -248,6 +301,9 @@ end
 local SPLASH_FRAMES = 12
 local SPLASH_TICKS = 72
 local PERSON_FRINGE = 1.25
+---@param shape GateHalo
+---@param surface LuaSurface
+---@param position MapPosition
 local function splash(shape, surface, position)
   local speed = SPLASH_FRAMES / SPLASH_TICKS
   local tall = shape[1] == TALL_LIGHT
@@ -264,6 +320,9 @@ local function splash(shape, surface, position)
 end
 
 -- The glow fading on `target` (an entity, followed, or a position) over FADE_TICKS.
+---@param shape GateHalo
+---@param surface LuaSurface
+---@param target MapPosition|LuaEntity
 local function fade(shape, surface, target)
   local sprite, scale = shape[1], shape[2]
   for _, ticks in pairs(FADE_TICKS) do
@@ -277,6 +336,7 @@ end
 -- keys still held from driving then pan it. Nothing tried kept them from it without a visible cost:
 -- remote view accepts no cutscene, pinning the view back each tick looked jumpy, and seating the
 -- player in a hidden frozen vehicle shows the game's enter and leave vehicle messages.
+---@param entity LuaEntity
 local function release_remote(entity)
   local driver = entity.get_driver()
   if not (driver and driver.object_name == "LuaPlayer") then
@@ -291,6 +351,9 @@ end
 
 -- Whether `entity` may exist on `surface`: teleport ignores surface conditions, so a car would
 -- otherwise reach a space platform.
+---@param entity LuaEntity
+---@param surface LuaSurface
+---@return boolean
 local function allowed(entity, surface)
   for _, condition in pairs(entity.prototype.surface_conditions or {}) do
     local value = surface.get_property(condition.property)
@@ -307,6 +370,9 @@ end
 -- standing still where it came out stays put; it must step out and back in to travel again. Other
 -- gates are never held. Entries saved before the hold named its gate were plain ticks; they are
 -- treated as expired.
+---@param entity LuaEntity
+---@param record {entity:{unit_number:integer}}
+---@return boolean
 function Transfer.can_enter(entity, record)
   local arrived = storage.arrived
   local hold = arrived and entity.unit_number and arrived[entity.unit_number]
@@ -325,6 +391,8 @@ function Transfer.can_enter(entity, record)
 end
 
 -- Holds an arriving traveller at `gate` (the entity it came out of) for ARRIVED_TICKS.
+---@param entity LuaEntity
+---@param gate LuaEntity
 function Transfer.mark_arrived(entity, gate)
   storage.arrived = storage.arrived or {}
   for unit_number, hold in pairs(storage.arrived) do
@@ -339,6 +407,7 @@ end
 
 local stop
 
+---@param entity LuaEntity
 local function stop_exits_for(entity)
   if not (storage.exits and next(storage.exits)) then
     return
@@ -365,12 +434,17 @@ end
 
 -- Use the traveller's type at both ends, including for trips saved before the two-layer mix.
 -- The receiver is the departure surface or a player listening at the destination.
+---@param receiver LuaSurface|LuaPlayer
+---@param entity LuaEntity
+---@param position MapPosition?
 local function play_crossing(receiver, entity, position)
   local splash = entity.type == "character" and "bte-stargate-person" or "bte-stargate-vehicle"
   receiver.play_sound({path = splash, position = position})
   receiver.play_sound({path = "bte-stargate-wagon", position = position})
 end
 
+---@param entity LuaEntity
+---@param record StargateRecord
 function Transfer.start(entity, record)
   Transfer.init_storage()
   if not Transfer.can_enter(entity, record) then
@@ -393,7 +467,7 @@ function Transfer.start(entity, record)
   play_crossing(surface, entity, {gate.x + 1, gate.y + 1})
   local watchers = watching(entity)
   for _, watcher in pairs(watchers) do
-    cutscene(game.get_player(watcher.player), {position = {gate.x + 1, gate.y + 1 + VIEW_Y}, transition_time = 20,
+    cutscene(game.players[watcher.player], {position = {gate.x + 1, gate.y + 1 + VIEW_Y}, transition_time = 20,
       time_to_wait = Gate.TRAVEL_TICKS + SLACK}, entity.position)
   end
   if entity.type == "spider-vehicle" then
@@ -418,11 +492,14 @@ function Transfer.start(entity, record)
   }
 end
 
+---@param entity LuaEntity?
+---@param excluded integer?
+---@return LuaSurface?,MapPosition?,LuaEntity?,boolean?
 local function fallback_landing(entity, excluded)
-  local force = entity and entity.valid and entity.force or game.forces.player
+  local force = entity and entity.valid and entity.force or game.forces["player"]
   local name = entity and entity.valid and entity.name or "character"
   local candidates = Destinations.surfaces(force)
-  if game.surfaces.nauvis then table.insert(candidates, 1, game.surfaces.nauvis) end
+  if game.surfaces["nauvis"] then table.insert(candidates, 1, game.surfaces["nauvis"]) end
   for _, candidate in ipairs(candidates) do
     if candidate.valid and candidate.index ~= excluded then
       local spawn = force.get_spawn_position(candidate)
@@ -438,12 +515,16 @@ end
 
 -- An interrupted train makes one uncontrolled jump for the whole queue, even without a powered
 -- sender. Its riders leave the train together, so they share a landing instead of rolling one each.
+---@param entity LuaEntity
+---@param excluded integer?
+---@return LuaSurface?,MapPosition?,LuaEntity?,boolean?
 function Transfer.emergency_landing(entity, excluded)
   local rider = entity.type == "character"
   local surface, point = Destinations.pick(entity.force, rider and entity.name or "character", excluded)
   if not surface then return fallback_landing(rider and entity or nil, excluded) end
   if rider then
     local shape = glow_shape(entity)
+    ---@cast point -nil
     splash(shape, surface, {point.x, point.y + shape[3]})
     fade(shape, surface, point)
     play_crossing(surface, entity, point)
@@ -452,6 +533,8 @@ function Transfer.emergency_landing(entity, excluded)
 end
 
 -- Honour an old save's pending random jump. New departures always have a fixed partner.
+---@param transfer GateTransit
+---@return LuaSurface?,MapPosition?,LuaEntity?,boolean?
 local function landing(transfer)
   local name = transfer.entity.valid and transfer.entity.name or "character"
   local random = transfer.random and game.get_surface(transfer.random.surface)
@@ -491,6 +574,7 @@ local function landing(transfer)
 end
 
 -- Light the landing point in the final second, independently of the camera cut.
+---@param transfer GateTransit
 local function arrive(transfer)
   -- Transfers saved before the glow still hold the old ripple animation.
   if transfer.passage and transfer.passage.valid then
@@ -498,6 +582,8 @@ local function arrive(transfer)
   end
   transfer.arriving = game.tick
   local surface, position, gate = landing(transfer)
+  -- A successful landing returns both a surface and a position.
+  ---@cast position -nil
   if not surface then
     return
   end
@@ -510,9 +596,14 @@ local function arrive(transfer)
   transfer.sound = {surface = surface.index, position = gate and {gate.position.x + 1, gate.position.y + 1} or position}
 end
 
+---@param id integer
+---@param transfer GateTransit
+---@param watchers GateViewer[]
 local function show_arrival(id, transfer, watchers)
   if #watchers == 0 then return end
   local surface, position, gate = landing(transfer)
+  -- A successful landing returns both a surface and a position.
+  ---@cast position -nil
   if not surface then return end
   if transfer.entity.valid and #watchers > 0 then
     -- A cutscene shows the surface its player is on, so in one tick (no frame is drawn in between) the
@@ -532,9 +623,11 @@ local function show_arrival(id, transfer, watchers)
 end
 
 -- Plays the arrival sound at the arrival point to everyone on its surface, and straight to the travellers.
+---@param transfer GateTransit
 local function sound_arrival(transfer)
   local sound = transfer.sound
   transfer.sound = nil
+  ---@cast sound -nil
   local surface = game.get_surface(sound.surface)
   if not surface then
     return
@@ -555,6 +648,8 @@ end
 
 -- Sends the traveller EXIT_DISTANCE tiles south. Characters and cars are moved by update() each tick
 -- (the returned exit); a spidertron and a unit are given a destination once.
+---@param entity LuaEntity
+---@return {entity:LuaEntity,until_y:number,until_tick:integer,watchers:GateWatcher[]?}?
 local function run_out(entity)
   local target = {x = entity.position.x, y = entity.position.y + EXIT_DISTANCE}
   if entity.type == "spider-vehicle" then
@@ -570,6 +665,8 @@ local function run_out(entity)
   return {entity = entity, until_y = target.y, until_tick = game.tick + EXIT_TICKS}
 end
 
+---@param id integer
+---@param transfer GateTransit
 local function finish(id, transfer)
   if transfer.passage and transfer.passage.valid then
     transfer.passage.destroy()
@@ -589,6 +686,8 @@ local function finish(id, transfer)
   end
   local watchers = in_cutscene(transfer.watchers)
   local surface, position, gate = landing(transfer)
+  -- A successful landing returns both a surface and a position.
+  ---@cast position -nil
   if target then Gate.leave(target, gate == target.entity) end
   if source and gate == source.entity then source.crossed = game.tick end
   if not surface then
@@ -624,6 +723,8 @@ local function finish(id, transfer)
   end
 end
 
+---@param id integer
+---@param exit {entity:LuaEntity,watchers:GateWatcher[]?}
 stop = function(id, exit)
   storage.exits[id] = nil
   if exit.entity.valid and exit.entity.type == "character" then
@@ -656,6 +757,9 @@ function Transfer.update()
   end
 end
 
+---@param watchers GateWatcher[]
+---@param index integer
+---@return GateWatcher?
 local function watched_by(watchers, index)
   for _, watcher in pairs(watchers or {}) do
     if watcher.player == index then
@@ -665,6 +769,7 @@ local function watched_by(watchers, index)
 end
 
 -- Reattach a skipped viewer to the arrival shot without moving anyone out of limbo early.
+---@param event EventData.on_cutscene_cancelled|EventData.on_cutscene_finished
 function Transfer.on_cutscene_cancelled(event)
   if storage.leaving_cutscene == event.player_index then
     return
@@ -673,6 +778,7 @@ function Transfer.on_cutscene_cancelled(event)
   for id, transfer in pairs(storage.transfers or {}) do
     local watcher = watched_by(transfer.watchers, event.player_index)
     if watcher then
+      ---@cast player -nil
       show_arrival(id, transfer, {{player = player, character = watcher.character}})
       return
     end
@@ -688,7 +794,7 @@ function Transfer.on_cutscene_cancelled(event)
   local character = player and player.character
   if character and character.surface.name == LIMBO then
     local surface, position = fallback_landing(character)
-    if surface then
+    if surface and position then
       local body = character.vehicle or character
       body.teleport(surface.find_non_colliding_position(body.name, position, 20, 0.5) or position, surface)
     end
@@ -696,6 +802,7 @@ function Transfer.on_cutscene_cancelled(event)
 end
 
 -- A player returning from remote view also waits for the scheduled landing.
+---@param event EventData.on_player_controller_changed
 function Transfer.on_controller_changed(event)
   if storage.leaving_cutscene == event.player_index then
     return
@@ -718,7 +825,7 @@ function Transfer.on_controller_changed(event)
     end
   end
   local surface, position = fallback_landing(character)
-  if surface then
+  if surface and position then
     local body = character.vehicle or character
     body.teleport(surface.find_non_colliding_position(body.name, position, 20, 0.5) or position, surface)
   end
