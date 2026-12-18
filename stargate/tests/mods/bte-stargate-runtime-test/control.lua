@@ -44,6 +44,7 @@
 ---@field safe LuaEntity?
 ---@field exposed LuaEntity?
 ---@field front LuaEntity?
+---@field ghost LuaEntity?
 ---@field aside LuaEntity?
 ---@field start integer?
 ---@field burst LuaRenderObject?

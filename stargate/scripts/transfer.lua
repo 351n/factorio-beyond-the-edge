@@ -204,6 +204,13 @@ end
 ---@param from MapPosition?
 local function cutscene(player, waypoint, from)
   waypoint.transition_time = waypoint.transition_time or 1
+  -- A cutscene starts at zoom 1 and the character controller does not keep the zoom it had, so the
+  -- traveller's zoom is noted when its first cutscene starts and held through every shot after it.
+  storage.travel_zoom = storage.travel_zoom or {}
+  if player.controller_type == defines.controllers.character then
+    storage.travel_zoom[player.index] = player.zoom
+  end
+  waypoint.zoom = waypoint.zoom or storage.travel_zoom[player.index]
   player.set_controller({type = defines.controllers.cutscene, waypoints = {waypoint}, start_position = from,
     final_transition_time = 0})
 end
@@ -232,6 +239,11 @@ local function leave_cutscene(player, character)
       player.teleport(character.position, character.surface)
     end
     player.set_controller({type = defines.controllers.character, character = character})
+  end
+  local zoom = storage.travel_zoom and storage.travel_zoom[player.index]
+  if zoom and player.controller_type == defines.controllers.character then
+    player.zoom = zoom
+    storage.travel_zoom[player.index] = nil
   end
 end
 

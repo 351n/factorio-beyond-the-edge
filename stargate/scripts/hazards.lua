@@ -160,6 +160,14 @@ local function strike(burst)
       end
     end
   end
+  -- die() leaves a ghost of each building it kills, and robots would rebuild it in the burst's
+  -- path, so the column also clears every ghost in its zone (old ones and those just left).
+  local x, y = burst.cx, burst.cy
+  local list, corners = zones(x, y)
+  for _, ghost in pairs(burst.surface.find_entities_filtered({area = {{x - 7, y - 5}, {x + 7, y + 13}},
+      type = "entity-ghost"})) do
+    if ghost.valid and inside(ghost.position, list, corners) then ghost.destroy() end
+  end
 end
 
 ---@return boolean
