@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="420" viewBox="0 0 1100 420" role="img" aria-labelledby="t d">
   <title id="t">A character's jump through a Stargate as a timeline</title>
-  <desc id="d">Timeline of a character's jump: portal scan, 128-tick departure cutscene in limbo, 64-tick arrival cutscene, then a 6.5-tile walk south out of the partner gate.</desc>
+  <desc id="d">A 312-tick crossing with a camera cut at tick 156, or tick 54 when a trip admitted before shutdown reaches a receiver whose veil has closed. The character then walks 6.5 tiles south.</desc>
   <defs>
   <style>
     .t { font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; fill: #d6ecff; }
@@ -100,46 +100,56 @@
   <text class="t title" x="30.0" y="40.0" text-anchor="start">A character's jump (timeline in ticks)</text>
   <text class="t sub" x="30.0" y="62.0" text-anchor="start">Source: scripts/transfer.lua and scripts/gate.lua. 60 ticks = 1 s.</text>
   <text class="t lbl" x="106.0" y="125.0" text-anchor="end">Origin</text>
-  <line x1="120.0" y1="120.0" x2="1080.0" y2="120.0" stroke="#1d4673" stroke-width="1"/>
+  <line x1="120.0" y1="120.0" x2="1065.0" y2="120.0" stroke="#1d4673" stroke-width="1"/>
   <text class="t lbl" x="106.0" y="195.0" text-anchor="end">Limbo</text>
-  <line x1="120.0" y1="190.0" x2="1080.0" y2="190.0" stroke="#1d4673" stroke-width="1"/>
+  <line x1="120.0" y1="190.0" x2="1065.0" y2="190.0" stroke="#1d4673" stroke-width="1"/>
   <text class="t lbl" x="106.0" y="265.0" text-anchor="end">Partner</text>
-  <line x1="120.0" y1="260.0" x2="1080.0" y2="260.0" stroke="#1d4673" stroke-width="1"/>
+  <line x1="120.0" y1="260.0" x2="1065.0" y2="260.0" stroke="#1d4673" stroke-width="1"/>
   <line x1="120.0" y1="95.0" x2="120.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
   <text class="t sm" x="120.0" y="320.0" text-anchor="middle">0</text>
-  <line x1="216.0" y1="95.0" x2="216.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="216.0" y="320.0" text-anchor="middle">30</text>
-  <line x1="312.0" y1="95.0" x2="312.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="312.0" y="320.0" text-anchor="middle">60</text>
-  <line x1="408.0" y1="95.0" x2="408.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="408.0" y="320.0" text-anchor="middle">90</text>
-  <line x1="504.0" y1="95.0" x2="504.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="504.0" y="320.0" text-anchor="middle">120</text>
-  <line x1="600.0" y1="95.0" x2="600.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="600.0" y="320.0" text-anchor="middle">150</text>
-  <line x1="696.0" y1="95.0" x2="696.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="696.0" y="320.0" text-anchor="middle">180</text>
-  <line x1="792.0" y1="95.0" x2="792.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="792.0" y="320.0" text-anchor="middle">210</text>
-  <line x1="888.0" y1="95.0" x2="888.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="888.0" y="320.0" text-anchor="middle">240</text>
-  <line x1="984.0" y1="95.0" x2="984.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="984.0" y="320.0" text-anchor="middle">270</text>
-  <line x1="1080.0" y1="95.0" x2="1080.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
-  <text class="t sm" x="1080.0" y="320.0" text-anchor="middle">300</text>
+  <line x1="183.0" y1="95.0" x2="183.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="183.0" y="320.0" text-anchor="middle">30</text>
+  <line x1="246.0" y1="95.0" x2="246.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="246.0" y="320.0" text-anchor="middle">60</text>
+  <line x1="309.0" y1="95.0" x2="309.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="309.0" y="320.0" text-anchor="middle">90</text>
+  <line x1="372.0" y1="95.0" x2="372.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="372.0" y="320.0" text-anchor="middle">120</text>
+  <line x1="435.0" y1="95.0" x2="435.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="435.0" y="320.0" text-anchor="middle">150</text>
+  <line x1="498.0" y1="95.0" x2="498.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="498.0" y="320.0" text-anchor="middle">180</text>
+  <line x1="561.0" y1="95.0" x2="561.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="561.0" y="320.0" text-anchor="middle">210</text>
+  <line x1="624.0" y1="95.0" x2="624.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="624.0" y="320.0" text-anchor="middle">240</text>
+  <line x1="687.0" y1="95.0" x2="687.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="687.0" y="320.0" text-anchor="middle">270</text>
+  <line x1="750.0" y1="95.0" x2="750.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="750.0" y="320.0" text-anchor="middle">300</text>
+  <line x1="813.0" y1="95.0" x2="813.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="813.0" y="320.0" text-anchor="middle">330</text>
+  <line x1="876.0" y1="95.0" x2="876.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="876.0" y="320.0" text-anchor="middle">360</text>
+  <line x1="939.0" y1="95.0" x2="939.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="939.0" y="320.0" text-anchor="middle">390</text>
+  <line x1="1002.0" y1="95.0" x2="1002.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="1002.0" y="320.0" text-anchor="middle">420</text>
+  <line x1="1065.0" y1="95.0" x2="1065.0" y2="300.0" stroke="#8fb4d8" stroke-width="0.6" stroke-dasharray="2 5"/>
+  <text class="t sm" x="1065.0" y="320.0" text-anchor="middle">450</text>
   <line x1="120.0" y1="120.0" x2="120.0" y2="120.0" stroke="#5fd3ff" stroke-width="1.5"/>
   <text class="t sm" x="120.0" y="150.0" text-anchor="start">scan every 3 ticks</text>
-  <rect x="120.0" y="176.0" width="409.6" height="28.0" rx="4" fill="#5fd3ff" stroke="#5fd3ff" stroke-width="1.5" fill-opacity="0.18"/>
-  <text class="t lbl" x="128.0" y="195.0" text-anchor="start" style="fill:#5fd3ff">Departure: 128 ticks</text>
-  <text class="t sm" x="128.0" y="220.0" text-anchor="start">camera held on the origin gate; splash and glow fade</text>
-  <rect x="529.6" y="246.0" width="204.8" height="28.0" rx="4" fill="#ffb030" stroke="#ffb030" stroke-width="1.5" fill-opacity="0.18"/>
-  <text class="t lbl" x="537.6" y="265.0" text-anchor="start" style="fill:#ffb030">Arrival: 64</text>
-  <text class="t sm" x="537.6" y="290.0" text-anchor="start">camera on partner; glow on the exit spot</text>
-  <rect x="734.4" y="246.0" width="320.0" height="28.0" rx="4" fill="#60dc60" stroke="#60dc60" stroke-width="1.5" fill-opacity="0.18"/>
-  <text class="t lbl" x="742.4" y="265.0" text-anchor="start" style="fill:#60dc60">Walk 6.5 tiles south</text>
-  <text class="t sm" x="742.4" y="290.0" text-anchor="start">under a tracking cutscene (gives up after 150)</text>
-  <circle cx="734.4" cy="240.0" r="4" fill="#d6ecff" stroke="#d6ecff" stroke-width="1.5"/>
-  <text class="t sm" x="747.2" y="236.0" text-anchor="start">arrival sound as it appears</text>
-  <text class="t note" x="30.0" y="368.0" text-anchor="start">Vehicles take the same path with their crew. Units are cloned into limbo instead of</text>
-  <text class="t note" x="30.0" y="383.0" text-anchor="start">teleported. Cancelling the cutscene finishes the transit at once.</text>
+  <rect x="120.0" y="176.0" width="327.6" height="28.0" rx="4" fill="#5fd3ff" stroke="#5fd3ff" stroke-width="1.5" fill-opacity="0.18"/>
+  <text class="t lbl" x="128.0" y="195.0" text-anchor="start" style="fill:#5fd3ff">Departure view: 156 ticks</text>
+  <rect x="447.6" y="176.0" width="327.6" height="28.0" rx="4" fill="#ffb030" stroke="#ffb030" stroke-width="1.5" fill-opacity="0.18"/>
+  <text class="t lbl" x="455.6" y="195.0" text-anchor="start" style="fill:#ffb030">Arrival view: 156 ticks</text>
+  <rect x="246.0" y="246.0" width="403.2" height="28.0" rx="4" fill="#ffb030" stroke="#ffb030" stroke-width="1.5" fill-opacity="0.18"/>
+  <text class="t lbl" x="254.0" y="265.0" text-anchor="start" style="fill:#ffb030">Receiving burst (late trip only): 192 ticks</text>
+  <rect x="775.2" y="246.0" width="210.0" height="28.0" rx="4" fill="#60dc60" stroke="#60dc60" stroke-width="1.5" fill-opacity="0.18"/>
+  <text class="t lbl" x="783.2" y="265.0" text-anchor="start" style="fill:#60dc60">Walk 6.5 tiles south</text>
+  <circle cx="775.2" cy="240.0" r="4" fill="#d6ecff" stroke="#d6ecff" stroke-width="1.5"/>
+  <text class="t sm" x="783.6" y="236.0" text-anchor="start">arrival at tick 312</text>
+  <text class="t note" x="30.0" y="368.0" text-anchor="start">A one-way receiver opens with its sender. Only a trip admitted before shutdown that finds its</text>
+  <text class="t note" x="30.0" y="383.0" text-anchor="start">veil closed ignites it on demand and moves the camera cut to tick 54.</text>
+  <text class="t note" x="30.0" y="398.0" text-anchor="start">Skipping a shot never shortens the 312-tick crossing. Vehicles and carriages use the same clock.</text>
 </svg>

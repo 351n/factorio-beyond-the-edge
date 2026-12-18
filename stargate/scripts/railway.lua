@@ -10,6 +10,7 @@
 -- character's trip), then clones it onto the partner's arrival lane, drives the arriving part out,
 -- smashes carriages that cannot come out, and gives the complete train its schedule back.
 local Gate = require("scripts.gate")
+local Progression = require("scripts.progression")
 local Routes = require("scripts.routes")
 local Transfer = require("scripts.transfer")
 local Parking = require("scripts.rail_parking")
@@ -93,9 +94,9 @@ local EASE_LENGTH = 7
 local GUARD_TICKS = 300
 -- How long each carriage is out of the world between the gates: a character's whole trip
 -- (scripts/transfer.lua), so a driver seated in a carriage waits as long as one on foot or in a
--- Spidertron. Its driver watches the departure gate, then for the last Transfer.ARRIVAL_TICKS the
--- arrival gate. Transfers saved before the wait have none (`transfer.delay` nil).
-local LIMBO_TICKS = Transfer.TRANSIT_TICKS + Transfer.ARRIVAL_TICKS
+-- Spidertron. Each parked carriage records its camera cut separately. Transfers saved before
+-- the wait have none (`transfer.delay` nil).
+local LIMBO_TICKS = Gate.TRAVEL_TICKS
 local NORTH = defines.direction.north
 local SIGNAL_OPEN = defines.signal_state.open
 
@@ -185,7 +186,7 @@ local function stock_on_rails(record, mode)
 end
 
 local function busy(record)
-  local id = record.entity.unit_number
+  local id = record.unit_number or record.entity.unit_number
   for _, transfer in pairs(storage.rail_transfers or {}) do
     if transfer.from == id or transfer.to == id then
       return true
@@ -281,7 +282,7 @@ local function build(record)
       signals[#signals + 1] = sig
     end
   end
-  for _, old in pairs(record.signals or {}) do
+  for _, old in pairs(record.rail_signals or {}) do
     remember_signal(old)
   end
   local function signal(name, dx, direction)
@@ -299,7 +300,7 @@ local function build(record)
   end
   record.exit_signal = signal(EXIT_SIGNAL, spec.arrive - SIGNAL_DX, NORTH)
   local entry = signal(ENTRY_SIGNAL, spec.depart + SIGNAL_DX, defines.direction.south)
-  record.signals = signals
+  record.rail_signals = signals
   -- The entry signal's switch, closed until Railway.check finds the gate ready.
   if entry and not (record.entry_control and record.entry_control.valid) then
     local control = surface.create_entity({name = ENTRY_CONTROL, position = entry.position, force = gate.force,
@@ -328,8 +329,8 @@ end
 -- shows. A gate without the signal (it could not be placed) is not held back.
 local function exit_clear(target)
   local signal = target.exit_signal
-  if signal == nil and target.signals then
-    for _, candidate in pairs(target.signals) do
+  if signal == nil and target.rail_signals then
+    for _, candidate in pairs(target.rail_signals) do
       if candidate.valid and candidate.name == EXIT_SIGNAL then
         signal = candidate
         target.exit_signal = signal
@@ -340,9 +341,13 @@ local function exit_clear(target)
   return not (signal and signal.valid) or signal.signal_state == SIGNAL_OPEN
 end
 
--- Switches station mode: nil (off) or one of Railway.MODES. Refused, returning false and a reason,
--- while Stargate rail transit is unresearched (for enabling) or while a train is on the gate's rails
--- or passing through either way.
+-- Recheck on submission too: a circuit or another player can start the connection while
+-- the picker is open. A receiving veil can outlast the link and the final crossing.
+function Railway.layout_locked(record)
+  return Gate.locked(record) or record.ignite_at ~= nil or record.receiving ~= nil
+end
+
+-- Switches station mode: nil (off) or one of Railway.MODES.
 function Railway.set_mode(record, mode)
   if not (record and record.entity.valid) then
     return false
@@ -350,10 +355,16 @@ function Railway.set_mode(record, mode)
   if mode == record.railway then
     return true
   end
+  if Railway.layout_locked(record) then
+    return false, {"bte-stargate-gui.station-busy"}
+  end
   if mode and not Railway.can_enable(record.entity.force) then
     return false, {"bte-stargate-gui.station-locked"}
   end
-  if record.railway and (busy(record) or #stock_on_rails(record, record.railway) > 0) then
+  if mode and mode ~= "single" and (not record.duplex or not Progression.has(record.entity.force, "double-track")) then
+    return false, {"bte-stargate-gui.need-double"}
+  end
+  if record.railway and #stock_on_rails(record, record.railway) > 0 then
     return false, {"bte-stargate-gui.station-occupied"}
   end
   -- Removes the rails, station, and signals, and clears carriages off them.
@@ -403,6 +414,7 @@ end
 
 -- After a configuration change: rebuilds what is missing, and cleans up migrated fields.
 function Railway.rebuild()
+  storage.route_plans = nil -- Obsolete per-train exit reservations from development saves.
   local kept = {}
   Railway.init_storage(kept)
   storage.station_gates = nil
@@ -706,8 +718,7 @@ local function start(record, target, train, car, chain)
   transfer.top = math.min(math.max(top, speed, SPEED), MAX_SPEED)
   storage.rail_transfers[#storage.rail_transfers + 1] = transfer
   storage.rail_receiving[transfer.to] = true
-  Gate.begin_receive(target)
-  if chain then chain.forward = transfer end
+  if chain then chain.forward, chain.waiting_at = transfer, nil end
   drive_in(train, leading(train, record), speed)
   return true
 end
@@ -739,9 +750,6 @@ local function hold(train, record)
     held = {train = train, gate = record.entity.unit_number}
     trains[train.id] = held
   end
-  -- A train stopped by a receiving veil must wait for real activation. Otherwise the old
-  -- reservation exception would send it through the instant the receiving veil disappeared.
-  if record.receiving then held.wait_open = true end
   train.manual_mode = true
   train.speed = 0
 end
@@ -767,14 +775,10 @@ end
 -- Defined with the transfer below.
 local restore_schedule, drop_tug
 
--- What `record`'s gate does with `train` when it is still coming out of another gate and its head
--- has reached this one: nil if it is not, "take" if the gate takes it as it would the same train
--- arriving on its own (automatic, this gate's station its next stop; driven by hand, the gate open),
--- else "jam"; and that other transfer. Never into the gate it is still coming out of: its tail is
--- there. A train with no locomotive facing out ahead has not had its schedule back yet (steer()); it
--- gets it now to tell. Left to the transfer behind, a train that could not go in was pushed against
--- the end of this gate's hidden rails for ever, its tail waiting at the sender (a test).
-local function hand_over(train, record, linked, open)
+-- A train still emerging from another gate can reach this entrance before its tail clears.
+-- Take it, wait for its scheduled entrance to open, or mark a jam if it cannot enter.
+-- A pushed train may still need its schedule restored to identify the next stop.
+local function hand_over(train, record, open)
   local transfer = arrival(train)
   if not transfer or transfer.to == record.entity.unit_number then
     return nil
@@ -791,9 +795,15 @@ local function hand_over(train, record, linked, open)
       end
     end
     local current = transfer.stop and train.get_schedule().get_record({schedule_index = transfer.stop})
-    ok = (open or not record.ready) and current and record.station and current.station == record.station.backer_name
+    ok = current and record.station and current.station == record.station.backer_name
+    if ok and not open then
+      -- Pause releases behind the train while the next entrance is closed.
+      transfer.waiting_at = record.unit_number
+      train.manual_mode, train.speed = true, 0
+      return "wait", transfer
+    end
   end
-  return ok and linked and "take" or "jam", transfer
+  return ok and "take" or "jam", transfer
 end
 
 -- Sends any train that has reached the edge of an open station gate whose partner is a station too.
@@ -806,7 +816,6 @@ function Railway.check()
   if not next(stations) then
     return
   end
-  local gates = storage.gates
   for id, record in pairs(stations) do
     local spec = layout(record)
     local rail = spec and record.edge_rail
@@ -826,7 +835,7 @@ function Railway.check()
       -- means room. Closed gates skip the partner lookup entirely unless a train is in the block.
       local ready = false
       if record.open then
-        local target = record.partner and gates[record.partner]
+        local target = Gate.partner(record)
         if target and target.entity.valid and layout(target) and not receiving(target) then
           -- Also closed while limbo has no parking slot for the train it last had to turn away.
           ready = exit_clear(target) and Parking.free() >= (record.slots_needed or 1)
@@ -850,24 +859,26 @@ function Railway.check()
           filter = {type = ROLLING_STOCK, area = lane_area(record, spec.depart, RAIL_END - 0.5, EDGE + REACH)}
           record.depart_filter, record.depart_edge_y = filter, edge_y
         end
-        local open = linked and record.open == true or Gate.is_open(record)
+        local open = linked and Gate.is_open(record)
         local surface = record.surface or record.entity.surface
         for _, car in pairs(surface.find_entities_filtered(filter)) do
           local train = car.name ~= TUG and car.train
           local over, chain
           local candidate = train and car.bounding_box.left_top.y <= edge_y and not in_transfer(train)
           if candidate then
-            over, chain = hand_over(train, record, linked, open)
+            over, chain = hand_over(train, record, open)
           end
           local held = train and held_trains()[train.id]
           local automatic = train and (not train.manual_mode or held)
-          if over == "take" then
+          if over == "wait" then
+            break
+          elseif over == "take" then
             -- Its tug would be sent first; the next gate's transfer steers it from here.
             drop_tug(chain)
             train = car.train
             if not start(record, target, train, car, chain) then
               -- No parking for all of it: it cannot stop while still coming out, so it jams.
-              chain.jammed = true
+              chain.waiting_at, chain.jammed = nil, true
             end
             break
           elseif over == "jam" then
@@ -880,16 +891,9 @@ function Railway.check()
           elseif candidate and not arrival(train) and train.speed * in_sign(train, record) >= -0.01
             and (automatic and (held or bound_for(train, record))
               or not automatic and not guarded(car, record)) then
-            -- An automatic train is here only because the signal let it in, or it had reserved its way
-            -- through before the signal closed and, as at any vanilla signal, kept going: it goes,
-            -- whatever has changed since. A train driven by hand goes while the gate is open, as if
-            -- it ran a red signal; carriages that cannot come out are wrecked.
-            -- A reserved automatic train may finish a departure after disengagement,
-            -- but that exception must never admit a train during an engaged gate's startup.
-            -- A train with no parking slot for each of its carriages in limbo waits as for a closed
-            -- partner: held if automatic, not taken if driven by hand.
-            local committed = automatic and not record.ready and not (held and held.wait_open)
-            if linked and (open or committed) and start(record, target, train, car) then
+            -- The schedule names the entrance. The live connection at admission fixes
+            -- the exit for the entire train, including LTN and Cybersyn deliveries.
+            if open and start(record, target, train, car) then
               break
             elseif automatic then
               -- The partner cannot take a train: stopped here, or it would drive on into the ring
@@ -940,6 +944,8 @@ local function park(transfer, record, car)
   clone.train.speed = 0
   local delay = transfer.delay or 0
   local entry = {car = clone, slot = slot, due = game.tick + delay, speed = transfer.speed or SPEED, first = first}
+  entry.switch = game.tick + Gate.enter(record, Gate.get(transfer.to), not transfer.holding)
+  transfer.holding = true
   Riders.board(entry, car, record, transfer.to, delay)
   if neighbours then
     -- Before the carriage goes: the part it was on may hold the train's delivery.
@@ -1392,7 +1398,7 @@ end
 
 local function finish(index, transfer)
   remove_transfer(index, transfer)
-  Gate.end_receive(transfer.to)
+  if transfer.holding then Gate.end_receive(transfer.to) end
   prune_guards()
   finish_arrived(transfer)
 end
@@ -1410,6 +1416,33 @@ local function end_departure(transfer, car)
     car.train.speed = 0
     restore_schedule(car.train, transfer.saved, true)
     car.train.manual_mode = transfer.saved.manual
+  end
+end
+
+-- Power loss is the only shutdown that interrupts an admitted departure. The engine may
+-- have moved one more rear edge past the plane since step_in last ran. Park it first.
+function Gate.cut_train(record)
+  local plane = center(record).y + RING_PLANE
+  for _, transfer in pairs(storage.rail_transfers or {}) do
+    if transfer.from == record.unit_number and transfer.car and transfer.car.valid then
+      local front = transfer.led and transfer.car or leading(transfer.car.train, record)
+      if front and front.valid and front.name ~= TUG then
+        local box = front.bounding_box
+        if box.left_top.y < plane then
+          local rest = front.get_connected_rolling_stock(defines.rail_direction.front)
+            or front.get_connected_rolling_stock(defines.rail_direction.back)
+          if box.right_bottom.y > plane or not park(transfer, record, front) then
+            wreck(record, front, front.position)
+          end
+          front = rest
+        end
+      end
+      end_departure(transfer, front)
+      if front and front.valid and front.train then
+        front.train.manual_mode = true
+        front.train.speed = 0
+      end
+    end
   end
 end
 
@@ -1531,9 +1564,9 @@ end
 
 -- Fires the arrival splash for parked carriage `entry` SPLASH_PEAK_TICKS before it is due, so its
 -- peak hides the carriage appearing; the first also starts the arrival side's body sound. A driver
--- waiting with it is shown the arrival gate for the last Transfer.ARRIVAL_TICKS.
+-- waiting with it switches shots independently of the splash.
 local function announce(transfer, target, entry, tick)
-  if entry.rider and not entry.viewed and tick >= entry.due - Transfer.ARRIVAL_TICKS then
+  if entry.rider and not entry.viewed and tick >= (entry.switch or entry.due - 64) then
     Riders.show(entry, target.entity, tick)
   end
   if not entry.flashed and tick >= entry.due - SPLASH_PEAK_TICKS then
@@ -1636,15 +1669,16 @@ local function step_out(transfer, target, handed, tick)
   local queue = transfer.queue
   local head = transfer.next_out
   local entry = queue[head]
-  if not entry or entry.due > tick + Transfer.ARRIVAL_TICKS then return end
+  if not entry or entry.due > tick + LIMBO_TICKS - 54 then return end
   -- The queue is ordered by due tick. Nothing beyond the camera horizon can be due to flash.
   for i = head, transfer.sent do
     local pending = queue[i]
-    if pending.due > tick + Transfer.ARRIVAL_TICKS then break end
+    if pending.due > tick + LIMBO_TICKS - 54 then break end
     announce(transfer, target, pending, tick)
   end
   if tick < entry.due then return end
   if not entry.car.valid then
+    Gate.leave(target, false)
     queue[head], transfer.next_out = nil, head + 1
     Parking.release(entry)
     Riders.recover(entry, target)
@@ -1676,6 +1710,7 @@ local function step_out(transfer, target, handed, tick)
     transfer.failed_out, gone = nil, true
   end
   if gone then
+    Gate.leave(target, true)
     queue[head], transfer.next_out = nil, head + 1
   end
 end
@@ -1698,7 +1733,7 @@ local function departure(transfer, target, handed, tick)
     return
   end
   -- A held train accelerates immediately. A moving one starts accelerating at the veil. Only
-  -- stock still entering can accelerate: a train parked for 192 ticks gains no speed there.
+  -- stock still entering can accelerate: a parked train gains no speed in limbo.
   local acceleration = transfer.acceleration or 0
   local ease = transfer.ease or ((transfer.speed or SPEED) < SPEED and 0.5 or 0)
   local speed = math.min(transfer.top or SPEED, (transfer.speed or SPEED) + acceleration * ease)
@@ -1733,6 +1768,11 @@ local function advance(index, transfer, tick)
   end
   local handed = handed_over(transfer)
   if transfer.car then departure(transfer, target, handed, tick) end
+  if transfer.waiting_at then
+    local gate, last = Gate.get(transfer.waiting_at), transfer.last
+    if gate and layout(gate) and last and last.valid and on_departure_lane(gate, last.train) then return end
+    transfer.waiting_at = nil
+  end
   step_out(transfer, target, handed, tick)
   local pending = transfer.queue[transfer.next_out]
   if pending then continue_sound(transfer, "body_out", target, tick) end

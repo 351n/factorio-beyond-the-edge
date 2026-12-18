@@ -1,0 +1,239 @@
+-- Interactions between station layouts, circuits, saved games, and the two ends of a link.
+local Review = {}
+local RED = defines.wire_connector_id.circuit_red
+local function call(method, ...)
+  return remote.call("bte-stargate-test", method, ...)
+end
+
+local function lab(name)
+  local s = game.create_surface("bte-review-" .. name)
+  s.generate_with_lab_tiles = true
+  s.request_to_generate_chunks({0, 0}, 3)
+  s.force_generate_chunk_requests()
+  return s
+end
+
+local function gate(s, x)
+  x = x or 0
+  local g = s.create_entity{name = "bte-stargate", position = {x, 0}, force = "player", raise_built = true}
+  s.create_entity{name = "substation", position = {x + 11, -6}, force = "player"}
+  local power = s.create_entity{name = "bte-stargate-test-power", position = {x + 14, -6}, force = "player"}
+  power.power_production, power.electric_buffer_size, power.energy = 1e9, 1e10, 1e10
+  return g.unit_number
+end
+
+local function wire(id)
+  local g = game.get_entity_by_unit_number(id)
+  local comb = g.surface.create_entity{name = "constant-combinator", position = {-8, 5}, force = "player"}
+  comb.get_wire_connector(RED, true).connect_to(g.get_wire_connector(RED, true), false)
+  return comb.get_or_create_control_behavior().get_section(1)
+end
+
+local function output(id, key, signal)
+  call("set_circuit", id, "signal", key, signal)
+end
+
+local function value(id, name)
+  return game.get_entity_by_unit_number(id).get_signal({type = "virtual", name = "signal-" .. name}, RED)
+end
+
+local function virtual(name)
+  return {type = "virtual", name = "signal-" .. name, quality = "normal"}
+end
+
+local function station(s)
+  local id = gate(s)
+  assert(call("set_station", id, "single"))
+  for y = 9, 83, 2 do
+    s.create_entity{name = "straight-rail", position = {1, y}, direction = defines.direction.north, force = "player"}
+  end
+  return id
+end
+
+-- A temporary stop in a player schedule is not a dispatcher assignment either.
+local function send_train(entrance, destination, temporary)
+  local stop = destination.create_entity{name = "train-stop", position = {-1, 61}, direction = defines.direction.south, force = "player"}
+  stop.backer_name = destination.name .. " unload"
+  local station = call("station", entrance)
+  local loco = station.surface.create_entity{name = "locomotive", position = {1, 23}, direction = defines.direction.north, force = "player"}
+  loco.insert{name = "coal", count = 10}
+  local schedule = loco.train.get_schedule()
+  schedule.add_record{station = station.backer_name, temporary = temporary, wait_conditions = {{type = "time", ticks = 600}}}
+  schedule.add_record{station = stop.backer_name, wait_conditions = {{type = "time", ticks = 6000}}}
+  schedule.go_to_station(1)
+  loco.train.manual_mode = false
+  return stop
+end
+
+function Review.steps(expect)
+  local a, b, c, x, y, z, victim, stop
+  return {
+    {1, function()
+      for _, key in ipairs({"experimental-gates", "multiple-gates", "circuit-control", "duplex", "rail-transit", "double-track"}) do
+        game.forces.player.technologies["bte-stargate-" .. key].researched = true
+      end
+      call("harmless_kawoosh", true)
+    end},
+    {1, function()
+      x, y, z = lab("a"), lab("b"), lab("c")
+      a, b, c = station(x), station(y), station(z)
+      call("pair", b, a)
+      local function returns_to_b()
+        local edge = call("state", a).id .. ">" .. call("state", b).id
+        for _, link in ipairs(call("route_links")) do if link == edge then return true end end
+        return false
+      end
+      expect("one-way has no return", returns_to_b(), false)
+      call("set_duplex", b, true)
+      expect("duplex invalidates a warm route cache", returns_to_b(), true)
+      call("pair", c, a)
+      call("set_duplex", c, true)
+      expect("dispatcher graph uses the lower address for a return link", returns_to_b(), true)
+      call("set_duplex", b, false)
+      expect("one-way removes the cached return", returns_to_b(), false)
+      call("set_duplex", c, false)
+      call("set_duplex", b, true)
+      call("set_station", b, "left")
+      call("pair", a, b)
+      call("set_station", a, "right")
+      call("pair", a, c)
+      expect("local double track still needs duplex after retarget", call("state", a).duplex, true)
+      call("set_field", a, "duplex", false)
+      expect("an inconsistent saved local double track cannot dial one way", call("set_enabled", a, true), false)
+      call("set_enabled", a, false)
+      call("set_duplex", a, true)
+      call("set_setting", "allow-double-track", false)
+      expect("downgraded layout", call("state", b).railway, "single")
+      expect("track downgrade preserves direction", call("state", b).duplex, true)
+      call("set_setting", "allow-double-track", true)
+      call("set_duplex", b, true)
+      call("pair", c, b)
+      call("set_duplex", a, false)
+      assert(call("set_enabled", b, true))
+    end},
+    {400, function()
+      expect("A has C selected while B has opened a two-way connection", call("state", a).partner, c)
+      stop = send_train(a, y, false)
+    end},
+    {850, function()
+      local loco = y.find_entities_filtered{name = "locomotive"}[1]
+      expect("ordinary train takes the open link to B and continues to its next stop", loco and loco.train.station, stop)
+      if loco then loco.destroy() end
+      call("set_enabled", b, false)
+      assert(call("pair", a, nil))
+      assert(call("pair", c, a))
+      assert(call("set_duplex", c, true))
+    end},
+    {140, function() assert(call("set_enabled", c, true)) end},
+    {400, function()
+      expect("A has no destination selected", call("state", a).partner, nil)
+      expect("B has a lower ID than the connected gate C", call("state", b).id < call("state", c).id, true)
+      stop = send_train(a, z, true)
+    end},
+    {850, function()
+      local loco = z.find_entities_filtered{name = "locomotive"}[1]
+      expect("temporary gate stop uses the live connection regardless of IDs", loco and loco.train.station, stop)
+      for _, s in pairs({x, y, z}) do game.delete_surface(s) end
+    end},
+    {1, function()
+      x = lab("migration")
+      a, b, c = gate(x), gate(x, 30), gate(x, 60)
+      wire(a).set_slot(1, {value = virtual("G"), min = call("state", c).id})
+      call("force_legacy_state", a, b)
+      call("set_field", a, "address_on", nil)
+      call("set_field", a, "read_on", nil)
+      local behavior = game.get_entity_by_unit_number(a).get_or_create_control_behavior()
+      behavior.circuit_enable_disable = true
+      behavior.circuit_condition = {first_signal = virtual("G"), comparator = ">", constant = 0}
+      call("rebuild")
+    end},
+    {30, function()
+      expect("0.1 enable G does not retarget", call("state", a).partner, b)
+      expect("0.1 enable G still activates", call("state", a).enabled, true)
+      expect("0.1 wiring receives no new D signal", value(a, "D"), 0)
+      game.delete_surface(x)
+    end},
+    {1, function()
+      x = lab("station")
+      a, b = gate(x), gate(x, 32)
+      wire(a)
+      call("pair", a, b)
+      output(a, "D", virtual("Q"))
+      call("set_station", a, "single")
+    end},
+    {10, function()
+      expect("station activation keeps output mapping", value(a, "Q"), call("state", b).id)
+      -- Simulate an early 0.2 save with rail entities and picker values in the same table.
+      local mixed = call("field", a, "rail_signals")
+      mixed.G, mixed.E = virtual("Z"), false
+      call("set_field", a, "signals", mixed)
+      call("set_field", a, "rail_signals", nil)
+      call("set_charge", a, 1e8)
+      output(a, "D", virtual("W"))
+      call("rebuild")
+    end},
+    {10, function()
+      expect("station rebuild keeps output mapping", value(a, "W"), call("state", b).id)
+      expect("old keyed selection survives", call("field", a, "circuit_signals").G.name, "signal-Z")
+      expect("an explicit clear stays silent", value(a, "E"), 0)
+      expect("rebuild drops the old signal", value(a, "Q"), 0)
+      call("set_circuit", a, "read_on", false)
+    end},
+    {10, function()
+      expect("readouts off removes private combinator", x.count_entities_filtered{name = "bte-stargate-circuit-output"}, 0)
+      call("set_circuit", a, "read_on", true)
+      output(a, "E", nil)
+      expect("cleared signal survives station teardown", call("set_station", a, nil), true)
+      expect("rail signals removed", x.count_entities_filtered{type = "rail-signal"}, 0)
+      output(a, "E", virtual("W"))
+    end},
+    {10, function()
+      local readings = call("state", a).signals
+      expect("two readings sharing W are summed", value(a, "W"), readings.E + readings.D)
+      output(a, "D", nil)
+      game.get_entity_by_unit_number(a).die()
+      expect("destroying a gate clears its publisher", x.count_entities_filtered{name = "bte-stargate-circuit-output"}, 0)
+      game.delete_surface(x)
+    end},
+    {1, function()
+      x = lab("missing-signals")
+      a = gate(x)
+      wire(a)
+      call("write_condition_values", a, {name = "bte-removed-item"}, 1, "0", "activate")
+      call("write_condition_values", a, {name = "iron-plate", quality = "bte-removed-quality"}, 1, "0", "deactivate")
+      output(a, "G", {type = "virtual", name = "bte-removed-signal"})
+      output(a, "E", {type = "fluid", name = "bte-removed-fluid"})
+      call("set_field", a, "address_on", true)
+      call("set_charge", a, 1e8)
+      call("rebuild")
+    end},
+    {10, function()
+      expect("missing item condition disabled", call("field", a, "activate_on"), false)
+      expect("missing quality condition disabled", call("field", a, "deactivate_on"), false)
+      expect("missing address stays cleared", call("field", a, "address"), nil)
+      expect("missing output does not fall back to E", value(a, "E"), 0)
+      game.delete_surface(x)
+    end},
+    {1, function()
+      x, y = lab("strike"), lab("other")
+      a, b = gate(x), gate(y)
+      victim = x.create_entity{name = "character", position = {1, 6}, force = "player"}
+      victim.character_running_speed_modifier = 0.25
+      call("harmless_kawoosh", {x.name, y.name})
+      call("pair", a, b)
+      assert(call("set_enabled", a, true))
+    end},
+    {1, function()
+      expect("victim held at ignition", victim.character_running_speed_modifier, -1)
+      game.get_entity_by_unit_number(a).die()
+    end, ready = function() return call("field", a, "veil_from") ~= nil end},
+    {70, function()
+      expect("destroyed gate cancels the strike and restores speed", victim.valid and victim.character_running_speed_modifier, 0.25)
+      call("harmless_kawoosh", true)
+      game.delete_surface(x)
+      game.delete_surface(y)
+    end}
+  }
+end
+
+return Review

@@ -18,11 +18,28 @@
    "VEIL_LIGHT_UP": 1.6,
    "VEIL_LIGHT_STEADY": 180,
    "VEIL_FORM_TICKS": 192,
-   "FADE_TICKS": 60
+   "TRAVEL_TICKS": 312,
+   "FADE_TICKS": 60,
+   "CONSOLE_TINTS": {
+    "sending": [
+     0.25,
+     1,
+     0.3
+    ],
+    "receiving": [
+     1,
+     0.16,
+     0.1
+    ],
+    "duplex": [
+     1,
+     0.57,
+     0.22
+    ]
+   }
   },
   "transfer": {
-   "TRANSIT_TICKS": 128,
-   "ARRIVAL_TICKS": 64,
+   "ARRIVAL_TICKS": 60,
    "SPLASH_TICKS": 72,
    "HALO_SCALE": 2,
    "PERSON_FRINGE": 1.25,
@@ -366,6 +383,15 @@
    "scale": 0.5,
    "blend": "normal",
    "glow": false,
+   "shadow": false,
+   "tints": [],
+   "animation_speeds": []
+  },
+  "stargate-console": {
+   "frame_count": 1,
+   "scale": 0.5,
+   "blend": "normal",
+   "glow": true,
    "shadow": false,
    "tints": [],
    "animation_speeds": []

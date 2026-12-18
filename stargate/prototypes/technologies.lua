@@ -13,77 +13,50 @@ end
 
 local base_icon = {icon = "__bte-stargate__/graphics/technology/stargate.png", icon_size = 256, scale = 0.5, shift = {0, 0}}
 
-local function badge(icon, shift)
-  return {icon = icon, icon_size = 64, scale = 0.65, shift = shift}
+-- Keep the published name so old saves retain the kit and their research progress.
+local first = {
+  type = "technology", name = "bte-stargate-experimental-gates",
+  icon = base_icon.icon, icon_size = 256, order = "z-stargate-a",
+  effects = {{type = "unlock-recipe", recipe = "bte-stargate-construction-kit"}}
+}
+if space_age then
+  first.research_trigger = {type = "scripted", icon = "__space-age__/graphics/icons/scrap.png",
+    trigger_description = {"bte-stargate-technology.scrap"}}
+else
+  first.prerequisites = {"space-science-pack", "speed-module-3", "productivity-module-3", "efficiency-module-3"}
+  first.unit = {count = 1000, time = 60, ingredients = packs}
+end
+data:extend({first})
+
+-- Scrap discovers the gates on Fulgora, before the other planets' science. Each first upgrade waits
+-- for the science packs it costs, so the tree does not offer research that no lab can run yet.
+local roots = {first.name}
+if space_age then
+  for _, pack in pairs({"metallurgic-science-pack", "agricultural-science-pack", "electromagnetic-science-pack",
+      "cryogenic-science-pack"}) do
+    roots[#roots + 1] = pack
+  end
 end
 
-data:extend({
-  {
-    type = "technology",
-    name = "bte-stargate-experimental-gates",
-    icon = "__bte-stargate__/graphics/technology/stargate.png",
-    icon_size = 256,
-    prerequisites = space_age and {
-      "quantum-processor", "fusion-reactor",
-      "speed-module-3", "productivity-module-3", "efficiency-module-3", mods["quality"] and "quality-module-3" or nil
-    } or {
-      "space-science-pack", "speed-module-3", "productivity-module-3", "efficiency-module-3"
-    },
-    effects = {{type = "unlock-recipe", recipe = "bte-stargate-construction-kit"}},
-    -- Provisional: every pack the prerequisites need, without military or promethium science.
-    unit = {
-      count = 1000,
-      time = 60,
-      ingredients = packs
-    },
-    order = "z-stargate-a"
-  },
-  {
-    type = "technology",
-    name = "bte-stargate-controlled-jumps",
-    icons = {
-      base_icon,
-      badge(space_age and "__space-age__/graphics/icons/quantum-processor.png" or "__base__/graphics/icons/processing-unit.png", {-42, 42}),
-      badge("__base__/graphics/icons/radar.png", {42, 42})
-    },
-    prerequisites = {"bte-stargate-experimental-gates"},
-    -- Shown but closed until the force's first jump through an unpaired gate, when scripts/gate.lua
-    -- (Gate.record_jump) enables it.
-    enabled = false,
-    visible_when_disabled = true,
-    effects = {{
-      type = "nothing",
-      effect_description = {"bte-stargate-technology.controlled-jumps-effect"},
-      icon = "__bte-stargate__/graphics/icons/stargate.png",
-      icon_size = 64
-    }},
-    unit = {
-      count = 2000,
-      time = 60,
-      ingredients = packs
-    },
-    order = "z-stargate-c"
-  },
-  {
-    type = "technology",
-    name = "bte-stargate-rail-transit",
-    icons = {
-      base_icon,
-      badge("__base__/graphics/icons/locomotive.png", {-42, 42}),
-      badge("__base__/graphics/icons/rail-signal.png", {42, 42})
-    },
-    prerequisites = {"bte-stargate-controlled-jumps"},
-    effects = {{
-      type = "nothing",
-      effect_description = {"bte-stargate-technology.rail-transit-effect"},
-      icon = "__base__/graphics/icons/locomotive.png",
-      icon_size = 64
-    }},
-    unit = {
-      count = 5000,
-      time = 60,
-      ingredients = packs
-    },
-    order = "z-stargate-d"
-  }
-})
+local function upgrade(key, cost, item, prerequisites)
+  local icon = "__base__/graphics/icons/" .. item .. ".png"
+  local name = "bte-stargate-" .. key
+  data:extend({{
+    type = "technology", name = name, order = "z-stargate-b-" .. key,
+    icons = {base_icon, {icon = icon, icon_size = 64, scale = 0.65, shift = {-42, 42}}},
+    prerequisites = prerequisites or roots,
+    effects = {{type = "nothing", effect_description = {"technology-description." .. name}, icon = icon, icon_size = 64}},
+    unit = {count = cost, time = 60, ingredients = packs}
+  }})
+  return name
+end
+
+local time1 = upgrade("operating-time-1", 500, "accumulator")
+local time2 = upgrade("operating-time-2", 1000, "accumulator", {time1})
+local time3 = upgrade("operating-time-3", 2000, "accumulator", {time2})
+upgrade("unlimited", 10000, "nuclear-reactor", {time3})
+upgrade("circuit-control", 1000, "decider-combinator")
+upgrade("multiple-gates", 5000, "radar")
+local rail = upgrade("rail-transit", 5000, "locomotive")
+local duplex = upgrade("duplex", 2000, "processing-unit")
+upgrade("double-track", 5000, "rail-signal", {rail, duplex})

@@ -6,6 +6,7 @@
 -- so a delivery cannot exceed it; anything that still does (another mod changing stack sizes, say) is
 -- spilled beside the assembling gate rather than lost.
 local Construction = {}
+local Progression = require("scripts.progression")
 
 local SITE = "bte-stargate-construction-site"
 local ASSEMBLING = "bte-stargate-assembling"
@@ -21,6 +22,30 @@ local BAR_WIDTH = 8
 local BAR_OFFSET = 5.2
 -- Ticks before a gate that could not be finished tries again (see finish).
 local RETRY_TICKS = 600
+
+function Construction.admit(entity, event)
+  local surface, pos = entity.surface, entity.position
+  local slot = storage.replacing_site
+  if slot and slot.surface == surface and slot.x == pos.x and slot.y == pos.y then return true end
+  if Progression.may_build(entity) then return true end
+  local player = event and event.player_index and game.get_player(event.player_index)
+  local robot = event and event.robot
+  if player then
+    player.create_local_flying_text({text = {"bte-stargate-construction.occupied"}, position = pos})
+  elseif robot and entity.last_user and entity.last_user.connected then
+    -- A robot built a ghost placed from afar. Tell the player who placed it why the site vanished.
+    entity.last_user.print({"", "[gps=" .. pos.x .. "," .. pos.y .. "," .. surface.name .. "] ",
+      {"bte-stargate-construction.occupied"}})
+  end
+  if entity.name == SITE and (player or robot) then
+    local kit = {name = "bte-stargate-construction-kit", count = 1, quality = entity.quality}
+    if (player or robot).insert(kit) == 0 then
+      surface.spill_item_stack({position = pos, stack = kit, enable_looted = true, force = entity.force})
+    end
+  end
+  entity.destroy()
+  return false
+end
 
 local plan_data
 local function plan()
@@ -201,6 +226,9 @@ local function replace(old, name)
   local old_name = old.name
   local health_ratio, last_user = old.get_health_ratio(), old.last_user
   old.destroy({raise_destroy = true})
+  -- The site owns this slot even if the force has since visited a second world. The raised
+  -- build event runs synchronously, including the fallback if this replacement fails.
+  storage.replacing_site = {surface = surface, x = position.x, y = position.y}
   local new = surface.create_entity({
     name = name, position = position, force = force, quality = quality, raise_built = true
   })
@@ -209,8 +237,10 @@ local function replace(old, name)
     local restored = surface.create_entity({
       name = old_name, position = position, force = force, quality = quality, raise_built = true
     })
+    storage.replacing_site = nil
     return nil, restored
   end
+  storage.replacing_site = nil
   new.health = new.max_health * health_ratio
   if last_user then
     new.last_user = last_user

@@ -1,8 +1,31 @@
 ---------------------------------------------------------------------------------------------------
 Version: 0.2.0
-Date: 2026-12-14
+Date: 2026-12-16
   Features:
-    - An incoming jump opens a receiving veil at a closed gate, even without power or heat. It blocks departures and draws no power. The veil starts closing 3 s after the last traveller or train arrives.
+    - Discover Stargates at 10,000 scrap mined on Fulgora, including earlier production. The base game keeps its science route. Gates can be paired immediately. Unpaired gates no longer open.
+    - Each surface starts with one shared gate slot. Without Space Age, the same force can build a second gate on its only visited world. A construction site's ghost on an occupied planet is refused when placed, so no kit is shipped for it.
+    - Activate one-way connections for up to five minutes. Research longer operation, unlimited time, circuits, duplex travel, multiple gates, rail transit, and double tracks.
+    - Both ends show the same connection, stable gate IDs, operating time, and local and remote energy. Circuit signal G selects a destination. Separate conditions activate and deactivate the pair. Read E, A, T, R, I, L, and D (destination gate ID) independently.
+    - Saves from 0.1 keep the research their gates already use. Existing enable wires keep their original purpose. Address selection and readouts start off on migrated gates.
+    - Map settings allow two-way travel, double tracks, multiple gates per planet, and unlimited operation. Turning one off hides its research, and one gate per planet also removes extra construction sites. Without Space Age, a force that has visited only one world keeps its second gate there. A settings review window explains each setting and previews the effect on existing gates. Only the settings list scrolls; the introduction, the preview, and the Cancel and Apply buttons stay in view. Cancel keeps the values last applied. A change made under Mod settings that would alter gates waits for confirmation there.
+    - A one-way connection opens both ends together. The receiving gate forms its veil on the same tick as the sending gate, even without power or heat, and keeps it until the connection closes. It blocks departures and draws no power. Only the sending gate can close the connection. Trips still in transit at shutdown hold the receiving veil until 3 s after the last arrival.
+    - Each gate selects its own destination. A busy gate can be selected, and activation waits until it is free. Selecting a double-track gate turns on two-way travel when it is researched and allowed. Changing destinations turns automatic two-way travel off only when neither gate needs it.
+    - Gate window: names show in cyan bold, and the gate ID has its own column in the header and beside the destination list. It shows incoming and outgoing trips while a connection is open, and No power when no electric pole reaches a gate that must charge. The deadly opening burst warning shows only when that setting is on.
+    - Gates no longer show the frozen or no-power icons. The frost, the unlit lamps, and the gate window show these states.
+    - Circuit network: every signal can be chosen, as on a roboport, including its quality, and each picker shows its current value. Set destination by signal, Read stargate signals, Activate if, and Deactivate if each have a checkbox; new gates start with the conditions unticked. With both red and green wires attached, the gate reads its own signals once.
+    - The control console beside the ring shows the gate's role while linked: green on the sending gate, red on the receiving gate, and amber on both ends of a two-way connection.
+  Changes:
+    - If a gate switches from Vulcanus to Gleba before a train enters, the train goes to Gleba and looks for its next stop there. This also applies to LTN and Cybersyn 2 deliveries.
+    - Changing station layout keeps custom circuit signals. Removing a mod clears signals that no longer exist and disables their conditions.
+    - The settings review asks again if the gates or sites due for removal change before confirmation.
+    - Sending gates cool down for 10% of their active time, up to one minute. Duplex travel requires both ends to sustain the connection. Double tracks require duplex mode.
+    - Each traveller and carriage spends at least 5.2 seconds in transit. Skipping a cutscene no longer shortens the trip.
+    - With the Deadly opening burst map setting on (off by default), each burst destroys everything on the platform and in an 8-tile-wide plume up to 6 tiles out of the front, less its two far corner tiles. Only the rear two rows are safe. Tiles, rails, signals, belts, pipes, lamps, combinators, and other low objects survive. Trains waiting at the entry signal are caught. The column strikes when it reaches full length, about 1 s after ignition; characters caught at ignition are held and die then, with the gate as the cause. A connection closed before the strike cancels it.
+    - A destroyed gate, open or closed, sets off explosions of mixed sizes across its footprint and leaves flames of mixed sizes, including gates removed by the settings review.
+    - A reserved signal no longer guarantees passage. Accepted trains finish on normal shutdown. On power failure a carriage spanning the sender's veil explodes, and the rear stops. Carriages already through still arrive.
+    - If the receiver or both gates are destroyed, train riders still in transit land together on a visited world.
+    - Characters approaching from the front jump about one tile into the visible veil. Vehicles jump when their center reaches the ring.
+    - Travellers appear half a tile in front of an open ring or just outside a receiving veil, then walk or drive 6.5 tiles clear. The gate they came out of does not send them back until they have left its portal.
   Graphics:
     - New gate opening: a white crest draws mist in from the rim. A column of water (the kawoosh) surges out, pulls back, and settles into the rippling veil. Veil formation now takes 3.2 s instead of 2 s.
     - A closing gate's veil now dissolves over 1 s, still rippling, instead of shrinking back.
@@ -16,9 +39,6 @@ Date: 2026-12-14
     - Above 108 km/h, the volume of each carriage's whoosh decreases as more carriages pass per second.
     - The arrival sound plays as the traveller appears, not when the camera reaches the gate.
     - A train's bubbling now continues while carriages are passing and fades after the last one. Previously it played for a fixed 6 s.
-  Changes:
-    - Characters approaching from the front jump about one tile into the visible veil. Vehicles jump when their center reaches the ring.
-    - Travellers appear half a tile in front of an open ring or just outside a receiving veil, then walk or drive 6.5 tiles clear. The gate they came out of does not send them back until they have left its portal.
 ---------------------------------------------------------------------------------------------------
 Version: 0.1.2
 Date: 2026-12-12

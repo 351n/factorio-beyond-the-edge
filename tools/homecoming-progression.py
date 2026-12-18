@@ -6,6 +6,8 @@ Run from the repository root:
 
     python3 tools/homecoming-progression.py
 """
+from __future__ import annotations
+
 import html
 import sys
 from pathlib import Path
@@ -105,10 +107,10 @@ def build_svg() -> str:
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="fig-title fig-desc">',
         '  <title id="fig-title">Homecoming Journey campaign progression from Nauvis signal to Shattered Planet exit</title>',
-        '  <desc id="fig-desc">A top-down four-stage progression diagram for Beyond the Edge: Homecoming Journey. Phase 1: Warp Drive first activation detects the Nauvis anomaly, clearing and inspecting Nauvis to Fulgora yields DB 1 (Lingua and Base-8 Codex), whose Ruin Deciphering research unlocks restoring and activating ancient gates; restoring Nauvis to Fulgora enables the one-way jump to Fulgora, revealing all three remaining Fulgoran gates at once alongside Fulgora to Nauvis (HW 1: Primary Emitter Arc), and the first return trip between any restored pair unlocks optional Stargate Rail Transit. Phase 2: All three remaining Fulgoran gates (Vulcanus, Gleba, Aquilo) open at once in any order; Fulgora holds all four orbital-gate hardware segments (HW 1 through HW 4) while the four outer planets hold all four scientific databanks (DB 1 through DB 4), and restoring all eight gates unlocks optional Player-Craftable Stargates with free pairing. Phase 3 splits into two vertical parallel columns: HW 1 through HW 4 align and snap-merge into the Inter-Stellar Stargate on a space platform to launch the flagship early and stabilize its surplus-driven capacitor, while all four tachyon-boosted Databank researches complete in parallel to populate the Fulgoran Codex and diagnostic dialer. Phase 4 converges at the Shattered Planet (4,000,000 km) to open the unanchored exit aperture for Homecoming.</desc>',
+        '  <desc id="fig-desc">A top-down four-stage progression diagram for Beyond the Edge: Homecoming Journey. Phase 1: Warp Drive first activation detects the Nauvis tachyon signal at the ruined Nauvis gate, clearing its Fulgoran Mechanoid garrison and inspecting outpost records yields DB 1 (Lingua and Base-8 Codex), whose Ruin Deciphering research unlocks restoring ancient gates; restoring the Nauvis gate opens a one-way connection to the ruined Fulgora gate, where clearing and restoring the site yields HW 1 (Primary Emitter Arc) and reveals the Vulcanus, Gleba, and Aquilo gate addresses, while the first return trip unlocks optional Stargate upgrades. Phase 2: One ancient gate per planet across Vulcanus, Gleba, and Aquilo can be dialed and cleared in any order, each yielding both its orbital hardware segment (HW 2 through HW 4) and its scientific databank (DB 2 through DB 4), and restoring all five ancient gates unlocks optional Player-Craftable Stargates and Multiple gates per surface. Phase 3 splits into two parallel tracks: HW 1 through HW 4 align and merge into the Inter-Stellar Stargate on a space platform to launch the flagship early and charge from surplus power, while all four tachyon-boosted Databank researches complete in parallel to populate the Fulgoran Codex and coordinate dialer. Phase 4 converges at the Shattered Planet (4,000,000 km) to open the exit portal for Homecoming.</desc>',
         '  <metadata>',
         '    <brief xmlns="urn:article-figures:1"><![CDATA[',
-        'intent: Show the complete causal progression of Homecoming Journey—DB 1 Ruin Deciphering gating restoration, all 4 hardware parts on Fulgora assembling the Inter-Stellar Stargate, all 4 scientific databanks on outer planets researched in parallel, and optional rail/player-gate unlocks.',
+        'intent: Show the complete causal progression of Homecoming Journey across the five ancient planetary gates (one per world), Fulgoran DB 1-4 databanks, HW 1-4 orbital segments, and optional Stargate unlocks.',
         'audience: Players and contributors reading homecoming-journey/VISION.md',
         'used-in: homecoming-journey/VISION.md',
         'sources:',
@@ -116,17 +118,17 @@ def build_svg() -> str:
         '  - homecoming-journey/PLAN.md',
         'encoding:',
         '  dark ink box (#111111): campaign start trigger and final victory milestone',
-        '  white box with dark border: core expedition, flight, and stabilization stages',
-        '  orange box (#f6b365): all four Inter-Stellar Stargate hardware parts (on Fulgora) and 4-segment snap-merge',
-        '  white box with blue border (#1d4ed8): all four scientific databanks (on Nauvis, Vulcanus, Gleba, Aquilo), tachyon-boosted researches, and Fulgoran Codex dialer',
+        '  white box with dark border: core expedition, flight, and charging stages',
+        '  orange box (#f6b365): all four Inter-Stellar Stargate hardware segments (HW 1-4) and orbital merge',
+        '  white box with blue border (#1d4ed8): all four scientific databanks (DB 1-4), tachyon-boosted researches, and Fulgoran Codex dialer',
         '  stacked blue box: all four databank researches completed in any order (parallel, not sequential)',
-        '  lime box (#e7f584): optional logistics unlocks (Stargate Rail Transit, Player-Craftable Stargates) not required for astrogation',
-        '  dashed amber zone: Phase 2 open Fulgoran network (all three remaining Fulgoran gates revealed at once; tackle in any order)',
-        'layout: 960x1140 canvas, panel x=20..940 y=96..1120; 2-line detailed subtitles across all nodes; Phase 1 3-col x 2-row y=128..354; Phase 2 3-col dashed zone y=390..594 with optional player gates y=612; Phase 3 two straight vertical columns y=700..940; Phase 4 centered convergence y=976; legend y=1092',
+        '  lime box (#e7f584): optional Stargate upgrades and player-craftable gates',
+        '  dashed amber zone: Phase 2 five-gate planetary network (Vulcanus, Gleba, and Aquilo tackled in any order)',
+        'layout: 960x1170 canvas, panel x=20..940 y=96..1150; 2-line detailed subtitles across all nodes; Phase 1 3-col x 2-row y=128..384; Phase 2 3-col dashed zone y=412..630 with optional player gates y=646; Phase 3 two straight vertical columns y=736..1006; Phase 4 centered convergence y=1036; legend y=1134',
         'regenerate: python3 tools/homecoming-progression.py',
         'changelog:',
         '  - 2026-11-30 created in tools/homecoming-progression.py',
-        '  - 2026-11-30 all 4 HW on Fulgora, all 4 scientific DBs on outer planets; DB 1 prerequisite for gate restoration; expanded 2-line subtitles across all blocks and explicit Inter-Stellar Stargate assembly label',
+        '  - 2026-12-17 updated to five ancient gates (one per planet), precursor ruins reverse-engineered by Fulgorans, shared HW 2-4 + DB 2-4 rewards across Vulcanus, Gleba, and Aquilo, and Stargate 0.2.0 rules',
         ']]></brief>',
         '  </metadata>',
         '  <defs>',
@@ -143,18 +145,18 @@ def build_svg() -> str:
         '  </defs>',
     ]
 
-    # Canvas & header (no top-right ornament)
+    # Canvas & header
     parts.append(f'  <rect width="{W}" height="{H}" fill="#fafaf7"/>')
     parts.append('  <text x="28" y="32" class="mono eyebrow">HOMECOMING JOURNEY · CAMPAIGN PROGRESSION</text>')
     parts.append('  <text x="28" y="60" class="sans title">From first Nauvis signal to the Shattered Planet exit</text>')
-    parts.append('  <text x="28" y="80" class="sans subtitle">4 hardware parts on Fulgora · 4 scientific databanks on outer planets · optional rail and player gates</text>')
+    parts.append('  <text x="28" y="80" class="sans subtitle">5 ancient planetary gates · 4 orbital hardware segments · 4 astrogation databanks · optional logistics</text>')
 
     # Drafting panel
     parts.append(f'  <rect x="{PANEL_X}" y="{PANEL_Y}" width="{PANEL_W}" height="{PANEL_H}" fill="#f4f4f1"/>')
     parts.append(f'  <rect x="{PANEL_X}" y="{PANEL_Y}" width="{PANEL_W}" height="{PANEL_H}" fill="url(#grid)" stroke="#dcdcd6" stroke-width="1"/>')
 
-    # ---------------- PHASE 1: FIRST CONTACT (UNCROWDED 3-COL x 2-ROW) ----------------
-    parts.append('  <text x="38" y="118" class="mono tag">PHASE 1 · FIRST CONTACT (NAUVIS ↔ FULGORA)</text>')
+    # ---------------- PHASE 1: FIRST CONTACT (NAUVIS AND FULGORA) ----------------
+    parts.append('  <text x="38" y="118" class="mono tag">PHASE 1 · FIRST CONTACT (NAUVIS AND FULGORA)</text>')
 
     c1_x, c1_w = 40, 256
     c2_x, c2_w = 346, 258
@@ -163,98 +165,98 @@ def build_svg() -> str:
     r2_y, r2_h = 228, 70
     r3_y, r3_h = 316, 68
 
-    # Row 1A: Warp Drive -> Clear Nauvis->Fulgora -> DB 1 (unlocks gate restoration)
+    # Row 1A: Warp Drive -> Clear Nauvis gate -> DB 1
     parts.append(box(
         c1_x, r1_y, c1_w, r1_h,
         "Warp Drive activation",
-        ("First subspace jump detects anomalous", "tachyon signal on distant Nauvis"),
+        ("First subspace jump detects ancient", "tachyon signal on distant Nauvis"),
         "core",
     ))
     parts.append(arrow(c1_x + c1_w, r1_y + r1_h / 2, c2_x - 3, r1_y + r1_h / 2))
     parts.append(box(
         c2_x, r1_y, c2_w, r1_h,
-        "Nauvis→Fulgora",
-        ("Defeat resident Mechanoid garrison", "Inspect pedestals to recover DB 1"),
+        "Nauvis ancient gate",
+        ("Defeat Fulgoran Mechanoid garrison", "Inspect outpost records for DB 1"),
         "plain",
     ))
     parts.append(arrow(c2_x + c2_w, r1_y + r1_h / 2, c3_x - 3, r1_y + r1_h / 2, blue=True))
     parts.append(box(
         c3_x, r1_y, c3_w, r1_h,
         "DB 1: Lingua & Base-8 Codex",
-        ("Ruin Deciphering · Fulgoran Codex", "Unlocks gate restoration & blueprint"),
+        ("Ruin Deciphering · Fulgoran Codex", "Unlocks gate restoration and blueprint"),
         "blue",
     ))
 
-    # Vertical arrow from DB 1 down to Restore Nauvis->Fulgora
+    # Vertical arrow from DB 1 down to Restore Nauvis gate
     c2_cx = c2_x + c2_w / 2
     c3_cx = c3_x + c3_w / 2
     parts.append(arrow(c3_cx, r1_y + r1_h, c3_cx, r2_y - 3, blue=True))
     parts.append(f'  <text x="{c3_cx - 10:.1f}" y="{r1_y + r1_h + 18:.1f}" text-anchor="end" class="sans edge-lbl blue halo">enables restoration</text>')
 
-    # Row 1B (right to left): Restore Nauvis->Fulgora -> Fulgora->Nauvis -> HW 1
+    # Row 1B (right to left): Restore Nauvis gate -> Fulgora ancient gate -> HW 1
     parts.append(box(
         c3_x, r2_y, c3_w, r2_h,
-        "Restore Nauvis→Fulgora",
-        ("Deliver restoration materials & power", "Activate & take 1-way jump to Fulgora"),
+        "Restore Nauvis gate",
+        ("Deliver materials and 10 GJ charge", "One-way jump to Fulgora ruin"),
         "plain",
     ))
     parts.append(arrow(c3_x, r2_y + r2_h / 2, c2_x + c2_w + 3, r2_y + r2_h / 2))
-    parts.append(f'  <text x="{(c2_x + c2_w + c3_x)/2:.1f}" y="{r2_y + r2_h/2 - 9:.1f}" text-anchor="middle" class="sans edge-lbl halo">1-way</text>')
+    parts.append(f'  <text x="{(c2_x + c2_w + c3_x)/2:.1f}" y="{r2_y + r2_h/2 - 9:.1f}" text-anchor="middle" class="sans edge-lbl halo">one-way</text>')
 
     parts.append(box(
         c2_x, r2_y, c2_w, r2_h,
-        "Fulgora→Nauvis",
-        ("Defeat Fulgoran Mechanoid garrison", "Restore gate & claim HW 1 on site"),
+        "Fulgora ancient gate",
+        ("Defeat Mechanoid garrison on island", "Restore gate and claim HW 1 on site"),
         "plain",
     ))
     parts.append(arrow(c2_x, r2_y + r2_h / 2, c1_x + c1_w + 3, r2_y + r2_h / 2))
     parts.append(box(
         c1_x, r2_y, c1_w, r2_h,
         "HW 1: Primary Emitter Arc",
-        ("1st Inter-Stellar Stargate segment", "Recovered on Fulgora's arrival island"),
+        ("First Inter-Stellar Stargate segment", "Recovered at Fulgora gate outpost"),
         "orange",
     ))
 
-    # Optional Rail Transit (on first return trip between any restored pair)
+    # Optional Stargate upgrades (on first return trip between restored gates)
     rail_x, rail_w = 620, 300
     parts.append(f'  <path d="M 556 {r2_y + r2_h} V {r3_y + r3_h / 2:.1f} H {rail_x - 3}" class="edge"/>')
-    parts.append(f'  <text x="{rail_x - 10}" y="{r3_y + r3_h / 2 + 18:.1f}" text-anchor="end" class="sans note halo">1st return trip</text>')
+    parts.append(f'  <text x="{rail_x - 10}" y="{r3_y + r3_h / 2 + 18:.1f}" text-anchor="end" class="sans note halo">first return trip</text>')
     parts.append(box(
         rail_x, r3_y, rail_w, r3_h,
-        "Optional: Stargate Rail Transit",
-        ("Unlocks Train station mode on restored gates", "Triggers on 1st return trip of any restored pair"),
+        "Optional: Stargate Upgrades",
+        ("Operating time, Duplex, Circuits, Rail", "Unlocks on first return trip"),
         "lime",
     ))
 
-    # Down arrow from Fulgora->Nauvis into Phase 2 (reveals all 3 remaining Fulgoran gates)
+    # Down arrow from Fulgora gate into Phase 2
     z2_x, z2_y, z2_w, z2_h = 38, 412, 884, 218
     parts.append(arrow(c2_cx, r2_y + r2_h, c2_cx, z2_y - 3))
-    parts.append(f'  <text x="{c2_cx - 10:.1f}" y="{r2_y + r2_h + 38:.1f}" text-anchor="end" class="sans edge-lbl halo">arriving on Fulgora reveals all 3 remaining gates at once</text>')
+    parts.append(f'  <text x="{c2_cx - 10:.1f}" y="{r2_y + r2_h + 38:.1f}" text-anchor="end" class="sans edge-lbl halo">reveals Vulcanus, Gleba, and Aquilo gate addresses</text>')
 
-    # ---------------- PHASE 2: OPEN EIGHT-GATE NETWORK ----------------
+    # ---------------- PHASE 2: FIVE-GATE PLANETARY NETWORK ----------------
     parts.append(f'  <rect x="{z2_x}" y="{z2_y}" width="{z2_w}" height="{z2_h}" fill="none" stroke="#d97706" stroke-width="1.75" stroke-dasharray="7 5"/>')
-    parts.append(f'  <text x="{z2_x + 10}" y="{z2_y - 6}" class="mono tag orange halo">PHASE 2 · REMAINING THREE PAIRS (OPEN IN ANY ORDER)</text>')
+    parts.append(f'  <text x="{z2_x + 10}" y="{z2_y - 6}" class="mono tag orange halo">PHASE 2 · REMAINING THREE PLANETARY GATES (DIAL IN ANY ORDER)</text>')
 
     col_w, col_gap = 276, 14
     cols = [
-        (52, "Vulcanus pair",
-         ("Fulgora→Vulcanus", ("HW 2: Phase Stabilizer Arc", "2nd orbital-gate part · 1-way to Vulcanus"), "orange"),
-         ("Vulcanus→Fulgora", ("DB 2: Galactic Ecliptic Telemetry", "Galactic Plane Astrogation · 3D inclination"), "blue")),
-        (52 + col_w + col_gap, "Gleba pair",
-         ("Fulgora→Gleba", ("HW 3: Thermal Capacitor Arc", "3rd orbital-gate part · 1-way to Gleba"), "orange"),
-         ("Gleba→Fulgora", ("DB 3: Interstellar Scale Metrics", "Star-Chart Scale Calibration · purged exodus"), "blue")),
-        (52 + 2 * (col_w + col_gap), "Aquilo pair",
-         ("Fulgora→Aquilo", ("HW 4: Subspace Anchor Arc", "4th orbital-gate part · 1-way to Aquilo"), "orange"),
-         ("Aquilo→Fulgora", ("DB 4: Phase Offset & Checksum Data", "Final Astrogation & Matrix Lock · checksum"), "blue")),
+        (52, "Vulcanus ancient gate",
+         ("HW 2: Phase Stabilizer Arc", ("Tungsten stabilizer segment", "Recovered at Vulcanus gate outpost"), "orange"),
+         ("DB 2: Galactic Ecliptic Telemetry", ("Galactic Plane Astrogation", "Galactic plane and 3D inclination"), "blue")),
+        (52 + col_w + col_gap, "Gleba ancient gate",
+         ("HW 3: Thermal Capacitor Arc", ("Thermal capacitor segment", "Recovered at Gleba gate outpost"), "orange"),
+         ("DB 3: Interstellar Scale Metrics", ("Star-Chart Scale Calibration", "Scale units and erased Fulgoran exit"), "blue")),
+        (52 + 2 * (col_w + col_gap), "Aquilo ancient gate",
+         ("HW 4: Subspace Anchor Arc", ("Cryogenic anchor segment", "Recovered at Aquilo gate outpost"), "orange"),
+         ("DB 4: Phase Offset & Checksum Data", ("Final Astrogation & Matrix Lock", "Phase offset, drift, and checksum"), "blue")),
     ]
 
     for cx0, cname, top_spec, bot_spec in cols:
-        parts.append(f'  <text x="{cx0 + col_w/2:.1f}" y="432" text-anchor="middle" class="sans note">{esc(cname)}</text>')
+        parts.append(f'  <text x="{cx0 + col_w/2:.1f}" y="432" text-anchor="middle" class="sans label-sm">{esc(cname)}</text>')
         parts.append(box(cx0, 440, col_w, 70, top_spec[0], top_spec[1], top_spec[2]))
-        parts.append(arrow(cx0 + col_w / 2, 510, cx0 + col_w / 2, 526))
+        parts.append(f'  <line x1="{cx0 + col_w / 2:.1f}" y1="510.0" x2="{cx0 + col_w / 2:.1f}" y2="529.0" stroke="#171717" stroke-width="1.75"/>')
         parts.append(box(cx0, 529, col_w, 70, bot_spec[0], bot_spec[1], bot_spec[2]))
 
-    parts.append('  <text x="52" y="618" class="sans note">All 4 hardware parts sit on Fulgora; all 4 databanks sit on outer planets · ~30-min Mechanoid raids hit 1–2 cleared gates</text>')
+    parts.append('  <text x="52" y="618" class="sans note">One ancient gate per planet · any restored gate dials any discovered gate · 30-min Mechanoid raids hit 1–2 cleared gates</text>')
 
     # Optional player-craftable Stargates hanging under Phase 2 right edge
     pg_x, pg_y, pg_w, pg_h = 620, 646, 302, 68
@@ -262,7 +264,7 @@ def build_svg() -> str:
     parts.append(box(
         pg_x, pg_y, pg_w, pg_h,
         "Optional: Player-Craftable Stargates",
-        ("Unlocks after all 8 ancient gates are restored", "Build new gates anywhere with free pairing"),
+        ("Unlocks once all 5 ancient gates are restored", "Craft kits and build extra gates anywhere"),
         "lime",
     ))
 
@@ -287,29 +289,29 @@ def build_svg() -> str:
     parts.append('  <text x="550" y="672" text-anchor="end" class="sans edge-lbl blue halo">DB 1–4 (any order)</text>')
 
     # Column section tags
-    parts.append(f'  <text x="{left_x}" y="{y3_tag}" class="mono tag orange halo">HARDWARE &amp; FLIGHT TRACK</text>')
-    parts.append(f'  <text x="{right_x + col3_w}" y="{y3_tag}" text-anchor="end" class="mono tag blue halo">ASTROGATION &amp; DIALER TRACK</text>')
+    parts.append(f'  <text x="{left_x}" y="{y3_tag}" class="mono tag orange halo">HARDWARE AND FLIGHT TRACK</text>')
+    parts.append(f'  <text x="{right_x + col3_w}" y="{y3_tag}" text-anchor="end" class="mono tag blue halo">ASTROGATION AND DIALER TRACK</text>')
 
     # Left vertical column (Hardware & Flight)
     parts.append(box(
         left_x, y3_a, col3_w, h3,
         "Assemble Inter-Stellar Stargate",
-        ("Align & snap-merge HW 1–4 into one ring", "Space platform only · clear central aperture"),
+        ("Align and merge HW 1–4 into one ring", "Space platform only · clear central opening"),
         "orange",
     ))
     parts.append(arrow(left_cx, y3_a + h3, left_cx, y3_b - 3))
     parts.append(box(
         left_x, y3_b, col3_w, h3,
-        "Launch flagship early to Shattered Planet",
-        ("Depart while databank research still runs", "Warp Drive · Space Lab · ~12-reactor fusion"),
+        "Launch flagship to Shattered Planet",
+        ("Depart while DB 4 research still runs", "Warp Drive · Space Lab · 12 fusion reactors"),
         "plain",
     ))
     parts.append(arrow(left_cx, y3_b + h3, left_cx, y3_c - 3))
     parts.append(f'  <text x="{left_cx + 10}" y="{y3_b + h3 + 17}" class="sans note halo">4,000,000 km voyage</text>')
     parts.append(box(
         left_x, y3_c, col3_w, h3,
-        "Surplus-driven capacitor stabilization",
-        ("Charges from grid surplus in tachyon zone", "Defenses & Warp Drive keep power priority"),
+        "Surplus capacitor charging",
+        ("Charges from spare power in tachyon zone", "Defenses and Warp Drive keep priority"),
         "plain",
     ))
 
@@ -317,15 +319,15 @@ def build_svg() -> str:
     parts.append(stacked_blue_box(
         right_x, stack_y, col3_w - 10, stack_h,
         "All 4 Databank researches complete",
-        ("DB 1–4 researched in parallel in any order", "Any labs (trains or platforms) · tachyon-boosted"),
+        ("DB 1–4 researched in parallel in any order", "Planet or platform labs · tachyon-boosted"),
     ))
     dial_y, dial_h = y3_c - 4, 74
     parts.append(arrow(right_cx - 5, stack_y + stack_h, right_cx - 5, dial_y - 3, blue=True))
     parts.append(f'  <text x="{right_cx + 5}" y="{(stack_y + stack_h + dial_y)/2 + 4:.1f}" class="sans note blue halo">populates Fulgoran Codex</text>')
     parts.append(box(
         right_x, dial_y, col3_w, dial_h,
-        "Fulgoran Codex & diagnostic dialer",
-        ("Translate ship black-box home-star telemetry", "Clear diagnostic telemetry on miscalculations"),
+        "Fulgoran Codex and coordinate dialer",
+        ("Convert ship black-box home-star reading", "Specific diagnostics on wrong entries"),
         "blue",
     ))
 
@@ -334,8 +336,8 @@ def build_svg() -> str:
     win_x, win_w = 190, 580
     parts.append(box(
         win_x, y4, win_w, h4,
-        "Unanchored exit aperture → Homecoming",
-        ("Inter-Stellar Stargate opens single-ring exit at 4,000,000 km", "Concludes campaign · save stays open for post-victory play"),
+        "Exit portal opens → Homecoming",
+        ("Inter-Stellar Stargate opens single-ring exit at 4,000,000 km", "Ends campaign · save stays open for continued play"),
         "core",
     ))
 
@@ -346,8 +348,8 @@ def build_svg() -> str:
     ly = 1134
     legend_items = [
         (36, "#111111", "#111111", "Start / Victory"),
-        (160, "#f6b365", "#171717", "Hardware (Fulgora)"),
-        (312, "#ffffff", "#1d4ed8", "Databanks & Astrogation (science boosted by Warp Drive tachyons)"),
+        (160, "#f6b365", "#171717", "Orbital hardware (HW 1–4)"),
+        (352, "#ffffff", "#1d4ed8", "Databanks and Astrogation (boosted by Warp Drive tachyons)"),
         (754, "#e7f584", "#171717", "Optional logistics"),
     ]
     for lx, fill, stroke, text in legend_items:

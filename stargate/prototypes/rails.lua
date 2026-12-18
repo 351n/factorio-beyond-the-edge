@@ -109,6 +109,12 @@ control.activity_led_sprites = util.empty_sprite()
 control.activity_led_light = nil
 control.draw_circuit_wires = false
 
+-- The same invisible combinator serves the gate's two script wires, independently of its station.
+local output = table.deepcopy(control)
+output.name = "bte-stargate-circuit-output"
+output.localised_name = {"entity-name.bte-stargate"}
+data:extend({output})
+
 -- The tug (scripts/railway.lua): an invisible locomotive coupled to a train part that has no
 -- locomotive facing the way it goes, so the game keeps its front and can steer it. Almost no
 -- length on the rail (as Space Exploration's space elevator tug), no fuel, and never sent through.

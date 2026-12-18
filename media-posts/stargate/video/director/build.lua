@@ -123,24 +123,32 @@ local steps = {
       .. #pole.get_wire_connector(defines.wire_connector_id.pole_copper, true).connections)
     log_event("powered")
   end},
-  {focus = SCENE.charge_view, zoom = 1.1, until_ = function()
-    return remote.call("bte-stargate-test", "state", find("bte-stargate").unit_number).open
-  end, run = function() log_event("charged") end},
-  {zoom = 1.1, wait = 120, run = function() open_gui(find("bte-stargate")) log_event("settings") end},
+  {focus = SCENE.charge_view, zoom = 1.1, wait = 120, run = function() open_gui(find("bte-stargate")) log_event("settings") end},
   -- Hold on the partner list (the video overlay points it out from "highlight"), pick Gleba gate 2,
   -- and hold on the pick.
   {wait = 90, run = function() log_event("highlight") end},
   {wait = 90, run = function()
     local gate, other = find("bte-stargate"), gate_named(SCENE.partner)
     log("DIRECTOR partner " .. tostring(other and other.surface.name))
-    remote.call("bte-stargate-test", "pair", gate.unit_number, other.unit_number)
+    assert(other, "Director cannot find " .. SCENE.partner)
+    assert(remote.call("bte-stargate-test", "pair", gate.unit_number, other.unit_number), "Director could not select the destination")
     -- The window rebuilds its list after a pick from the window itself; reopen it to show the pick.
     close_gui()
     open_gui(gate)
     log_event("paired")
   end},
   {wait = 180},
-  {wait = 60, run = function() close_gui() log_event("closed") end},
+  {wait = 60, run = function()
+    close_gui()
+    log_event("closed")
+    local id = find("bte-stargate").unit_number
+    assert(remote.call("bte-stargate-test", "set_enabled", id, true), "Director could not activate the pair")
+  end},
+  {until_ = function()
+    local state = remote.call("bte-stargate-test", "state", find("bte-stargate").unit_number)
+    assert(state.enabled and storage.n - storage.since < 3600, "Director timed out waiting for the powered pair")
+    return state.open
+  end, run = function() log_event("charged") end},
   -- Five tiles south of the ring, in line with its middle, then straight north into it.
   {focus = "character", zoom = 1.1, until_ = function() return walk_to(SCENE.walk_from) end},
   {wait = 60, run = function()

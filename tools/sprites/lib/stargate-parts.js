@@ -826,8 +826,11 @@ function banksAndConsole(root, m, spec) {
   part(root, batteredBox(1.48, 0.98, 1.34, 0.82, 0.92), m.plate, [cx, GROUND + 0.68, cz - 0.06]);
   part(root, new THREE.BoxGeometry(1.38, 0.10, 0.86), m.castDark, [cx, GROUND + 1.16, cz - 0.04], [0.30, 0, 0]);
   // Screens follow the slope of the desk.
-  part(root, new THREE.BoxGeometry(0.52, 0.04, 0.42), m.glow, [cx - 0.22, GROUND + 1.22, cz - 0.04], [0.30, 0, 0]);
-  part(root, new THREE.BoxGeometry(0.24, 0.04, 0.28), m.glow, [cx + 0.22, GROUND + 1.22, cz - 0.08], [0.30, 0, 0]);
+  // The screens and the front status strip also make the console layer (models/stargate.js),
+  // which the game tints by the gate's direction over their lamp colour.
+  const screens = [
+    part(root, new THREE.BoxGeometry(0.52, 0.04, 0.42), m.glow, [cx - 0.22, GROUND + 1.22, cz - 0.04], [0.30, 0, 0]),
+    part(root, new THREE.BoxGeometry(0.24, 0.04, 0.28), m.glow, [cx + 0.22, GROUND + 1.22, cz - 0.08], [0.30, 0, 0])];
   // Two breaker levers stand beside the screens.
   for (const [lx, mat] of [[0.46, m.plate], [0.58, m.glow]]) {
     part(root, new THREE.CylinderGeometry(0.022, 0.022, 0.22, 8), m.castDark, [cx + lx, GROUND + 1.28, cz + 0.08], [0.45, 0, 0]);
@@ -835,7 +838,8 @@ function banksAndConsole(root, m, spec) {
   }
   // Front grille + status strip + compact subspace antenna mast on back corner
   part(root, new THREE.BoxGeometry(0.96, 0.42, 0.05), m.grating, [cx, GROUND + 0.64, cz + 0.42]);
-  part(root, new THREE.BoxGeometry(0.68, 0.06, 0.05), m.glow, [cx, GROUND + 0.96, cz + 0.40]);
+  screens.push(part(root, new THREE.BoxGeometry(0.68, 0.06, 0.05), m.glow, [cx, GROUND + 0.96, cz + 0.40]));
+  for (const screen of screens) screen.userData.console = true;
   part(root, new THREE.CylinderGeometry(0.035, 0.05, 0.75, 8), m.steel, [cx - 0.56, GROUND + 1.48, cz - 0.34]);
   part(root, new THREE.SphereGeometry(0.065, 12, 8), m.glow, [cx - 0.56, GROUND + 1.88, cz - 0.34]);
   // Heavy cable tray + twin power hoses into the west flank cradle

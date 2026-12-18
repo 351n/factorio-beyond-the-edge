@@ -13,6 +13,8 @@ Cross-mod rules and engine traps for Factorio 2.1 `data.lua` and `data-final-fix
 - **Science packs:** Science packs are `item` prototypes on this installation. Helper code checks `data.raw.item` before `data.raw.tool`.
 - **Sound definitions:** Use explicit sound definitions rather than undefined globals such as `sounds.machine_open` or `sounds.machine_close`.
 - **Runtime tinting:** Tinting is multiplicative. Strongly colored source sprites may not tint to the requested hue. Prefer neutral source art for colorized icons and glow masks.
+- **Status icons per entity state:** the engine's frozen alert and power icons cannot be switched per entity at runtime. The Stargate hides them in the prototype (`alert_icon_scale = 0` on the gate, `render_no_network_icon = false` and `render_no_power_icon = false` on its electric energy interface) for good: its frost and unlit lamps already show both states, and its window explains them.
+- **Runtime colour on a companion:** a `simple-entity-with-owner` whose picture layer sets `apply_runtime_tint = true` (here with `draw_as_glow = true` and normal blending) takes any colour from `LuaEntity.color` at runtime. That gives a dynamic colour without one graphics variation per colour. A Stargate graphics probe (`tests/factorio.sh graphics`) screenshotted a white console sheet drawn green and red on two gates, by day and at night (`stargate/scripts/gate.lua`, `show_console`).
 
 ## Locale, Alerts, and Freezing
 
@@ -26,6 +28,7 @@ Cross-mod rules and engine traps for Factorio 2.1 `data.lua` and `data-final-fix
 
 ## Prototype Organization and Validation
 
+- **Scripted discovery:** A technology with `research_trigger = {type = "scripted", icon = ..., trigger_description = ...}` can show a custom requirement without a science unit. `LuaForce.script_trigger_research` completes it. A 2.1.25 headless Stargate test set the force's Fulgora scrap statistic to 9,999 and then 10,000. The recipe unlocked only at the threshold. `get_item_production_statistics(surface).get_input_count("scrap")` reports production for that force and surface, without a breakdown by source.
 - Keep prototype code in feature-sized files. Duplicate constants across data and runtime stages when sharing them would couple incompatible Factorio load phases.
 - Validate resolved `data.raw`. Source inspection alone does not catch prototype normalization or changes from other installed mods.
 

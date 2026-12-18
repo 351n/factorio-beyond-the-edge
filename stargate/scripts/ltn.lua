@@ -71,6 +71,9 @@ function Ltn.sync(graph, force_update)
   end
   for pair, entities in pairs(data.links) do
     if not wanted[pair] then
+      -- Disconnect only live gates whose routing changed. LTN uses its own destruction
+      -- event to remove a deleted gate from active deliveries as well as the graph.
+      -- Disconnecting it first can suppress subsequent on_dispatcher_updated events.
       if entities[1].valid and entities[2].valid then
         remote.call(LTN, "disconnect_surfaces", entities[1], entities[2])
       end
@@ -83,25 +86,6 @@ function Ltn.sync(graph, force_update)
       data.links[pair] = entities
     end
   end
-end
-
--- Before a gate goes: LTN is told first while the entity is still valid.
-function Ltn.gate_removed(id)
-  if not available() then
-    return
-  end
-  local data = state()
-  for pair, entities in pairs(data.links) do
-    local a, b = entities[1], entities[2]
-    if (a.valid and a.unit_number == id) or (b.valid and b.unit_number == id) or not (a.valid and b.valid) then
-      if a.valid and b.valid then
-        remote.call(LTN, "disconnect_surfaces", a, b)
-      end
-      data.links[pair] = nil
-    end
-  end
-  data.revision = nil
-  Routes.invalidate()
 end
 
 -- Adds a route's departure gates as temporary stops at `index`, in the order the train meets them,

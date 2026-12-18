@@ -14,7 +14,7 @@ import { SoundBank } from "../common/audio.js";
 import { frameAt, parseVariant, seeded } from "../common/math.js";
 import { rgbNumber } from "../common/painter.js";
 import { startEmulator } from "../common/shell.js";
-import { CHAIN, LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, arcLight, buildView, createModel, gateLook, isComplete, isHumming,
+import { CHAIN, CONSOLE, LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, arcLight, buildView, createModel, gateLook, isComplete, isHumming,
   setGate, setPhase, startBuild, startTrain, startTransfer, status, trainLanes, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 const TILE = 64;
@@ -102,7 +102,7 @@ const GAME_SHEETS = {
   "stargate-stage4": ["assembling/assembling-4", ["main", "frozen", "shadow"]],
   "stargate-stage5": ["assembling/assembling-5", ["main", "frozen", "shadow"]],
   "stargate-ruin": ["remnants/remnants", ["main", "shadow"]],
-  stargate: ["stargate/stargate", ["main", "glow-lights", "top", "glow-lights-high", "glow-locks", "glow-locks-high",
+  stargate: ["stargate/stargate", ["main", "glow-lights", "top", "glow-lights-high", "glow-locks", "glow-locks-high", "console",
     "chevrons-left", "chevrons-right", "track", "frost", "top-frozen", "shadow",
     "cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "glow-splash"]]
 };
@@ -150,7 +150,7 @@ const SPRITES = /** @type {const} */ (["locomotive-north", "locomotive-south", "
   "tank-north", "tank-south", "rail", "tesla-chain"]);
 /** @type {Record<typeof SPRITES[number], Sheet>} */
 let sprites;
-/** @type {{ phase: Choice<Phase>, build: Action, gate: Choice<GateState>,
+/** @type {{ phase: Choice<Phase>, build: Action, gate: Choice<GateState>, direction: Choice<"none" | "sending" | "receiving" | "duplex">,
  *   travel: Record<"transfer" | "drive" | "trainIn" | "trainOut", Action>, rails: Choice<Rails>, trainSpeed: Slider, trainCars: Slider,
  *   night: Toggle, grass: Toggle, shadow: Toggle, lights: Toggle, red: Toggle }} */
 let ui;
@@ -293,6 +293,9 @@ function drawScene(painter) {
   // As the game: the lamps every layout shows, the pieces its tracks leave in view, and the locks,
   // the lower pair hidden under two tracks (loadLamps).
   lamps(["glow-lights", ...LANE_PIECES[rails || "off"].map((piece) => `lamps-${piece}`)], rails === "double" ? "locks-upper" : "glow-locks");
+  // As the game: while linked, the console's screens show the gate's direction over their lamps.
+  const direction = ui.direction.value;
+  if (complete && !frozen && direction !== "none") sheet(painter, model, "console", 0, { tint: CONSOLE[direction] });
   if (complete) veilPart(painter, "back", look, t);
   const pose = transferPose(state);
   if (pose && pose.alpha > 0) traveller(painter, 0, pose.y, pose.alpha, pose.south ?? false);
@@ -410,8 +413,15 @@ void startEmulator({
     const trainSpeed = station.slider({ label: "Train speed", min: 3, max: SCRIPTS.railway.MAX_SPEED * 60, step: 1, value: state.trainSpeed,
       format: (v) => `${v} tiles/s (${Math.round(v * 3.6)} km/h)`, onChange: (v) => { state.trainSpeed = v; } });
     const trainCars = station.slider({ label: "Carriages", min: 1, max: 12, step: 1, value: state.trainCars, onChange: (v) => { state.trainCars = v; } });
+    const link = panel.section("Link");
+    const direction = link.choice({
+      label: "Console",
+      options: [{ value: "none", label: "Idle" }, { value: "sending", label: "Sending" }, { value: "receiving", label: "Receiving" },
+        { value: "duplex", label: "Two-way" }],
+      value: "none",
+    });
     const scene = panel.section("Scene");
-    ui = { phase, build, gate, travel, rails, trainSpeed, trainCars,
+    ui = { phase, build, gate, direction, travel, rails, trainSpeed, trainCars,
       night: scene.toggle({ label: "Night", value: false }),
       grass: scene.toggle({ label: "Grass", value: true }),
       shadow: scene.toggle({ label: "Shadow", value: true }),

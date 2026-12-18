@@ -4,6 +4,7 @@ local ASSEMBLING = "bte-stargate-assembling"
 local GATE = "bte-stargate"
 local Limbo = require("limbo")
 local Receiving = require("receiving")
+local Audit = require("audit")
 
 local function fail(message)
   error("STARGATE_TEST_FAIL [" .. (storage.phase or "setup") .. "]: " .. message)
@@ -221,6 +222,29 @@ local CHAIN_CASES = {
   {id = 7, pairs = 3, wagons = 60, manual = true, pressure = true},
 }
 
+local function call(method, ...)
+  return remote.call("bte-stargate-test", method, ...)
+end
+
+local function feed(gate)
+  local s, p = gate.surface, gate.position
+  s.create_entity({name = "substation", position = {p.x + 11, p.y - 6}, force = "player"})
+  local supply = s.create_entity({name = "bte-stargate-test-power", position = {p.x + 14, p.y - 6}, force = "player"})
+  supply.power_production, supply.electric_buffer_size, supply.energy = 1e9, 1e10, 1e10
+  return supply
+end
+
+local function station(g, mode)
+  if mode ~= "single" then call("set_duplex", g.unit_number, true) end
+  return call("set_station", g.unit_number, mode)
+end
+
+local function connect(a, b, duplex)
+  expect("pair available", call("pair", a.unit_number, b.unit_number), true)
+  if duplex then expect("enable duplex", call("set_duplex", a.unit_number, true), true) end
+  expect("activate pair", call("set_enabled", a.unit_number, true), true)
+end
+
 local function start_chain(case)
   local function lab(name, y, radius)
     local s = game.create_surface(name)
@@ -236,7 +260,7 @@ local function start_chain(case)
   end
   local function gate(s, x, mode)
     local g = s.create_entity({name = GATE, position = {x, 0}, force = "player", raise_built = true})
-    remote.call("bte-stargate-test", "set_station", g.unit_number, mode)
+    station(g, case.one_way and "single" or mode)
     return g
   end
   local function power(s, x)
@@ -294,7 +318,7 @@ local function start_chain(case)
     first = gate(surfaces[1], x, "right")
     power(surfaces[1], x + 22)
   else
-    straight(surfaces[1], 3, 9, length)
+    straight(surfaces[1], case.one_way and 1 or 3, 9, length)
     first = gate(surfaces[1], 0, "right")
     power(surfaces[1], 0)
   end
@@ -303,11 +327,11 @@ local function start_chain(case)
     local s = lab("bte-test-chain-" .. case.id .. "-" .. k, case.curve and 0 or 100, case.pressure and 15 or 6)
     surfaces[k] = s
     local arrival = gate(s, 0, "left")
-    remote.call("bte-stargate-test", "pair", previous.unit_number, arrival.unit_number)
-    power(s, 0)
+    if not case.unpowered then power(s, 0) end
+    connect(previous, arrival)
     if case.trial then
-      local x = case.curve and loop(s) + 5 or 1
-      if not case.curve then straight(s, 3, 9, length) end
+      local x = case.curve and loop(s) + 5 or case.one_way and -1 or 1
+      if not case.curve then straight(s, case.one_way and 1 or 3, 9, length) end
       local stop = s.create_entity({name = "train-stop", position = {x, case.curve and -81 or 111},
         direction = case.curve and defines.direction.north or defines.direction.south, force = "player"})
       stop.backer_name = s.name .. "-far"
@@ -430,7 +454,20 @@ local steps = {
       end
     end
     surface().set_tiles(tiles)
+    if SPACE_AGE then
+      local fulgora = game.planets.fulgora.create_surface()
+      game.forces.player.get_item_production_statistics(fulgora).set_input_count("scrap", 9999)
+    end
     storage.site = build_site(0)
+    local rival = game.create_force("bte-test-rival")
+    if SPACE_AGE then
+      rival.get_item_production_statistics(game.planets.fulgora.surface).set_input_count("scrap", 10000)
+      call("rebuild")
+      expect("adoption credits scrap already recorded in the save", rival.recipes["bte-stargate-construction-kit"].enabled, true)
+      expect("another force's discovery does not unlock the kit", game.forces.player.recipes["bte-stargate-construction-kit"].enabled, false)
+    end
+    surface().create_entity({name = SITE, position = {20, 0}, force = rival, raise_built = true})
+    expect("site reserves the slot against other forces", #entities(SITE), 1)
     local inventory = storage.site.get_inventory(defines.inventory.chest)
     expect("slots (the bill, then 1 spare)", #inventory, SPARE)
     for _, material in pairs(BILL) do
@@ -455,6 +492,10 @@ local steps = {
   end},
 
   {70, function()
+    if SPACE_AGE then
+      expect("9999 scrap is not enough", game.forces.player.technologies["bte-stargate-experimental-gates"].researched, false)
+      game.forces.player.get_item_production_statistics(game.planets.fulgora.surface).set_input_count("scrap", 10000)
+    end
     expect("an incomplete site waits", storage.site.valid, true)
     expect("an incomplete site builds nothing", #entities(ASSEMBLING) + #entities(GATE), 0)
     expect("the last material takes exactly the bill", storage.site.insert({name = TIMED[1], count = TIMED[2] * 2}), TIMED[2])
@@ -475,6 +516,9 @@ local steps = {
   end},
 
   {110, function()
+    if SPACE_AGE then
+      expect("10000 scrap unlocks the kit", game.forces.player.recipes["bte-stargate-construction-kit"].enabled, true)
+    end
     expect("still under construction", #entities(ASSEMBLING), 1)
     expect("no gate yet", #entities(GATE), 0)
   end},
@@ -499,7 +543,31 @@ local steps = {
     expect("health fraction carries over", math.abs(gates[1].get_health_ratio() - 0.5) < 0.01, true)
     expect("progress bar removed", drawn("rectangle"), 0)
     expect("the finished gate off the grid stands unlit", dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 0 red")
+    expect("global gate IDs begin at one", call("state", gates[1].unit_number).id, 1)
+    surface().create_entity({name = SITE, position = {20, 0}, force = "player", raise_built = true})
+    expect("second site on the only world is base-only", #entities(SITE), SPACE_AGE and 0 or 1)
+    for _, site in pairs(entities(SITE)) do site.destroy({raise_destroy = true}) end
+    if not SPACE_AGE then
+      local world = game.create_surface("bte-test-second-world")
+      world.generate_with_lab_tiles = true
+      world.request_to_generate_chunks({0, 0}, 1)
+      world.force_generate_chunk_requests()
+      local first = world.create_entity({name = SITE, position = {0, 0}, force = "player", raise_built = true})
+      expect("site on second world", first.valid, true)
+      first.destroy({raise_destroy = true})
+      local second = world.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+      expect("IDs advance across surfaces", call("state", second.unit_number).id, 2)
+      surface().create_entity({name = SITE, position = {20, 0}, force = "player", raise_built = true})
+      expect("second world ends placement exception", #entities(SITE), 0)
+      game.delete_surface(world)
+    end
+    game.forces.player.technologies["bte-stargate-multiple-gates"].researched = true
+    surface().create_entity({name = SITE, position = {20, 0}, force = "bte-test-rival", raise_built = true})
+    expect("rival does not inherit owner's research", #entities(SITE), 0)
     gates[1].die()
+    local freed = surface().create_entity({name = SITE, position = {20, 0}, force = "bte-test-rival", raise_built = true})
+    expect("destruction frees a slot", freed and freed.valid, true)
+    freed.destroy({raise_destroy = true})
     expect("a destroyed gate leaves no kit", ground_count("bte-stargate-construction-kit"), 0)
   end},
 
@@ -573,13 +641,21 @@ local steps = {
     source.electric_buffer_size = 1e10
     source.energy = 1e10
     storage.source = source
-    expect("pairing is locked before Controllable Stargate jumps", remote.call("bte-stargate-test", "can_pair", "player"), false)
+    expect("address is never reused", names.id, SPACE_AGE and 2 or 3)
+    expect("unpaired gate refuses activation", call("set_enabled", a.unit_number, true), false)
     expect("station mode is locked before Stargate rail transit", remote.call("bte-stargate-test", "can_station", "player"), false)
-    expect("pair() refuses while locked", remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number), false)
-    expect("locked pair() leaves partner unset", remote.call("bte-stargate-test", "state", b.unit_number).partner, nil)
+    expect("duplex starts locked", call("set_duplex", a.unit_number, true), false)
     expect("set_station() refuses while locked", remote.call("bte-stargate-test", "set_station", a.unit_number, "single"), false)
     game.forces.player.technologies["bte-stargate-experimental-gates"].researched = true
-    expect("controlled jumps starts closed to research", game.forces.player.technologies["bte-stargate-controlled-jumps"].enabled, false)
+    connect(a, b)
+    expect("a linked receiver cannot change its destination", call("pair", b.unit_number, a.unit_number), false)
+    storage.safe = surface().create_entity({name = "character", position = {1, -4.25}, force = "player"})
+    storage.exposed = surface().create_entity({name = "character", position = {2, -3.75}, force = "player"})
+    -- The plume is 8 tiles wide and 6 deep (y 8 to 14) without its two far corner tiles.
+    local function put(name, x, y) return surface().create_entity({name = name, position = {x, y}, force = "player"}) end
+    storage.plume = {lamp = put("small-lamp", 1.5, 5.5), combinator = put("constant-combinator", -1.5, 5.5),
+      edge = put("wooden-chest", 3.5, 13.5), deep = put("wooden-chest", -2.5, 8.5),
+      left = put("wooden-chest", -2.5, 13.5), right = put("wooden-chest", 4.5, 13.5)}
   end},
 
   {9, function()
@@ -602,8 +678,6 @@ local steps = {
     -- The first traveller in a save from before rail parking finds the smaller surface.
     local limbo = game.create_surface("bte-stargate-limbo", {width = 512, height = 512})
     limbo.generate_with_lab_tiles, limbo.always_day = true, true
-    -- An enemy wandering through an unpaired gate must not unlock the player force's research.
-    storage.stray_biter = surface().create_entity({name = "small-biter", position = {1, 3}, force = "enemy"})
   end},
 
   {220, function()
@@ -612,17 +686,24 @@ local steps = {
     expect("no arcs while the veil forms", probe.early + probe.late, 0)
     expect("the settled veil has no arcs", surface().count_entities_filtered({name = "bte-stargate-charge-arc"}), 0)
     storage.opening_arc_probe = nil
-    expect("an enemy jump does not open controlled jumps to research",
-      game.forces.player.technologies["bte-stargate-controlled-jumps"].enabled, false)
+    expect("rear two rows survive", storage.safe.valid, true)
+    expect("behind the ring is lethal past the safe strip", storage.exposed.valid, false)
+    storage.safe.destroy()
+    -- From here on the burst is harmless, except in the tests about it. Trains waiting at an entry
+    -- signal stand in its plume, and the crossing tests would lose them.
+    call("harmless_kawoosh", true)
+    local plume = storage.plume
+    expect("lamps and combinators on the platform survive the burst", plume.lamp.valid and plume.combinator.valid, true)
+    expect("the plume reaches 6 tiles out and 4 to each side", plume.edge.valid or plume.deep.valid, false)
+    expect("the plume's far corners are safe", plume.left.valid and plume.right.valid, true)
+    for _, entity in pairs(plume) do
+      if entity.valid then entity.destroy() end
+    end
+    storage.plume = nil
     for _, biter in pairs(surface().find_entities_filtered({name = "small-biter"})) do
       biter.destroy()
     end
     storage.pioneer = surface().create_entity({name = "character", position = {1, 3}, force = "player"})
-  end, ready = function()
-    -- The stray biter must be out of limbo before it is cleared away: one still in transit would
-    -- arrive later and be counted with the next case's biter.
-    local limbo = game.get_surface("bte-stargate-limbo")
-    return not limbo or limbo.count_entities_filtered({type = {"unit", "spider-unit"}}) == 0
   end},
 
   {100, function()
@@ -633,50 +714,54 @@ local steps = {
     expect("limbo hidden from existing forces", game.forces.player.get_surface_hidden(limbo), true)
     local newcomer = game.create_force("bte-test-limbo-newcomer")
     expect("limbo hidden from new forces", newcomer.get_surface_hidden(limbo), true)
-    expect("controlled jumps opens only after landing, not in limbo",
-      game.forces.player.technologies["bte-stargate-controlled-jumps"].enabled, false)
+    expect("one incoming traveller", call("state", storage.b.unit_number).signals.I, 1)
+    call("set_enabled", storage.a.unit_number, false)
+    expect("pair remains locked in limbo", call("pair", storage.a.unit_number, nil), false)
+    expect("only sender cools down", call("state", storage.b.unit_number).cooldown, 0)
   end},
 
-  {120, function()
+  {460, function()
     local pioneer = storage.pioneer
     storage.pioneer = nil
-    expect("pioneer arrives on the planet from an uncontrolled jump", pioneer.valid and pioneer.surface.name, "nauvis")
-    local pchunk = {x = math.floor(pioneer.position.x / 32), y = math.floor(pioneer.position.y / 32)}
-    expect("pioneer lands in an uncharted chunk", not game.forces.player.is_chunk_charted(surface(), pchunk), true)
+    expect("pioneer arrives at the selected gate after shutdown", pioneer.valid and pioneer.position.x > 15, true)
     pioneer.destroy()
-    expect("an uncontrolled character jump opens controlled jumps to research",
-      game.forces.player.technologies["bte-stargate-controlled-jumps"].enabled, true)
-    expect("pairing still waits for paid Controllable Stargate jumps research",
-      remote.call("bte-stargate-test", "can_pair", "player"), false)
-    game.forces.player.technologies["bte-stargate-controlled-jumps"].researched = true
-    expect("Controllable Stargate jumps unlocks pairing", remote.call("bte-stargate-test", "can_pair", "player"), true)
     expect("station mode still waits for Stargate rail transit", remote.call("bte-stargate-test", "can_station", "player"), false)
     game.forces.player.technologies["bte-stargate-rail-transit"].researched = true
+    for _, key in ipairs({"circuit-control", "duplex", "double-track"}) do
+      game.forces.player.technologies["bte-stargate-" .. key].researched = true
+    end
+    expect("double tracks require two-way mode", call("set_station", storage.a.unit_number, "right"), false)
     expect("Stargate rail transit unlocks station mode", remote.call("bte-stargate-test", "can_station", "player"), true)
     local a, b = storage.a, storage.b
     remote.call("bte-stargate-test", "set_enabled", a.unit_number, false)
     remote.call("bte-stargate-test", "take_charge", a.unit_number)
     remote.call("bte-stargate-test", "set_enabled", a.unit_number, true)
     expect("pair() succeeds once unlocked", remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number), true)
-    expect("pairing is mutual", remote.call("bte-stargate-test", "state", b.unit_number).partner, a.unit_number)
+    expect("selecting a destination leaves the other gate's selection alone", remote.call("bte-stargate-test", "state", b.unit_number).partner, nil)
     expect("a paired gate stays closed until charged", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
-    expect("a powered gate short of charge shows red lights, its partner off the grid stands unlit",
-      dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 1 red")
     expect("each gate has a capacitor", #surface().find_entities_filtered({name = "bte-stargate-capacitor"}), 2)
   end},
-
-  {300, function()
+  {6, function()
+    expect("a powered gate short of charge shows red lights, its partner off the grid stands unlit",
+      dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 1 red")
+    expect("the gates draw no power icons", drawn("utility/electricity_icon_unplugged") .. " " .. drawn("utility/electricity_icon"), "0 0")
+  end},
+  {294, function()
     local a, b = storage.a, storage.b
     expect("the charged gate is open", a.status, defines.entity_status.working)
     local capacitor = surface().find_entities_filtered({name = "bte-stargate-capacitor", position = {1, 1}})[1]
     expect("the capacitor never holds more than a few ticks of charge", capacitor.electric_buffer_size <= 1e9 / 60 * 3 + 1, true)
     expect("the capacitor draws as an ordinary consumer", capacitor.electric_interface_mode, defines.electric_interface_mode.secondary_input)
     expect("an unpowered gate does not charge", remote.call("bte-stargate-test", "charge", b.unit_number), 0)
-    expect("the unpowered partner is not", b.status ~= defines.entity_status.working, true)
+    expect("the unpowered receiver hums with its open veil", b.status, defines.entity_status.working)
+    expect("a receiving gate draws no power icon", drawn("utility/electricity_icon_unplugged") + drawn("utility/electricity_icon"), 0)
+    expect("the unpowered receiver holds a receive-only veil", call("state", b.unit_number).receiving, "steady")
     expect("the open gate reports open", remote.call("bte-stargate-test", "is_open", a.unit_number), true)
+    expect("a sending gate cannot add a station mid-connection", call("set_station", a.unit_number, "single"), false)
+    expect("a receiver stays locked between arrivals", call("set_station", b.unit_number, "single"), false)
     -- The veil forms over 192 ticks before its companions take over.
     local veils = #surface().find_entities_filtered({name = {"bte-stargate-veil", "bte-stargate-veil-top"}})
-    expect("the open gate shows its veil or its kawoosh", veils >= 2 or drawn("bte-stargate-kawoosh") == 1, true)
+    expect("both gates show their veil or their kawoosh", veils >= 4 or drawn("bte-stargate-kawoosh") == 2, true)
     -- The opening stops as the veil companions take over, so the two never draw together.
     expect("the veil and the kawoosh never overlap", veils >= 2 and drawn("bte-stargate-kawoosh") > 0, false)
     expect("both halves finish together", drawn("bte-stargate-kawoosh-back"), drawn("bte-stargate-kawoosh"))
@@ -684,13 +769,14 @@ local steps = {
     -- A's centre is (1, 1) and its ring two tiles south; B's centre is (21, 1).
     local to = remote.call("bte-stargate-test", "destination", a.unit_number, 1, 3)
     expect("the portal sends to the partner's surface", to and to.surface, "nauvis")
-    expect("the portal sends to the partner's arrival line (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and math.abs(to.y - 3.5) < 0.2, true)
+    -- The receiver's veil is already open and barred, so arrivals step out past its south edge.
+    expect("the portal sends past the receiving barrier (" .. serpent.line(to) .. ")", math.abs(to.x - 21) < 2 and math.abs(to.y - 4.75) < 0.2, true)
     expect("beside the portal sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 5), nil)
     expect("well behind the ring sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 1.9), nil)
     expect("just behind the ring sends too", remote.call("bte-stargate-test", "destination", a.unit_number, 1, 2.1) ~= nil, true)
     expect("the ring's edge by the side block sends too", remote.call("bte-stargate-test", "destination", a.unit_number, 3.9, 3) ~= nil, true)
     expect("off the portal's width sends nowhere", remote.call("bte-stargate-test", "destination", a.unit_number, 6, 3), nil)
-    remote.call("bte-stargate-test", "set_enabled", b.unit_number, false)
+    expect("receiver cannot change direction", call("set_duplex", b.unit_number, true), false)
   end},
 
   {10, function()
@@ -698,12 +784,9 @@ local steps = {
     local a = storage.a
     remote.call("bte-stargate-test", "set_enabled", a.unit_number, false)
     expect("switching off disables the gate", a.disabled_by_script, true)
-    remote.call("bte-stargate-test", "set_enabled", a.unit_number, true)
-    local behavior = a.get_or_create_control_behavior()
-    behavior.circuit_enable_disable = true
-    behavior.circuit_condition = {first_signal = {type = "virtual", name = "signal-A"}, comparator = ">", constant = 0}
-    expect("a condition on an unwired gate is ignored", remote.call("bte-stargate-test", "circuit_allows", a.unit_number), true)
-    local combinator = surface().create_entity({name = "constant-combinator", position = {-6, 6}, force = "player"})
+    expect("cooldown prevents immediate restart", call("set_enabled", a.unit_number, true), false)
+    call("write_condition_values", a.unit_number, {type = "virtual", name = "signal-X"}, 1, "0")
+    local combinator = surface().create_entity({name = "constant-combinator", position = {-7, 6}, force = "player"})
     storage.combinator = combinator
     local wire = combinator.get_wire_connector(defines.wire_connector_id.circuit_red, true)
     expect("the combinator wires to the gate", wire.connect_to(a.get_wire_connector(defines.wire_connector_id.circuit_red, true)), true)
@@ -711,10 +794,11 @@ local steps = {
 
   {30, function()
     local a = storage.a
-    expect("a false condition closes the gate", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
+    expect("an idle gate waits for the activation condition", remote.call("bte-stargate-test", "is_open", a.unit_number), false)
     -- The veil dissolves: its own layers, still rippling, fade out with its light over 60 ticks.
-    expect("the closing gate fades its veil's back", drawn("bte-stargate-veil-fade-back"), 1)
-    expect("the closing gate fades its veil's front", drawn("bte-stargate-veil-fade-front"), 1)
+    -- The receiver closes with its sender.
+    expect("both ends fade their veil's back", drawn("bte-stargate-veil-fade-back"), 2)
+    expect("both ends fade their veil's front", drawn("bte-stargate-veil-fade-front"), 2)
     local tint = 1
     for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
       if object.type == "animation" and object.animation == "bte-stargate-veil-fade-front" then tint = object.color.a end
@@ -742,7 +826,7 @@ local steps = {
     expect("the faded veil is gone", drawn("bte-stargate-veil-fade-back") + drawn("bte-stargate-veil-fade-front"), 0)
     remote.call("bte-stargate-test", "set_keep_charged", a.unit_number, false)
     local section = storage.combinator.get_or_create_control_behavior().get_section(1)
-    section.set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
+    section.set_slot(1, {value = {type = "virtual", name = "signal-X", quality = "normal"}, min = 1})
   end},
 
   {30, function()
@@ -751,23 +835,22 @@ local steps = {
     expect("a precharged gate hums during discharge", a.status, defines.entity_status.working)
     local charge = remote.call("bte-stargate-test", "charge", a.unit_number)
     expect("precharged gate spends about half its ignition cost in half a second (" .. charge .. ")", charge > 0.55 and charge < 0.75, true)
+    storage.combinator.destroy()
+  end},
+  {100, function()
     -- The veil reaches y 5 over the middle of the apron. Check actual entry, not just the
     -- destination helper: the scan can reject a character inside the search area.
     storage.traveller = surface().create_entity({name = "character", position = {3.7, 4.1}, force = "player"})
     storage.bystander = surface().create_entity({name = "character", position = {2, 4.6}, force = "player"})
-  end},
-
-  {100, function()
     expect("waiting traveller stays on the apron during formation", storage.traveller.surface.name, "nauvis")
-    expect("forming veil plays before passage", drawn("bte-stargate-kawoosh"), 1)
-    expect("the back of the forming veil plays with the burst", drawn("bte-stargate-kawoosh-back"), 1)
+    expect("both veils form before passage", drawn("bte-stargate-kawoosh"), 2)
+    expect("the back of each forming veil plays with its burst", drawn("bte-stargate-kawoosh-back"), 2)
   end},
   -- The kawoosh forms the veil over 192 ticks.
   {132, function()
     local traveller = storage.traveller
     expect("the front of the portal takes a character even near the side", traveller.surface.name, "bte-stargate-limbo")
-    expect("the unpowered partner starts its own opening burst", drawn("bte-stargate-kawoosh"), 1)
-    expect("the back of the receiving veil forms too", drawn("bte-stargate-kawoosh-back"), 1)
+    expect("an arrival at an open receiver starts no second burst", drawn("bte-stargate-kawoosh"), 0)
     expect("a character just outside the portal stays on the apron", storage.bystander.surface.name, "nauvis")
     storage.bystander.destroy()
     expect("no ripple animation plays over the veil", drawn("bte-stargate-passage"), 0)
@@ -786,7 +869,7 @@ local steps = {
     expect("the light and flash coincide", light and light.x == flash.x and light.y == flash.y, true)
   end},
 
-  {125, function()
+  {250, function()
     local traveller = storage.traveller
     expect("arriving, the traveller is still out of the world", traveller.surface.name, "bte-stargate-limbo")
     local tall = 0
@@ -799,7 +882,7 @@ local steps = {
     expect("a tall glow the shape of a person shines where the traveller steps out", tall, 1)
   end},
 
-  {69, function()
+  {60, function()
     local traveller = storage.traveller
     expect("the traveller arrives on the partner's surface", traveller.surface.name, "nauvis")
     expect("both veil layers cover the unpowered receiver on arrival", surface().count_entities_filtered({
@@ -901,7 +984,13 @@ local steps = {
     far.request_to_generate_chunks({0, 0}, 2)
     far.force_generate_chunk_requests()
     storage.c = far.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    remote.call("bte-stargate-test", "pair", storage.a.unit_number, storage.c.unit_number)
+    call("set_enabled", storage.a.unit_number, false)
+    call("pair", storage.a.unit_number, storage.c.unit_number)
+  end},
+  {130, function()
+    call("set_enabled", storage.a.unit_number, true)
+  end},
+  {300, function()
     local tank = surface().create_entity({name = "tank", position = {2.5, 3}, force = "player"})
     tank.insert({name = "coal", count = 9})
     storage.tank, storage.driver, storage.passenger = tank,
@@ -915,7 +1004,7 @@ local steps = {
     storage.spider = spider
   end},
 
-  {200, function()
+  {320, function()
     local tank, spider = storage.tank, storage.spider
     expect("the tank crosses to the partner's surface", tank.surface.name, "bte-test-far")
     expect("its driver stays seated", tank.get_driver(), storage.driver)
@@ -986,7 +1075,12 @@ local steps = {
         zero.can_place_entity({name = SITE, position = {0, 0}, force = "player", build_check_type = defines.build_check_type.manual}), false)
     end
     storage.z = zero.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    remote.call("bte-stargate-test", "pair", storage.a.unit_number, storage.z.unit_number)
+    call("set_enabled", storage.a.unit_number, false)
+  end},
+  {60, function()
+    connect(storage.a, storage.z)
+  end},
+  {300, function()
     -- Without Space Age there is no gravity condition, and the car would really travel.
     if SPACE_AGE then
       storage.car = surface().create_entity({name = "car", position = {1, 3}, force = "player"})
@@ -1000,10 +1094,15 @@ local steps = {
       storage.car.destroy()
     end
     storage.c.destroy()
-    storage.z.destroy()
+    storage.z.destroy({raise_destroy = true})
     remote.call("bte-stargate-test", "pair", storage.a.unit_number, storage.b.unit_number)
     local a, b = storage.a, storage.b
     b.die()
+    local flames = 0
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-wreck-flame" then flames = flames + 1 end
+    end
+    expect("a destroyed closed gate leaves its footprint in flames", flames, 25)
     expect("losing the partner unpairs", remote.call("bte-stargate-test", "state", a.unit_number).partner, nil)
     -- With no partner it leads to the unexplored chunk closest to the spawn of a visited world.
     -- Headless runs do not chart, so the charted-spawn choice is untested here; the landing spot is.
@@ -1011,7 +1110,7 @@ local steps = {
     local chunk = to and {x = math.floor(to.x / 32), y = math.floor(to.y / 32)}
     expect("a random destination is an unexplored chunk", chunk ~= nil and not game.forces.player.is_chunk_charted(surface(), chunk), true)
     expect("it is the one nearest the spawn", chunk and math.abs(chunk.x) <= 1 and math.abs(chunk.y) <= 1, true)
-    expect("an unpaired gate stays open", a.disabled_by_script, false)
+    expect("an unpaired gate falls silent", a.disabled_by_script, true)
     a.destroy()
   end},
 
@@ -1021,6 +1120,9 @@ local steps = {
     for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
       local glow = (object.type == "light" and object.sprite:find("^bte%-stargate%-traveller"))
         or (object.type == "animation" and object.animation == "bte-stargate-traveller-splash")
+        -- The wreck's flames burn on for several seconds.
+        or (object.type == "animation" and object.animation == "bte-stargate-wreck-flame")
+        or (object.type == "light" and object.sprite == "utility/light_medium")
       if not glow then left[#left + 1] = object.type end
     end
     expect("gone gates leave no lights (" .. table.concat(left, " ") .. ")", #left, 0)
@@ -1083,7 +1185,7 @@ local steps = {
     load.power_production, load.power_usage, load.electric_buffer_size = 0, DIRECT_LOAD / 60, DIRECT_LOAD / 60
     local a = s.create_entity({name = GATE, position = {-8, 0}, force = "player", raise_built = true})
     local b = s.create_entity({name = GATE, position = {8, 0}, force = "player", raise_built = true})
-    remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number)
+    connect(a, b, true)
     -- A surface with a global electric network (like a space platform) has no poles at all.
     local sg = game.create_surface("bte-test-direct-global")
     sg.generate_with_lab_tiles = true
@@ -1093,6 +1195,7 @@ local steps = {
     local gsource = sg.create_entity({name = "bte-stargate-test-power", position = {0, -10}, force = "player"})
     gsource.power_production, gsource.electric_buffer_size = 1e9 / 60, 1e9 / 60
     local ga = sg.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    connect(ga, sg.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true}))
     local idle = s.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})
     remote.call("bte-stargate-test", "set_charge", idle.unit_number, 0.15e9)
     remote.call("bte-stargate-test", "set_enabled", idle.unit_number, false)
@@ -1157,9 +1260,10 @@ local steps = {
     ca.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = ca.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
-    remote.call("bte-stargate-test", "set_station", a.unit_number, "right")
-    remote.call("bte-stargate-test", "set_station", b.unit_number, "left")
-    remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number)
+    feed(b)
+    station(a, "right")
+    station(b, "left")
+    connect(a, b)
     for y = 9, 41, 2 do
       ca.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
     end
@@ -1177,9 +1281,10 @@ local steps = {
     ca.create_entity({name = "substation", position = {30, -6}, force = "player"})
     local source2 = ca.create_entity({name = "bte-stargate-test-power", position = {28, -6}, force = "player"})
     source2.power_production, source2.electric_buffer_size, source2.energy = 1e9, 1e10, 1e10
-    remote.call("bte-stargate-test", "set_station", a2.unit_number, "right")
-    remote.call("bte-stargate-test", "set_station", b2.unit_number, "left")
-    remote.call("bte-stargate-test", "pair", a2.unit_number, b2.unit_number)
+    feed(b2)
+    station(a2, "right")
+    station(b2, "left")
+    connect(a2, b2)
     for y = 9, 41, 2 do
       ca.create_entity({name = "straight-rail", position = {43, y}, direction = defines.direction.north, force = "player"})
     end
@@ -1243,8 +1348,9 @@ local steps = {
     ha.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = ha.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
-    remote.call("bte-stargate-test", "set_station", a.unit_number, "right")
-    remote.call("bte-stargate-test", "set_station", b.unit_number, "left")
+    feed(b)
+    station(a, "right")
+    station(b, "left")
     for y = 9, 41, 2 do
       ha.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
       hb.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
@@ -1269,17 +1375,79 @@ local steps = {
     hold.slots = remote.call("bte-stargate-test", "free_slots")
     storage.total_slots = hold.slots
     remote.call("bte-stargate-test", "hog_slots", 0)
-    remote.call("bte-stargate-test", "pair", hold.a.unit_number, hold.b.unit_number)
+    connect(hold.a, hold.b)
   end},
   {300, function()
     local hold = storage.hold
     expect("limbo has room for thousands of carriages (" .. hold.slots .. ")", hold.slots > 10000, true)
     expect("with no parking slot in limbo the train is not taken", hold.loco.valid and hold.loco.surface == hold.ha
       and remote.call("bte-stargate-test", "rail_transfers"), 0)
-    expect("no receiving veil before admission", hold.hb.count_entities_filtered({name = "bte-stargate-veil"}), 0)
+    expect("reservation does not count as inbound", call("state", hold.b.unit_number).signals.I, 0)
     local entry = hold.ha.find_entities_filtered({name = "bte-stargate-entry-signal"})[1]
     expect("and the gate's entry signal stays red", entry and entry.signal_state, defines.signal_state.closed)
     remote.call("bte-stargate-test", "hog_slots", nil)
+  end},
+  -- The settings review: its preview of changes, a held-back change from Mod settings, then each
+  -- setting applied to a two-way double-track pair given its research by the 0.1 migration.
+  {5, function()
+    local force = game.create_force("bte-test-update")
+    local s = game.create_surface("bte-test-update")
+    s.generate_with_lab_tiles = true
+    s.request_to_generate_chunks({0, 0}, 3)
+    s.force_generate_chunk_requests()
+    force.technologies["bte-stargate-experimental-gates"].researched = true
+    force.technologies["bte-stargate-rail-transit"].researched = true
+    force.technologies["bte-stargate-multiple-gates"].researched = true
+    local a = s.create_entity({name = GATE, position = {0, 0}, force = force, raise_built = true})
+    local b = s.create_entity({name = GATE, position = {40, 0}, force = force, raise_built = true})
+    call("force_legacy_state", a.unit_number, b.unit_number, "right")
+    call("rebuild")
+    expect("the migration grants unlimited operation", force.technologies["bte-stargate-unlimited"].researched, true)
+    station(b, "left")
+    expect("legacy pair runs two-way", call("state", a.unit_number).duplex, true)
+    local c = s.create_entity({name = GATE, position = {80, 0}, force = force, raise_built = true})
+    expect("current settings change nothing", #call("review_changes", {}), 0)
+    local preview = call("review_changes", {["allow-two-way"] = false, ["allow-multiple-gates"] = false})
+    local function has(key)
+      for _, line in ipairs(preview) do if line[1] == "bte-stargate-review.change-" .. key then return true end end
+      return false
+    end
+    expect("the review warns of hidden research, removed gates, and one-way pairs",
+      has("research") and has("destroy") and has("one-way") and has("single"), true)
+    call("change_setting", "allow-two-way", false)
+    expect("a change that alters gates is held back", settings.global["bte-stargate-allow-two-way"].value, true)
+    expect("and the research stays", force.technologies["bte-stargate-duplex"].enabled, true)
+    expect("cancel drops the held change", call("review_cancel"), true)
+    expect("and keeps the applied value", settings.global["bte-stargate-allow-two-way"].value, true)
+    call("change_setting", "deadly-kawoosh", false)
+    expect("a harmless change applies at once", settings.global["bte-stargate-deadly-kawoosh"].value, false)
+    call("set_setting", "deadly-kawoosh", true)
+    call("set_setting", "allow-two-way", false)
+    expect("disallowing two-way hides its research", force.technologies["bte-stargate-duplex"].enabled, false)
+    expect("hiding research preserves completed progress", force.technologies["bte-stargate-duplex"].researched, true)
+    storage.legacy = {force = force, a = a, b = b, c = c, s = s}
+  end},
+  {30, function()
+    local legacy = storage.legacy
+    expect("one-way switches stations to single track", call("state", legacy.a.unit_number).railway, "single")
+    expect("and the pair to one-way", call("state", legacy.a.unit_number).duplex, false)
+    expect("the partner follows", call("state", legacy.b.unit_number).railway, "single")
+    call("set_setting", "allow-two-way", true)
+    expect("turning it off cancels pending downgrades elsewhere", call("downgrades"), 0)
+    expect("the research returns with the setting", legacy.force.technologies["bte-stargate-duplex"].enabled, true)
+    call("set_setting", "allow-multiple-gates", false)
+    -- In the base game this force knows only this world, so it keeps a second gate (Progression.single_world).
+    expect("one gate per planet keeps the oldest", legacy.a.valid and legacy.b.valid ~= SPACE_AGE and not legacy.c.valid, true)
+    local flames = 0
+    for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
+      if object.type == "animation" and object.animation == "bte-stargate-wreck-flame" and object.surface == legacy.s then
+        flames = flames + 1
+      end
+    end
+    expect("gates removed by the review burn", flames, SPACE_AGE and 50 or 25)
+    call("set_setting", "allow-multiple-gates", true)
+    game.delete_surface(legacy.s)
+    storage.legacy = nil
   end},
   {400, function()
     local hold = storage.hold
@@ -1320,9 +1488,10 @@ local steps = {
     fa.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = fa.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
-    remote.call("bte-stargate-test", "set_station", a.unit_number, "right")
-    remote.call("bte-stargate-test", "set_station", b.unit_number, "left")
-    remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number)
+    feed(b)
+    station(a, "right")
+    station(b, "left")
+    connect(a, b)
     for y = 9, 681, 2 do
       fa.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
       fb.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
@@ -1360,15 +1529,15 @@ local steps = {
       car.destroy()
     end
     -- Commitment: the gate closes once the next train, 30 tiles out, has reserved its way through the
-    -- green signal; it is sent anyway.
+    -- green signal. This reservation must not count as acceptance.
     fast.entry, fast.top, fast.loco, fast.close = nil, 0, fast.train(370), true
   end},
   {900, function()
     local fast = storage.fast
     expect("the gate closed once a train had reserved its way through the entry signal", fast.closed and fast.reserved, true)
-    expect("which is sent all the same", fast.fb.count_entities_filtered({type = "locomotive"}) == 1
-      and fast.fa.count_entities_filtered({type = "locomotive"}) == 0, true)
-    for _, car in pairs(fast.fb.find_entities_filtered({type = {"locomotive", "cargo-wagon"}})) do
+    expect("reservation alone does not admit a train", fast.fb.count_entities_filtered({type = "locomotive"}) == 0
+      and fast.fa.count_entities_filtered({type = "locomotive"}) == 1, true)
+    for _, car in pairs(fast.fa.find_entities_filtered({type = {"locomotive", "cargo-wagon"}})) do
       car.destroy()
     end
     start_mid(MID_CASES[1])
@@ -1505,9 +1674,10 @@ local steps = {
       fast.fa.create_entity({name = "substation", position = {gx - 10, -6}, force = "player"})
       local sp = fast.fa.create_entity({name = "bte-stargate-test-power", position = {gx - 12, -6}, force = "player"})
       sp.power_production, sp.electric_buffer_size, sp.energy = 1e9, 1e10, 1e10
-      remote.call("bte-stargate-test", "set_station", sa.unit_number, "right")
-      remote.call("bte-stargate-test", "set_station", sb.unit_number, "left")
-      remote.call("bte-stargate-test", "pair", sa.unit_number, sb.unit_number)
+      feed(sb)
+      station(sa, "right")
+      station(sb, "left")
+      connect(sa, sb)
       local lx = gx + 3
       for y = 9, 451, 2 do
         fast.fa.create_entity({name = "straight-rail", position = {lx, y}, direction = defines.direction.north, force = "player"})
@@ -1609,19 +1779,20 @@ local steps = {
     ra.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = ra.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
-    expect("station mode switches on", remote.call("bte-stargate-test", "set_station", g1.unit_number, "right"), true)
-    remote.call("bte-stargate-test", "set_station", g2.unit_number, "left")
+    expect("station mode switches on", station(g1, "right"), true)
+    station(g2, "left")
     expect("two lanes of three rails", #ra.find_entities_filtered({name = "bte-stargate-rail"}), 6)
     local function layout(surface)
       return surface.find_entities_filtered({name = "bte-stargate-body", area = {{-8, -8}, {10, 10}}})[1].graphics_variation
     end
-    expect("two-track station shows the right chevrons, alarm lamps", layout(ra), 8)
+    expect("idle two-track station shows the right chevrons", layout(ra), 7)
     expect("left layout has its own chevrons, unlit off the grid", layout(rb), 16)
     expect("four hidden pieces per lane reach the north edge", #ra.find_entities_filtered({name = "bte-stargate-rail-hidden"}), 8)
     local station = remote.call("bte-stargate-test", "station", g1.unit_number)
     expect("the station is named after the gate", station.backer_name, remote.call("bte-stargate-test", "state", g1.unit_number).name)
     expect("the stop connects to the last departure rail inside the footprint", station.connected_rail and serpent.line(station.connected_rail.position), "{x = 3, y = -5}")
     remote.call("bte-stargate-test", "pair", g1.unit_number, g2.unit_number)
+    feed(g2)
     -- Off at first, so the train waits at the station; and laid out as an earlier version would be.
     remote.call("bte-stargate-test", "set_enabled", g1.unit_number, false)
     storage.old_station_id = station.unit_number
@@ -1660,7 +1831,7 @@ local steps = {
     source2.power_production, source2.electric_buffer_size, source2.energy = 1e9, 1e10, 1e10
     remote.call("bte-stargate-test", "set_station", s1.unit_number, "single")
     remote.call("bte-stargate-test", "set_station", s2.unit_number, "single")
-    remote.call("bte-stargate-test", "pair", s1.unit_number, s2.unit_number)
+    connect(s1, s2)
     for _, s in pairs({ra, rb}) do
       for y = 9, 71, 2 do
         s.create_entity({name = "straight-rail", position = {41, y}, direction = defines.direction.north, force = "player"})
@@ -1726,7 +1897,7 @@ local steps = {
     expect("even with the partner exit clear a train waits for veil formation",
       waiting and waiting.train.state, defines.train_state.wait_signal)
   end},
-  {625, function()
+  {745, function()
     local ra, rb = storage.ra, storage.rb
     local watch = storage.rail_watch
     storage.rail_watch = nil
@@ -1735,9 +1906,9 @@ local steps = {
     expect("arrivals appear behind the partner's veil (" .. tostring(watch.first_arrival_rear) .. ")",
       watch.first_arrival_rear ~= nil and watch.first_arrival_rear <= 3, true)
     expect("each carriage splashes on both gates (" .. tostring(watch.splashes) .. " at once)", (watch.splashes or 0) >= 2, true)
-    -- 192 ticks: a character's trip (128 departing, 64 arriving). The driver rides the first carriage.
+    -- The driver rides the first carriage.
     expect("the first carriage and its driver wait in limbo as long as a traveller on foot (" .. tostring(watch.driver_waited) .. " ticks)",
-      (watch.driver_waited or 0) >= 190 and watch.driver_waited <= 200, true)
+      (watch.driver_waited or 0) >= 312 and watch.driver_waited <= 313, true)
     expect("the whole train has left", ra.count_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{-5, 0}, {8, 80}}}), 0)
     local cars = rb.find_entities_filtered({type = {"locomotive", "cargo-wagon", "fluid-wagon"}, area = {{-5, 0}, {8, 80}}})
     expect("the train arrives on the partner's surface", #cars, 3)
@@ -1761,7 +1932,9 @@ local steps = {
     expect("nothing is left at the sending single track", ra.count_entities_filtered({type = {"locomotive", "cargo-wagon"}, area = {{39, 0}, {43, 80}}}), 0)
     storage.s1.destroy()
     storage.s2.destroy()
-    expect("an empty station gate changes mode", remote.call("bte-stargate-test", "set_station", storage.g1.unit_number, nil), true)
+    expect("an empty active duplex station keeps its tracks", call("set_station", storage.g1.unit_number, nil), false)
+    call("set_enabled", storage.g1.unit_number, false)
+    expect("an empty station can change during cooldown", call("set_station", storage.g1.unit_number, nil), true)
     local body = ra.find_entities_filtered({name = "bte-stargate-body", area = {{-8, -8}, {10, 10}}})[1]
     expect("its base shows no rails", body.graphics_variation <= 3, true)
     expect("its rails are gone", ra.count_entities_filtered({name = {"bte-stargate-rail", "bte-stargate-rail-hidden", "bte-stargate-station"}, area = {{-8, -8}, {10, 10}}}), 0)
@@ -1792,9 +1965,9 @@ local steps = {
       local source = s.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
       source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
     end
-    remote.call("bte-stargate-test", "set_station", a.unit_number, "right")
-    remote.call("bte-stargate-test", "set_station", b.unit_number, "single")
-    remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number)
+    station(a, "right")
+    station(b, "single")
+    connect(a, b)
     for y = 9, 201, 2 do
       la.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
       lb.create_entity({name = "straight-rail", position = {1, y}, direction = defines.direction.north, force = "player"})
@@ -1830,7 +2003,7 @@ local steps = {
   {3100, function() check_chain() start_chain(CHAIN_CASES[6]) end},
   {3100, function() check_chain() start_chain(CHAIN_CASES[7]) end},
   {3400, function() check_chain() Limbo.start(start_chain) Receiving.start(start_chain) end},
-  {1500, function() Limbo.check(expect) Receiving.check(expect) end},
+  {2000, function() Limbo.check(expect) Receiving.check(expect) call("harmless_kawoosh", true) end},
 
   -- Destroying a station gate mid-transfer: carriages caught on its own rails are wrecked with their
   -- driver thrown clear, while carriages still outside the sender keep their schedules and automatic
@@ -1850,9 +2023,10 @@ local steps = {
     da.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     local source = da.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     source.power_production, source.electric_buffer_size, source.energy = 1e9, 1e10, 1e10
-    remote.call("bte-stargate-test", "set_station", a.unit_number, "right")
-    remote.call("bte-stargate-test", "set_station", b.unit_number, "left")
-    remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number)
+    feed(b)
+    station(a, "right")
+    station(b, "left")
+    connect(a, b)
     for _, s in pairs({da, db}) do
       for y = 9, 121, 2 do
         s.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
@@ -1913,10 +2087,11 @@ local steps = {
     local g_double_dst = ws.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})
     remote.call("bte-stargate-test", "set_station", g_single_src.unit_number, "single")
     remote.call("bte-stargate-test", "set_station", g_single_dst.unit_number, "single")
-    remote.call("bte-stargate-test", "pair", g_single_src.unit_number, g_single_dst.unit_number)
-    remote.call("bte-stargate-test", "set_station", g_double_src.unit_number, "right")
-    remote.call("bte-stargate-test", "set_station", g_double_dst.unit_number, "right")
-    remote.call("bte-stargate-test", "pair", g_double_src.unit_number, g_double_dst.unit_number)
+    connect(g_single_src, g_single_dst)
+    feed(g_double_dst)
+    station(g_double_src, "right")
+    station(g_double_dst, "right")
+    connect(g_double_src, g_double_dst)
     for y = 9, 13, 2 do
       ws.create_entity({name = "straight-rail", position = {1, y}, direction = defines.direction.north, force = "player"})
       ws.create_entity({name = "straight-rail", position = {23, y}, direction = defines.direction.north, force = "player"})
@@ -1935,7 +2110,7 @@ local steps = {
     w.tank = w.ws.create_entity({name = "tank", position = {-23, 27}, force = "player"})
     w.tank.insert({name = "coal", count = 5})
   end},
-  {270, function()
+  {390, function()
     local w = storage.walkway
     storage.walkway = nil
     -- Single-track destination centre is (1, 1): rail is at x = 1, walkway at dx = -2.5 -> x = -1.5.
@@ -1972,6 +2147,7 @@ local steps = {
 
     -- Legacy 0.1.0 save-upgrade migration & force merges.
     local legacy_force = game.create_force("bte-test-legacy")
+    legacy_force.technologies["bte-stargate-multiple-gates"].researched = true
     local merged_force = game.create_force("bte-test-merged")
     local fs = game.create_surface("bte-test-forces")
     fs.generate_with_lab_tiles = true
@@ -1982,7 +2158,7 @@ local steps = {
     remote.call("bte-stargate-test", "force_legacy_state", fg1.unit_number, fg2.unit_number, "single")
     remote.call("bte-stargate-test", "rebuild")
     for _, tech_name in ipairs({"bte-stargate-experimental-gates",
-        "bte-stargate-controlled-jumps", "bte-stargate-rail-transit"}) do
+        "bte-stargate-rail-transit"}) do
       expect("legacy save migration unlocks " .. tech_name, legacy_force.technologies[tech_name].researched, true)
     end
     merged_force.technologies["bte-stargate-experimental-gates"].researched = true
@@ -1998,14 +2174,14 @@ local steps = {
     local dp = ds.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
     dp.power_production, dp.electric_buffer_size, dp.energy = 1e9, 1e10, 1e10
     local dg = ds.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    -- Headless runs never chart Nauvis, so a gate on Nauvis marks it visited for unpaired dg.
     local nauvis_anchor = surface().create_entity({name = GATE, position = {80, 80}, force = "player", raise_built = true})
+    connect(dg, nauvis_anchor)
     storage.debt = {fs = fs, fg1 = fg1, fg2 = fg2, merged = merged_force, ds = ds, dg = dg, anchor = nauvis_anchor}
   end},
 
   {320, function()
     local debt = storage.debt
-    expect("force merge carries the first jump over", debt.merged.technologies["bte-stargate-controlled-jumps"].enabled, true)
+    expect("force merge preserves station research", debt.merged.technologies["bte-stargate-rail-transit"].researched, true)
     -- Scripted force divergence between paired gates must unpair them cleanly on prune.
     debt.fg2.force = "enemy"
     debt.dchar = debt.ds.create_entity({name = "character", position = {1, 3}, force = "player"})
@@ -2018,7 +2194,7 @@ local steps = {
     game.delete_surface(debt.ds)
   end},
 
-  {210, function()
+  {330, function()
     local debt = storage.debt
     expect("mismatched-force pair is broken by prune", remote.call("bte-stargate-test", "state", debt.fg1.unit_number).partner, nil)
     game.delete_surface(debt.fs)
@@ -2042,7 +2218,7 @@ local steps = {
     local ca = ca_s.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
     local cb = cb_s.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
     local cc = ca_s.create_entity({name = GATE, position = {30, 0}, force = "player", raise_built = true})
-    remote.call("bte-stargate-test", "pair", ca.unit_number, cb.unit_number)
+    connect(ca, cb)
     -- Surround cb outside its (-6,-6)..(8,8) footprint with water and wall off its open lanes so
     -- Gate.arrival(cb) finds no non-colliding spot while cb itself stays intact.
     local flood, walls = {}, {}
@@ -2058,6 +2234,8 @@ local steps = {
       for y = -6, 8, 2 do
         local w = cb_s.create_entity({name = "tank", position = {x, y}, force = "player"})
         if w then
+          w.destructible = false
+          w.disabled_by_script = true
           walls[#walls + 1] = w
         end
       end
@@ -2070,7 +2248,7 @@ local steps = {
     debt.blocked_tank = debt.ca_s.create_entity({name = "tank", position = {1, 3}, force = "player"})
   end},
 
-  {230, function()
+  {350, function()
     local debt = storage.debt
     expect("blocked partner arrival falls back to sending gate instead of forcing onto water",
       debt.blocked_tank.valid and debt.blocked_tank.surface == debt.ca_s, true)
@@ -2090,6 +2268,7 @@ local steps = {
       end
     end
     debt.cb_s.set_tiles(dry)
+    feed(debt.cb)
 
     local rich = debt.ca_s.create_entity({name = "character", position = {1, 10}, force = "player"})
     rich.health = 137
@@ -2117,7 +2296,7 @@ local steps = {
     debt.rich = rich
   end},
 
-  {240, function()
+  {360, function()
     local debt = storage.debt
     local rich = debt.rich
     expect("character arrives on partner surface", rich.valid and rich.surface == debt.cb_s, true)
@@ -2138,10 +2317,16 @@ local steps = {
     local rstack = inv.find_item_stack("repair-pack")
     expect("character tool durability preserved", rstack ~= nil and math.abs(rstack.durability - 111) < 0.01, true)
     rich.destroy()
-
+    call("set_enabled", debt.ca.unit_number, false)
+    expect("enable two-way on both stations", call("set_duplex", debt.ca.unit_number, true), true)
+    expect("each gate keeps its own direction", call("set_duplex", debt.cb.unit_number, true), true)
+  end},
+  {270, function()
+    local debt = storage.debt
     -- Switch ca and cb to station mode, test trains_limit = 0, mid-transfer pair refusal, and full train conservation.
     expect("ca enters station mode", remote.call("bte-stargate-test", "set_station", debt.ca.unit_number, "right"), true)
     expect("cb enters station mode", remote.call("bte-stargate-test", "set_station", debt.cb.unit_number, "left"), true)
+    call("set_enabled", debt.ca.unit_number, true)
     for _, s in ipairs({debt.ca_s, debt.cb_s}) do
       for y = 9, 121, 2 do
         s.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
@@ -2289,6 +2474,7 @@ local steps = {
     local power = fs.create_entity({name = "bte-stargate-test-power", position = {-12, -10}, force = "player"})
     power.power_production, power.electric_buffer_size, power.energy = 1e9, 1e10, 1e10
     local gate = fs.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    call("set_keep_charged", gate.unit_number, true)
     local site = fs.create_entity({name = SITE, position = {-40, 0}, force = "player", raise_built = true})
     storage.frost = {fs = fs, gate = gate, site = site}
   end},
@@ -2363,6 +2549,7 @@ local steps = {
     dead.request_to_generate_chunks({0, 0}, 2)
     dead.force_generate_chunk_requests()
     storage.dead_gate = dead.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
+    connect(storage.dead_gate, dead.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true}))
     dead.create_entity({name = "substation", position = {-10, -6}, force = "player"})
   end},
   {10, function()
@@ -2388,6 +2575,7 @@ local steps = {
     local og2 = og.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})
     remote.call("bte-stargate-test", "set_charge", og1.unit_number, 0.15e9)
     remote.call("bte-stargate-test", "set_enabled", og2.unit_number, false)
+    connect(og1, og.create_entity({name = GATE, position = {48, 0}, force = "player", raise_built = true}))
     remote.call("bte-stargate-test", "set_keep_charged", og2.unit_number, true)
     -- Clean up any leftover gates on earlier test surfaces so active_gates counts only ours.
     for _, s in pairs(game.surfaces) do
@@ -2429,11 +2617,11 @@ local steps = {
     remote.call("bte-stargate-test", "write_condition_values", reg.og1.unit_number,
       {type = "virtual", name = "signal-A"}, 1, "9999999999")
     expect("huge positive circuit constant clamps to int32 max",
-      reg.og1.get_control_behavior().circuit_condition.constant, 2147483647)
+      call("state", reg.og1.unit_number).activate.constant, 2147483647)
     remote.call("bte-stargate-test", "write_condition_values", reg.og1.unit_number,
       {type = "virtual", name = "signal-A"}, 2, "-9999999999")
     expect("huge negative circuit constant clamps to int32 min",
-      reg.og1.get_control_behavior().circuit_condition.constant, -2147483648)
+      call("state", reg.og1.unit_number).activate.constant, -2147483648)
     expect("finished gate forbids copy-paste", prototypes.entity[GATE].allow_copy_paste, false)
     expect("assembling gate forbids copy-paste", prototypes.entity[ASSEMBLING].allow_copy_paste, false)
     game.delete_surface(reg.og)
@@ -2523,9 +2711,9 @@ local steps = {
     end
     local ga = s1.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
     local gb = s2.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
-    remote.call("bte-stargate-test", "set_station", ga.unit_number, "right")
-    remote.call("bte-stargate-test", "set_station", gb.unit_number, "left")
-    remote.call("bte-stargate-test", "pair", ga.unit_number, gb.unit_number)
+    station(ga, "right")
+    station(gb, "left")
+    connect(ga, gb)
     for y = 9, 89, 2 do
       s1.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
       s2.create_entity({name = "straight-rail", position = {3, y}, direction = defines.direction.north, force = "player"})
@@ -2559,8 +2747,8 @@ local steps = {
     s2.create_entity({name = "substation", position = {-44, 14}, force = "player"})
     local pp2 = s2.create_entity({name = "bte-stargate-test-power", position = {-46, 14}, force = "player"})
     pp2.power_production, pp2.electric_buffer_size, pp2.energy = 10e9, 10e9, 10e9
-    remote.call("bte-stargate-test", "pair", pa.unit_number, pb.unit_number)
-    remote.call("bte-stargate-test", "pair", pc.unit_number, pd.unit_number)
+    connect(pa, pb)
+    connect(pc, pd)
     -- The walls reach y 9.3, so the arrival (y 2.5) is pushed south to about 9.5 and the 6.5-tile run
     -- out ends in pc's portal (y 15 to 17.5).
     for x = -60, -10, 3 do
@@ -2573,7 +2761,7 @@ local steps = {
     reg.s1, reg.s2, reg.ga, reg.gb, reg.pa, reg.pb, reg.pc, reg.pd = s1, s2, ga, gb, pa, pb, pc, pd
   end},
 
-  {492, function()
+  {712, function()
     local reg = storage.reg
     local arrived = reg.s2.find_entities_filtered({type = "locomotive", area = {{-5, 0}, {10, 95}}})[1]
     expect("grouped interrupt train arrived coupled", arrived ~= nil and #arrived.train.carriages, 4)
@@ -2655,14 +2843,36 @@ local steps = {
     storage.reg = nil
     expect("no parking slot in limbo is left taken after every train test", remote.call("bte-stargate-test", "rail_transfers") == 0
       and remote.call("bte-stargate-test", "free_slots"), storage.total_slots)
-    log("STARGATE_TEST_PASS: filters, exact slots, completion, staged build, replacement, grid snapping, gate pairing, power, circuit, transfer, vehicle and enemy transfer, train transfer, and mining paths completed")
   end, ready = function()
     local w = storage.reg and storage.reg.chain_walker
     return w ~= nil and w.valid and w.surface == storage.reg.s1
-  end}
+  end},
 }
+for _, step in ipairs(Audit.steps(expect)) do steps[#steps + 1] = step end
+for _, step in ipairs(require("review").steps(expect)) do steps[#steps + 1] = step end
+-- The scheduled second gate closes after dispatch. The first gate must pause releases
+-- with the train spanning the loop, then hand over the entire train when the exit returns.
+steps[#steps + 1] = {5, function()
+  start_chain({id = "pause", pairs = 2, wagons = 14, closed = true})
+end}
+steps[#steps + 1] = {1400, function()
+  local chain = storage.chain
+  local parked = #call("parked", chain.surfaces[1].name)
+  local middle = chain.surfaces[2].count_entities_filtered{type = {"locomotive", "cargo-wagon"}}
+  expect("scheduled head waits with its tail parked", parked > 0 and middle > 0 and parked + middle, 15)
+  expect("reopen the scheduled exit", call("set_enabled", chain.departures[2].unit_number, true), true)
+end}
+steps[#steps + 1] = {2250, check_chain}
+steps[#steps + 1] = {5, function()
+    log("STARGATE_TEST_PASS: filters, exact slots, completion, staged build, replacement, grid snapping, gate pairing, power, circuit, transfer, vehicle and enemy transfer, train transfer, and mining paths completed")
+end}
 
 script.on_event(defines.events.on_tick, function()
+  -- The suites check the hazard, which a new game leaves off.
+  if not storage.deadly_set then
+    storage.deadly_set = true
+    call("set_setting", "deadly-kawoosh", true)
+  end
   -- The graphics run has a player and exercises real controller changes. The headless base has none.
   if game.players[1] then
     Limbo.player_tick(game.players[1], start_chain, expect)
@@ -2676,13 +2886,13 @@ script.on_event(defines.events.on_tick, function()
     expect("the hum continues from charge through the open veil", storage.a.status, defines.entity_status.working)
   end
   if probe and probe.start and game.tick - probe.start < 201 then
-    expect("the open gate shows no red from formation through settled upkeep, its partner off the grid stands unlit",
-      dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 0 red")
+    expect("the open gate shows no red from formation through settled upkeep, its partner off the grid opens with it",
+      dark_bodies() .. " dark, " .. red_bodies() .. " red", "0 dark, 0 red")
     local elapsed = game.tick - probe.start
     -- Yellow while the veil forms; aqua once it settles (the gate is polled every 3 ticks).
     -- The kawoosh forms the veil over 192 ticks.
     if elapsed < 187 then
-      expect("a starting gate shows yellow lamps at tick " .. elapsed, yellow_bodies(), 1)
+      expect("both ends of a one-way link show yellow lamps while forming at tick " .. elapsed, yellow_bodies(), 2)
     elseif elapsed > 198 then
       expect("a settled gate shows aqua lamps at tick " .. elapsed, yellow_bodies(), 0)
     end
@@ -2702,6 +2912,14 @@ script.on_event(defines.events.on_tick, function()
     probe.discharge = probe.discharge + surface().count_entities_filtered({name = "bte-stargate-charge-arc", area = {{-6,-6},{8,10}}})
   end
   if probe and drawn("bte-stargate-kawoosh") > 0 then
+    if not probe.start then
+      -- A one-way receiver forms its veil on the same tick as its sender.
+      expect("both gates start the kawoosh together", drawn("bte-stargate-kawoosh") .. " " .. drawn("bte-stargate-kawoosh-back"), "2 2")
+      local sender, receiver = call("state", storage.a.unit_number), call("state", storage.b.unit_number)
+      expect("the receiver forms its veil with the sender", receiver.receiving, "forming")
+      expect("the sending console is green", sender.console and sender.console.g > 0.9 and sender.console.r < 0.5, true)
+      expect("the receiving console is red", receiver.console and receiver.console.r > 0.9 and receiver.console.g < 0.5, true)
+    end
     probe.start = probe.start or game.tick
     local elapsed = game.tick - probe.start
     local window = elapsed < 60 and "early" or elapsed < 120 and "late"

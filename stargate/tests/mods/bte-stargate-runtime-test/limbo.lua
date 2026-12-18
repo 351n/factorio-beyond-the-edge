@@ -10,19 +10,20 @@ end
 function Limbo.start(layout)
   storage.before_trials = call("free_slots")
   storage.limbo_trials = {}
-  for name, count in pairs({curve = 3, slow = 11, sender = 1, lost = 1, receiver = 3, deleted = 2}) do
-    local trial = layout({id = name, pairs = 1, trial = true, curve = name == "curve"})
-    if name == "slow" or name == "deleted" then call("set_enabled", trial.b.unit_number, false) end
+  for name, count in pairs({curve = 3, slow = 11, sender = 1, lost = 1, receiver = 3, deleted = 2,
+      split = 4, gap = 4, timeout = 4, both = 3, reverse = 3}) do
+    local one_way = name == "slow" or name == "deleted"
+    local trial = layout({id = name, pairs = 1, trial = true, curve = name == "curve", one_way = one_way})
     local s = trial.a.surface
     trial.source, trial.destination = s, trial.b.surface
     trial.stock, trial.drivers, trial.entered, trial.arrived = {}, {}, {}, {}
     for i = 1, count do
       local y = 15 + 7 * (i - 1)
-      local car = s.create_entity({name = i == 1 and "locomotive" or "cargo-wagon", position = {3, y},
+      local car = s.create_entity({name = i == 1 and "locomotive" or "cargo-wagon", position = {one_way and 1 or 3, y},
         direction = defines.direction.north, force = "player"})
       trial.stock[i] = car
       car.insert({name = i == 1 and "coal" or "iron-plate", count = 20})
-      if name == "lost" or name == "deleted" or name == "receiver" and i ~= 2 then
+      if name == "lost" or name == "deleted" or (name == "receiver" or name == "both" or name == "reverse") and i ~= 2 then
         local driver = s.create_entity({name = "character", position = {6, y}, force = "player"})
         car.set_driver(driver)
         trial.drivers[#trial.drivers + 1] = driver
@@ -44,11 +45,18 @@ local function observe_site(trial)
   local surface, point = driver.surface, driver.position
   local area = {{point.x - 22, point.y - 22}, {point.x + 22, point.y + 22}}
   local wrecks = surface.find_entities_filtered({name = {"locomotive-remnants", "cargo-wagon-remnants"}, area = area})
-  trial.wrecks = #wrecks
+  trial.wrecks = 0
   trial.spread = false
   for _, wreck in pairs(wrecks) do
     local dx, dy = wreck.position.x - point.x, wreck.position.y - point.y
-    if dx * dx + dy * dy >= 9 then trial.spread = true end
+    local previous = false
+    for _, old in ipairs(trial.old_wrecks) do
+      if old == wreck then previous = true break end
+    end
+    if not previous then
+      trial.wrecks = trial.wrecks + 1
+      if dx * dx + dy * dy >= 9 then trial.spread = true end
+    end
   end
   trial.flames = 0
   for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
@@ -65,11 +73,25 @@ function Limbo.tick()
     if next_in and not next_in.valid then trial.entered[#trial.entered + 1] = game.tick end
     if not trial.triggered and #trial.entered > 0 then
       local parked = call("parked", trial.source.name)
-      if name == "slow" then
+      if name == "split" or name == "gap" or name == "timeout" then
+        local front = trial.stock[2]
+        if name == "timeout" then
+          call("elapsed", trial.a.unit_number, 17999)
+          trial.triggered = game.tick
+        elseif front.valid and (name == "gap" or front.bounding_box.left_top.y < 2.5) then
+          -- Fail the opposite end for a straddling carriage. Fail the sender in the gap.
+          local gate = name == "gap" and trial.a or trial.b
+          gate.surface.find_entities_filtered({name = "bte-stargate-test-power"})[1].destroy()
+          gate.surface.find_entities_filtered({name = "bte-stargate-capacitor"})[1].energy = 0
+          call("take_charge", gate.unit_number)
+          trial.triggered = game.tick
+        end
+      elseif name == "slow" then
+        if call("state", trial.b.unit_number).signals.I ~= #parked then trial.miscount = true end
         if not trial.opening then
           for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
             if object.surface == trial.destination and object.type == "animation" and object.animation == "bte-stargate-kawoosh" then
-              trial.opening = true
+              trial.opening = game.tick - trial.entered[1]
             end
           end
         end
@@ -90,7 +112,7 @@ function Limbo.tick()
         if name == "curve" then
           trial.two_way = call("is_open", trial.b.unit_number) and trial.destination.count_entities_filtered({name = "bte-stargate-receive-block"}) == 0
         else
-          -- A normal receiving gate loses power while the train and its sender are disappearing.
+          -- Deactivation must preserve the inbound veil, including after losing the sender.
           trial.veil = trial.destination.find_entity("bte-stargate-veil-top", {1, 3})
           call("set_enabled", trial.b.unit_number, false)
         end
@@ -101,7 +123,25 @@ function Limbo.tick()
         parked[1].destroy({raise_destroy = true})
         trial.triggered = game.tick
       elseif #parked == #trial.stock then
+        -- Independent emergency landings can choose the same chunk. Count only this collapse.
+        trial.old_wrecks = {}
+        for _, world in pairs(game.surfaces) do
+          for _, wreck in pairs(world.find_entities_filtered({name = {"locomotive-remnants", "cargo-wagon-remnants"}})) do
+            trial.old_wrecks[#trial.old_wrecks + 1] = wreck
+          end
+        end
+        if name == "both" then trial.a.die() end
         if name == "deleted" then game.delete_surface(trial.destination) else trial.b.die() end
+        if name == "receiver" then
+          trial.burning = 0
+          for _, fx in pairs(rendering.get_all_objects("bte-stargate")) do
+            if fx.surface == trial.destination and fx.type == "animation" and fx.animation == "bte-stargate-wreck-flame" then
+              trial.burning = trial.burning + 1
+            end
+          end
+        end
+        if name == "reverse" then trial.a.die() end
+        if name ~= "deleted" then observe_site(trial) end
         trial.triggered = game.tick
       end
     end
@@ -127,19 +167,34 @@ end
 
 function Limbo.check(expect)
   local trials = storage.limbo_trials
+  expect("an open gate burns across the wreckage", trials.receiver.burning >= 20, true)
+  for _, name in pairs({"split", "gap", "timeout"}) do
+    local trial = trials[name]
+    expect(name .. ": connection closes at both ends", not call("is_open", trial.a.unit_number)
+      and not call("is_open", trial.b.unit_number), true)
+    expect(name .. ": parked front arrives", trial.destination.count_entities_filtered(STOCK), name == "timeout" and 4 or 1)
+    expect(name .. ": uncrossed rear", trial.source.count_entities_filtered(STOCK), name == "timeout" and 0 or name == "gap" and 3 or 2)
+    if name ~= "timeout" then
+      expect(name .. ": both ends report the power failure", call("state", trial.a.unit_number).last_shutdown.reason == "power"
+        and call("state", trial.b.unit_number).last_shutdown.reason == "power", true)
+      expect(name .. ": rear is stopped", trial.stock[4].train.speed, 0)
+      expect(name .. ": lose only a straddling carriage", trial.stock[2].valid, name == "gap")
+    end
+  end
   for _, name in ipairs({"curve", "slow"}) do
     local trial = trials[name]
     local loco = trial.destination.find_entities_filtered({name = "locomotive"})[1]
     expect(name .. ": all carriages stay coupled", loco and #loco.train.carriages, #trial.stock)
     expect(name .. ": every carriage emerges behind the veil (" .. tostring(trial.max_y) .. ")", trial.max_y <= 3.5, true)
-    expect(name .. ": earliest release", trial.min_wait, 192)
-    expect(name .. ": latest release, allowing one tick for rail rounding (" .. trial.max_wait .. ")", trial.max_wait <= 193, true)
+    expect(name .. ": earliest release", trial.min_wait, 312)
+    expect(name .. ": latest release, allowing one tick for rail rounding (" .. trial.max_wait .. ")", trial.max_wait <= 313, true)
   end
   expect("parked stock stands still", trials.slow.moved, nil)
-  expect("train admission starts the receiving burst before arrival", trials.slow.opening, true)
+  expect("a train into an open receiver starts no second burst", trials.slow.opening, nil)
+  expect("I counts parked carriages, not reservations", trials.slow.miscount, nil)
   expect("every carriage emerges through a receiving veil", trials.slow.uncovered, nil)
-  expect("the receiving veil ends after the train clears", trials.slow.destination.count_entities_filtered({
-    name = {"bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-receive-block"}}), 0)
+  expect("the receiving veil stays after the train clears while the link holds", trials.slow.destination.count_entities_filtered({
+    name = {"bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-receive-block"}}), 3)
   expect("already open gates keep two-way travel", trials.curve.two_way, true)
   expect("disengaging with a train inbound keeps the same veil", trials.sender.covered, true)
   expect("legacy reservations upgrade without losing capacity", trials.slow.upgraded, true)
@@ -148,7 +203,7 @@ function Limbo.check(expect)
   expect("last locomotive clears the ring even after sender loss and no path", loco and loco.bounding_box.left_top.y >= 2.5, true)
   local lost = trials.lost.drivers[1]
   expect("a destroyed parking clone's driver stays at the receiver", lost.valid and lost.surface, trials.lost.destination)
-  for _, name in ipairs({"receiver", "deleted"}) do
+  for _, name in ipairs({"receiver", "deleted", "both", "reverse"}) do
     local trial = trials[name]
     expect(name .. ": one wreck per carriage at the landing", trial.wrecks, #trial.stock)
     expect(name .. ": wreckage is scattered around the riders", trial.spread, true)
@@ -183,18 +238,148 @@ end
 -- left by a skipped cross-surface cutscene, or the return from remote view during the wait.
 function Limbo.player_tick(player, layout, expect)
   local test = storage.rider_test
+  local lone = storage.no_power
+  if lone and game.tick == lone.at then
+    -- A character can open only an entity in reach.
+    player.character.teleport({lone.gate.position.x, lone.gate.position.y + 9})
+    player.opened = lone.gate
+  elseif lone and not lone.waiting and game.tick >= lone.at + 5 then
+    -- The window fills its status on its next refresh.
+    local window = player.gui.screen.bte_stargate_window
+    expect("a gate off the grid reports no power", window and element(window, "bte_stargate_status").caption[1],
+      "bte-stargate-gui.status-no-power")
+    player.opened = nil
+    -- Audit 1.1: a double-track gate waiting for its downgrade after double tracks were turned off.
+    local id = lone.gate.unit_number
+    call("set_duplex", id, true)
+    call("set_station", id, "right")
+    call("set_setting", "allow-double-track", false)
+    call("set_field", id, "railway", "right")
+    player.opened = lone.gate
+    lone.waiting = game.tick
+  end
+  if lone and lone.waiting and game.tick == lone.waiting + 5 then
+    local window = player.gui.screen.bte_stargate_window
+    local layout = window and element(window, "bte_stargate_station")
+    expect("1.1: a double-track gate opens while double tracks are off", layout ~= nil, true)
+    expect("1.1: and shows its layout", layout and layout.selected_index, 3)
+    player.opened = nil
+    call("set_field", lone.gate.unit_number, "railway", "single")
+    call("set_setting", "allow-double-track", true)
+    lone.gate.destroy({raise_destroy = true})
+    player.force.technologies["bte-stargate-multiple-gates"].researched = false
+    storage.no_power = nil
+  end
   if not test then
     if player.controller_type == defines.controllers.cutscene then player.exit_cutscene() end
     if not player.character then player.create_character() end
-    for _, tech in ipairs({"experimental-gates", "controlled-jumps", "rail-transit"}) do
+    for _, tech in ipairs({"experimental-gates", "duplex", "double-track", "rail-transit", "circuit-control"}) do
       player.force.technologies["bte-stargate-" .. tech].researched = true
     end
+    -- The settings review opens for an admin when a change under Mod settings would alter gates.
+    -- Headless runs have no player, so only this run builds the window.
+    local before = settings.global["bte-stargate-allow-two-way"].value
+    call("change_setting", "allow-two-way", not before)
+    local review = player.gui.screen.bte_stargate_review_window
+    expect("a held-back setting change opens the review", review ~= nil, true)
+    local scroll = element(review, "bte_stargate_review_scroll")
+    expect("only the settings scroll", scroll ~= nil and element(scroll, "bte_stargate_review_allow-two-way") ~= nil
+      and element(scroll, "bte_stargate_review_status_icon") == nil, true)
+    expect("the review offers Cancel beside Apply", element(review, "bte_stargate_review_cancel") ~= nil
+      and element(review, "bte_stargate_review_apply") ~= nil, true)
+    call("review_gui", player.index, "bte_stargate_review_cancel")
+    expect("Cancel closes the review", player.gui.screen.bte_stargate_review_window, nil)
+    expect("and keeps the applied value", settings.global["bte-stargate-allow-two-way"].value, before)
+    -- Audit 2.1.3: a harmless change made while a held change waits shows in the open review.
+    call("change_setting", "allow-two-way", not before)
+    local deadly = settings.global["bte-stargate-deadly-kawoosh"].value
+    call("change_setting", "deadly-kawoosh", not deadly)
+    local box = element(player.gui.screen.bte_stargate_review_window, "bte_stargate_review_deadly-kawoosh")
+    expect("2.1.3: the open review ticks a setting changed at once", box and box.state, not deadly)
+    call("review_gui", player.index, "bte_stargate_review_cancel")
+    call("set_setting", "deadly-kawoosh", deadly)
+    call("show_review", player.index)
+    expect("the review opens on request", player.gui.screen.bte_stargate_review_window ~= nil, true)
+    call("review_gui", player.index, "bte_stargate_review_cancel")
+    player.force.technologies["bte-stargate-multiple-gates"].researched = true
+    -- Another player replaces an extra gate between preview and Apply. The count is unchanged.
+    local site = game.create_surface("bte-review-replacement")
+    site.generate_with_lab_tiles = true
+    site.request_to_generate_chunks({0, 0}, 3)
+    site.force_generate_chunk_requests()
+    local function build(x)
+      return site.create_entity{name = "bte-stargate", position = {x, 0}, force = player.force, raise_built = true}
+    end
+    build(0)
+    build(24)
+    local old = build(48)
+    call("show_review", player.index)
+    call("review_gui", player.index, "bte_stargate_review_allow-multiple-gates", false)
+    old.destroy{raise_destroy = true}
+    local replacement = build(48)
+    call("review_gui", player.index, "bte_stargate_review_apply")
+    expect("a changed removal set requires review even with the same count", replacement.valid and
+      player.gui.screen.bte_stargate_review_window ~= nil, true)
+    call("review_gui", player.index, "bte_stargate_review_cancel")
+    game.delete_surface(site)
+    -- A lone gate with no pole in reach says so.
+    -- The player can open only a gate on its own surface, beside the base save's own gate.
+    local world = player.surface
+    local spot = world.find_non_colliding_position("bte-stargate", {player.position.x + 9, player.position.y}, 40, 2)
+    local lone = world.create_entity({name = "bte-stargate", position = spot, force = player.force, raise_built = true})
+    expect("the lone gate is built", lone ~= nil, true)
+    storage.no_power = {gate = lone, at = game.tick + 5}
     test = {character = player.character, pairs = {}, round = 1, capacity = call("free_slots")}
     storage.rider_test = test
-    for i = 1, 3 do test.pairs[i] = layout({id = "rider" .. i, trial = true, pairs = 1}) end
-    call("set_enabled", test.pairs[1].b.unit_number, false)
+    for i = 1, 3 do test.pairs[i] = layout({id = "rider" .. i, trial = true, pairs = 1, one_way = i == 1, unpowered = i == 1}) end
   end
   local pair, ch = test.pairs[test.round], test.character
+  if test.round == 4 then
+    -- The first receiver is unpowered and its previous veil has faded. Check the actual
+    -- controller surfaces and the character separately, including a skipped shot on foot.
+    pair = test.pairs[1]
+    if not test.walk then
+      ch.teleport({1, 3}, pair.a.surface)
+      test.walk = true
+    elseif not test.entry then
+      if ch.surface.name == "bte-stargate-limbo" then test.entry = game.tick - 1 end
+    else
+      local age = game.tick - test.entry
+      if age == 53 then expect("on foot before early camera cut", player.surface, pair.a.surface)
+      elseif age == 54 then expect("an open receiver needs no early camera cut", player.surface, pair.a.surface)
+      elseif age == 100 then player.exit_cutscene()
+      elseif age == 311 then expect("skip cannot release a traveller early", ch.surface.name, "bte-stargate-limbo")
+      elseif age == 312 then expect("traveller emerges after 312 ticks", ch.surface, pair.b.surface)
+      elseif age == 400 then
+        expect("on foot in control after the jump", player.character, ch)
+        call("set_enabled", pair.a.unit_number, false)
+        player.opened = pair.b
+      elseif age == 405 then
+        local window = player.gui.screen.bte_stargate_window
+        local picker = element(window, "bte_stargate_partner")
+        local previous = picker.selected_index
+        local target = test.pairs[2].a.unit_number
+        for i, id in ipairs(picker.tags.ids) do
+          if id == target then picker.selected_index = i end
+        end
+        expect("a gate reserved by a different pair is labelled busy", picker.get_item(picker.selected_index)[1],
+          "bte-stargate-gui.busy-gate")
+        call("selection_changed", {element = picker, player_index = player.index})
+        local note = element(window, "bte_stargate_partner_notice")
+        expect("busy choice explains the other pairing", note.visible and note.caption[1], "bte-stargate-gui.busy-with")
+        expect("a busy gate can be selected", picker.selected_index ~= previous, true)
+        expect("and becomes the destination", call("state", pair.b.unit_number).partner, target)
+        call("set_enabled", target, false)
+      elseif age == 445 then
+        local window = player.gui.screen.bte_stargate_window
+        expect("availability refresh clears the busy notice", element(window, "bte_stargate_partner_notice").visible, false)
+        player.opened = nil
+        test.round = 5
+        log("STARGATE_RIDER_PASS: skip, remote return, emergency landing, and unpowered arrival")
+      end
+    end
+    return
+  end
   if not pair then return end
   local replay = Limbo.save_prefix and script.active_mods["zzz-bte-run-stop"]
   if replay and test.round > 1 then return end
@@ -203,9 +388,10 @@ function Limbo.player_tick(player, layout, expect)
     if ch.vehicle then ch.vehicle.set_driver(nil) end
     local source = pair.a.surface
     ch.teleport({5, 18}, source)
-    local loco = source.create_entity({name = "locomotive", position = {3, 18}, direction = defines.direction.north, force = player.force})
+    local lane = test.round == 1 and 1 or 3
+    local loco = source.create_entity({name = "locomotive", position = {lane, 18}, direction = defines.direction.north, force = player.force})
     for i = 1, 3 do
-      source.create_entity({name = "cargo-wagon", position = {3, 18 + 7 * i}, direction = defines.direction.north, force = player.force})
+      source.create_entity({name = "cargo-wagon", position = {lane, 18 + 7 * i}, direction = defines.direction.north, force = player.force})
     end
     loco.insert({name = "nuclear-fuel", count = 2})
     loco.set_driver(ch)
@@ -219,13 +405,17 @@ function Limbo.player_tick(player, layout, expect)
   elseif not test.loco.valid then
     test.entered = test.entered or game.tick
     local elapsed = game.tick - test.entered
-    if Limbo.save_prefix and not replay and test.round == 1 and (elapsed == 6 or elapsed == 115 or elapsed == 202) then
+    if Limbo.save_prefix and not replay and test.round == 1 and (elapsed == 6 or elapsed == 115 or elapsed == 322) then
       local parked = #call("parked", pair.a.surface.name)
       expect("snapshot covers entry, full parking, or partial arrival", parked, elapsed == 6 and 1 or elapsed == 115 and 4 or 3)
       test.snapshot = elapsed
       game.auto_save(Limbo.save_prefix .. elapsed)
     end
-    if elapsed == 15 then
+    if elapsed == 155 and test.round == 3 then
+      expect("duplex camera stays at the sender before halfway", player.surface, pair.a.surface)
+    elseif elapsed == 156 and test.round == 3 then
+      expect("duplex camera cuts exactly halfway", player.surface, pair.b.surface)
+    elseif elapsed == 15 then
       if test.round == 1 then
         player.exit_cutscene()
       elseif test.round == 2 then
@@ -233,7 +423,7 @@ function Limbo.player_tick(player, layout, expect)
         player.teleport(ch.position, ch.surface)
         player.set_controller({type = defines.controllers.character, character = ch})
       end
-    elseif elapsed == 20 or elapsed == 131 then
+    elseif elapsed == 20 or elapsed == 157 then
       expect("rider stays parked", ch.surface.name, "bte-stargate-limbo")
       expect("rider watches a gate", player.controller_type, defines.controllers.cutscene)
       expect("skip and remote return show the exit", player.surface, test.round == 3 and elapsed == 20 and pair.a.surface or pair.b.surface)
@@ -244,17 +434,27 @@ function Limbo.player_tick(player, layout, expect)
       expect("logout does not release the rider", ch.surface.name, "bte-stargate-limbo")
       call("rider_reconnect", {player_index = player.index, name = defines.events.on_player_joined_game})
       expect("rejoining resumes the arrival shot", player.controller_type == defines.controllers.cutscene and player.surface == pair.b.surface, true)
-    elseif elapsed == 135 and test.round == 3 then
+    elseif elapsed == 165 and test.round == 3 then
       pair.b.die()
-    elseif elapsed == 195 and test.round == 1 then
+    elseif elapsed == 315 and test.round == 1 then
       player.opened = pair.b
-    elseif elapsed == 198 and test.round == 1 then
+    elseif elapsed == 318 and test.round == 1 then
       local window = player.gui.screen.bte_stargate_window
+      local header = element(window, "bte_stargate_header")
+      expect("header camera shows the local gate", element(header, "bte_stargate_preview").surface_index, pair.b.surface.index)
+      expect("header identifies the receiver by its circuit address", tonumber(element(window, "bte_stargate_name_id").caption[2]),
+        call("state", pair.b.unit_number).id)
+      expect("header distinguishes a steady receiving veil", element(header, "bte_stargate_activity").caption[1],
+        "bte-stargate-gui.receive-steady")
       expect("the receiver reports its direction", window and element(window, "bte_stargate_status").caption[1],
         "bte-stargate-gui.status-receiving")
-      expect("the receiver cannot engage for departure", element(window, "bte_stargate_enabled").enabled, false)
+      expect("the receiver cannot engage for departure", element(window, "bte_stargate_activate").enabled, false)
+      expect("a receiving station cannot change layout", element(window, "bte_stargate_station").enabled, false)
+      local sender = call("state", pair.a.unit_number)
+      expect("route names the sender in cyan bold", element(header, "bte_stargate_route").caption[2],
+        "[font=default-bold][color=#5ee0ff]" .. sender.name .. "[/color][/font]")
       player.opened = nil
-    elseif elapsed == 285 then
+    elseif elapsed == 420 then
       expect("rider has character control", player.controller_type, defines.controllers.character)
       expect("original character is restored", player.character, ch)
       expect("the camera follows the character out of limbo", player.surface == ch.surface and ch.surface.name ~= "bte-stargate-limbo", true)
@@ -270,7 +470,6 @@ function Limbo.player_tick(player, layout, expect)
       expect("all rider slots returned", call("free_slots"), test.capacity)
       if replay then log("STARGATE_RIDER_REPLAY_PASS: " .. test.snapshot) end
       test.round, test.entered, test.loco = test.round + 1, nil, nil
-      if test.round == 4 then log("STARGATE_RIDER_PASS: skip, remote return, and emergency landing") end
     end
   end
 end

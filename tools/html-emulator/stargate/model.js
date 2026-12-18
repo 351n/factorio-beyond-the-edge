@@ -23,6 +23,10 @@ export const STAGES = /** @type {const} */ (["site", "stage1", "stage2", "stage3
 /** @type {Record<"cyan" | "red" | "yellow", Rgb>} */
 export const LAMP = { cyan: rgb(SCRIPTS.entities.LAMP_TINTS.cyan.map((v) => v / 255), "cyan"), red: rgb(SCRIPTS.entities.LAMP_TINTS.red.map((v) => v / 255), "red"),
   yellow: rgb(SCRIPTS.entities.LAMP_TINTS.yellow.map((v) => v / 255), "yellow") };
+/** The console's colour by the gate's direction while linked (gate.lua CONSOLE_TINTS). */
+/** @type {Record<"sending" | "receiving" | "duplex", Rgb>} */
+export const CONSOLE = { sending: rgb(G.CONSOLE_TINTS.sending, "sending"), receiving: rgb(G.CONSOLE_TINTS.receiving, "receiving"),
+  duplex: rgb(G.CONSOLE_TINTS.duplex, "duplex") };
 /** The opening's veil loop and shutdown: frames per second. */
 export const VEIL_FPS = SCRIPTS.entities.VEIL_FRAMES / SCRIPTS.entities.VEIL_TICKS * 60;
 /** The closing veil's fade (gate.lua FADE_TICKS), in seconds. */
@@ -30,10 +34,8 @@ export const CLOSING_SECONDS = G.FADE_TICKS / 60;
 /** `utility/light_medium` is 300 px at 32 px a tile: 9.375 tiles across at scale 1. */
 const LIGHT_MEDIUM_TILES = 9.375;
 
-// The trip (scripts/transfer.lua): a glow the traveller's shape fades where it went in, it waits
-// TRANSIT_TICKS, then the glow shines ARRIVAL_TICKS at the partner and fades on it; the traveller
-// appears ARRIVAL_DY in front of the ring and drives or runs EXIT_DISTANCE out at DRIVE_SPEED.
-export const TRIP_SECONDS = T.TRANSIT_TICKS / 60;
+// The landing glow occupies the final second of the crossing, independently of the camera cut.
+export const TRIP_SECONDS = G.TRAVEL_TICKS / 60;
 export const ARRIVAL_SECONDS = T.ARRIVAL_TICKS / 60;
 export const ARRIVE_AT = G.ARRIVAL_DY;
 /** On foot the gate takes the traveller at the front of the portal zone (gate.lua entry_front). */
@@ -363,8 +365,8 @@ function updateTransfer(state) {
     sound(state, "wagon");
   };
   if (!transfer.departed) { transfer.departed = true; cross(); }
-  if (after >= TRIP_SECONDS + ARRIVAL_SECONDS && !transfer.arrived) { transfer.arrived = true; cross(); }
-  const run = (after - TRIP_SECONDS - ARRIVAL_SECONDS) * RUN_SPEED;
+  if (after >= TRIP_SECONDS && !transfer.arrived) { transfer.arrived = true; cross(); }
+  const run = (after - TRIP_SECONDS) * RUN_SPEED;
   if (run > T.EXIT_DISTANCE + 2) state.transfer = null;
 }
 
@@ -383,20 +385,20 @@ export function transferPose(state) {
   if (y > entry) return { y, alpha: 1, walk: t * 2.5, label: "Walking into the portal…" };
   const after = (entry - y) / WALK_SPEED;
   // Departure: he fades into the veil, leaving a fading glow his shape.
-  if (after < TRIP_SECONDS) {
+  if (after < TRIP_SECONDS - ARRIVAL_SECONDS) {
     return { y: entry, alpha: Math.max(0, 1 - after * 6), walk: t * 2.5, glow: glow(state, entry, after * 60),
       splash: travellerSplash(state, entry, after * 60),
       label: "In transit… (the gate he left)" };
   }
   // Arrival at the partner: the glow shines where he will step out.
   const arrived = after - TRIP_SECONDS;
-  if (arrived < ARRIVAL_SECONDS) {
+  if (arrived < 0) {
     return { y: RING_Z, alpha: 0, walk: 0, glow: glow(state, RING_Z + ARRIVE_AT, null), label: "Arriving at the paired gate…" };
   }
-  const run = (arrived - ARRIVAL_SECONDS) * RUN_SPEED;
+  const run = arrived * RUN_SPEED;
   const out = RING_Z + ARRIVE_AT + Math.min(run, T.EXIT_DISTANCE);
-  return { y: out, alpha: 1, walk: run < T.EXIT_DISTANCE ? t * 5 : 0, south: true, glow: glow(state, out, (arrived - ARRIVAL_SECONDS) * 60),
-    splash: travellerSplash(state, RING_Z + ARRIVE_AT, (arrived - ARRIVAL_SECONDS) * 60),
+  return { y: out, alpha: 1, walk: run < T.EXIT_DISTANCE ? t * 5 : 0, south: true, glow: glow(state, out, arrived * 60),
+    splash: travellerSplash(state, RING_Z + ARRIVE_AT, arrived * 60),
     label: "Arrived: runs out of the paired gate" };
 }
 

@@ -33,6 +33,8 @@ The camera keeps one zoom (1.1). There is no in-game highlight; points of intere
 
 **Clip 2, building a gate** (`SAVE=".../Continents-gates-video-build.zip" LENGTH=80 ./record.sh 2`, kept in `v1-build/`, `build.mp4` 72.7 s). The director switches off the other Nauvis gates (the base supplies about 905 MW, and an open gate needs 1 GW), gives the character a rare big electric pole, and plays the 60 s assembly at 3× speed. It writes the save `_autosave-stargate-video-3-start.zip` the moment the character stands 5 tiles south of the open gate; copied as `Continents-gates-video-3-start.zip`, it starts clip 3.
 
+For a new take with Stargate 0.2.0, the director selects Gleba gate 2 and activates the pair before waiting for the opening. The `charged` event now follows `closed`. The table below records the original take.
+
 | Time (s) | Event | What is seen |
 | --- | --- | --- |
 | 0 | | The character by the roboport and buffer chest. |

@@ -114,7 +114,7 @@ test("the veil light crests at 0.7 and settles at VEIL_LIGHT.intensity, 1.6 tile
   assert.equal(veilLight(state)?.size, 9.375 * SCRIPTS.gate.VEIL_LIGHT.scale);
 });
 
-test("a walk through: a splash and a whoosh as he vanishes and as he appears, TRANSIT_TICKS + ARRIVAL_TICKS apart", () => {
+test("a walk through: entry and exit sounds allow a second before and after the receiving burst", () => {
   const state = model();
   setGate(state, "active");
   drain(state);
@@ -129,7 +129,8 @@ test("a walk through: a splash and a whoosh as he vanishes and as he appears, TR
   assert.equal(heard.filter(([, f]) => /^stargate-person-[1-6]\.ogg$/.test(f)).length, 2);
   assert.equal(heard.filter(([, f]) => /^stargate-wagon-[1-6]\.ogg$/.test(f)).length, 2);
   const gap = (heard[2]?.[0] ?? 0) - (heard[0]?.[0] ?? 0);
-  assert.ok(Math.abs(gap - TRIP_SECONDS - SCRIPTS.transfer.ARRIVAL_TICKS / 60) < 1 / 30, `gap ${gap}`);
+  assert.equal(TRIP_SECONDS, SCRIPTS.gate.VEIL_FORM_TICKS / 60 + 2);
+  assert.ok(Math.abs(gap - TRIP_SECONDS) < 1 / 30, `gap ${gap}`);
   assert.equal(state.transfer, null, "finished");
 });
 

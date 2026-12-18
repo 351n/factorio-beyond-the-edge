@@ -36,6 +36,8 @@ The cross-section is `4` tiles side apron, `2`-tile rail, `2`-tile center median
 
 Each stage replaces the previous entity at the same position. Force, quality, and health fraction carry over (`scripts/construction.lua`, `prototypes/construction.lua`, `data-final-fixes.lua`).
 
+Overhaul mods can replace `data.raw["mod-data"]["bte-stargate-construction-bill"].data.requirements` in the data or data updates stage. Each entry has `name` and `amount`. The final fixes round amounts up to whole stacks. The kit recipe and technologies retain their published names. Space Age discovery needs the `scripted` trigger on `bte-stargate-experimental-gates`.
+
 1. **Construction Site (`bte-stargate-construction-site`):** A `container`. `data-final-fixes.lua` computes its slot count and item filters from resolved stack sizes and publishes them in the `bte-stargate-construction` `mod-data` prototype.
    - `11` slots: `5` Tungsten Plate, `3` Holmium Plate, `1` Superconductor, and `2` Supercapacitor.
    - `quality_affects_inventory_size = false`.
@@ -47,7 +49,40 @@ Each stage replaces the previous entity at the same position. Force, quality, an
    - Two `LuaRendering` rectangles draw a progress bar on `entity-info-icon-above`, clear of the tall ring.
 3. **Finished Stargate (`bte-stargate`):** A permanent `assembling-machine` (`20,000` health, `gravity >= 0.1`, non-minable, non-deconstructable).
    - It is locked to a hidden zero-ingredient `bte-stargate-portal` recipe on a `void` energy source.
-   - The machine type gives native circuit `Engage when` control (`LuaGenericOnOffControlBehavior`) and native Aquilo freezing (`heating_energy = "1MW"`).
+   - The machine provides wire connectors, the hum, and native Aquilo freezing (`heating_energy = "1MW"`). Scripted conditions control the connection independently of the recipe.
+
+## Progression and connections
+
+`scripts/progression.lua` checks the force's Fulgora scrap production total at initialization, on configuration changes, on force merges, and once per second. The Space Age technology uses a `scripted` trigger. At `10,000` recorded scrap, `script_trigger_research` grants the existing kit recipe. Without Space Age the same technology uses lab research.
+
+Placement checks count live sites, builds, and gates across all forces on the target surface. Construction replacements inherit the original reservation. Adoption never evicts existing gates. `storage.next_address` allocates IDs independently of `unit_number`. The latter remains the internal key for transfers and pairings.
+
+`record.partner` is the gate's own selected destination. It is one-sided: `Gate.pair` never writes another gate's record, so several gates may select the same destination. `Gate.locked` covers only the gate's own link and crossings; a busy destination blocks activation through `Gate.blocked` (`target-busy`). While linked, `Gate.partner` returns the other end of `record.link`, and every runtime path (transfers, railway, the window) uses it. `Gate.selected` returns the destination itself.
+
+Circuit conditions apply only while `record.activate_on` or `record.deactivate_on` is true. New gates set both false. Records saved before the switch existed hold `nil`, which `Circuits.uses` reads as on when the condition has a signal.
+
+`storage.links` contains one record per activation, keyed by the initiating gate. Both ends reference it. A one-way receiver suspends charging from reservation onward. Duplex discharge waits for both banks. `Gate.tick` checks heat, stored energy, and timeout before advancing transfers. `link.opened` anchors both timers. `link.limit` captures the researched limit in ticks at opening. A missing limit means unlimited operation.
+
+Shutdown removes the link, closes entry signals, and sets each sender's `cool_until` to the current tick plus `min(3600, ceil(elapsed / 10))`. The traveller counts and railway transfers keep the pair locked independently of the clock. Only a supply failure interrupts a train already admitted to an intact pair.
+
+`scripts/circuits.lua` reads the external red and green wires before processing requests at either end. `G` resolves through `storage.addresses`. The selected destination never implies activation. Deactivation wins over activation. A hidden constant combinator publishes the seven optional signals (`E`, `A`, `T`, `R`, `I`, `L`, and `D`) over script wires. The gate window reads the same values. A legacy enable condition becomes a start condition and its inverse becomes a stop condition.
+
+The circuit module owns `record.circuit_signals` and `record.publisher`. The railway owns `record.rail_signals`. Rebuild splits the old mixed `signals` table before pruning gates. Numeric keys hold rail entities. Named keys hold signal choices, including explicit `false` for a cleared picker. Before the first poll, rebuild checks saved signal names and qualities against current prototypes. Pre-address saves start with address selection and publishing off. Research granted during migration remains completed even when map settings temporarily suspend it.
+
+Each publisher groups readings by signal and quality when the mapping changes. Each poll sums the readings in each group and writes only changed slots. Disabling readouts removes the private combinator. Gates with no inputs and no values to publish can skip wire discovery. The window checks the actual connectors when displaying wire status.
+
+### Measured polling and routing cost
+
+A Factorio 2.1.25 headless probe compared the initial 0.2.0 circuit implementation with the grouped outputs and indexed return routes. Each figure is the median time per call from three warm batches with `helpers.create_profiler()`. The gate batches repeated `Gate.update` 500 times with empty idle banks at a fixed tick. The routing batches forced 40 graph rebuilds with unpaired stations. These timings exclude the rest of the simulation.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| 100 unwired gates | 0.160 ms | 0.100 ms |
+| 100 red-wired gates without destinations | 0.673 ms | 0.099 ms |
+| 100 red-wired gates with readouts off | 0.619 ms | 0.090 ms |
+| 100 red-wired gates publishing destination IDs | 0.780 ms | 0.404 ms |
+| 100 stations, one graph rebuild | 0.560 ms | 0.026 ms |
+| 400 stations, one graph rebuild | 8.739 ms | 0.102 ms |
 
 ## Ground artwork and elevated arch
 
@@ -57,6 +92,7 @@ The six-tile passage between the side barriers keeps ground travellers in the mi
 | --- | --- | --- | --- |
 | `bte-stargate` (`shadow.png`) | Ground shadow | Gate origin | External cast shadow only. The base already contains self-shadow. |
 | `bte-stargate-body` | `floor-mechanics` | Ring plane (`CENTER + (0, 2)`) | One base per layout (plain, single, double). Double layouts share a base and add direction arrows. Three variations each: cyan, red, or frozen. Variations 13 to 16 are the unlit base of each layout, with no light layers. Variations 17 to 20 are yellow lamps while starting up. |
+| `bte-stargate-console` | `lower-object` | Ring plane (`CENTER + (0, 2)`) | The console's two screens and status strip, white, with `apply_runtime_tint`. Placed only while the gate is linked (or a receiving veil outlasts its link). `entity.color` comes from `CONSOLE_TINTS` in `scripts/gate.lua`: green sending, red receiving, amber two-way. It covers the lamp colour of the same screens below it. |
 | `bte-stargate-top` | `elevated-object` | Ring plane (`CENTER + (0, 2)`) | Upper arc and high lamps (`glow-lights-high`), drawn above `under-elevated` Spidertron bodies, as Space Age elevated rails are. |
 | `bte-stargate-veil` and `-veil-top` | `lower-object-above-shadow` and `elevated-higher-object` | Ring plane (`CENTER + (0, 2)`) | Back part of the veil under every entity, front part over all of them, each whole. Each holds its cover and its `48`-frame (`192`-tick) light, plus a steady `rendering.draw_light` while open. The kawoosh opens the veil, and closing fades the same veil out (see [The veil](#the-veil)). |
 | `render_mode = "chart"` sprite | Map chart | `CENTER` | Shows `bte-stargate-map` (closed) or `bte-stargate-map-open` (active) in map view, where hidden companions are not drawn. |
@@ -158,7 +194,7 @@ The camera makes this work without sorting:
 - Every term repeats a whole number of times per loop.
 - The glints face the core, so they form loose rings around it, brightest and densest in the middle. No extra glow is added.
 
-The [kawoosh](kawoosh.md) opens the gate over 192 ticks (48 frames, plus one held slot). A white crest draws the mist in from the rim. It surges out as a column, pulls back behind the ring, rebounds once, and settles into the veil. The burst has no gameplay effect.
+The [kawoosh](kawoosh.md) opens the gate over 192 ticks (48 frames, plus one held slot). A white crest draws the mist in from the rim. It surges out as a column, pulls back behind the ring, rebounds once, and settles into the veil. With the `bte-stargate-deadly-kawoosh` map setting on, `scripts/hazards.lua` makes the burst deadly: it holds characters in the zone at ignition and destroys what stands there when the column reaches full length, 64 ticks in. A connection closed before then cancels the strike.
 
 `bte-stargate-kawoosh-back` draws the back veil. `bte-stargate-kawoosh` draws the mist and the front veil above the arch. `tools/sprites/kawoosh-bake.mjs` prepares the end of the veil loop with the same covers and additive lights as the open gate. The companions take over on loop frame 0. Closing dissolves the open veil, as the event horizon does in the films. `start_fade` draws `bte-stargate-veil-fade-back` and `-front` (the companions' own sheets, on their layers) at the loop frame each companion shows, then removes the companions. `Gate.fade_veils` eases the tint of both, and the veil light's intensity, from full to zero over `FADE_TICKS` (60 ticks), then destroys them. It runs from `on_tick` only while `storage.veil_fades` holds a fade, because a switched-off gate is no longer polled. A gate that closes while still forming fades its kawoosh the same way. Closing adds no sheets of its own.
 
@@ -171,13 +207,15 @@ The [kawoosh](kawoosh.md) opens the gate over 192 ticks (48 frames, plus one hel
 
 ### Receiving veil
 
-`Gate.begin_receive` counts one incoming trip per traveller or accepted train. It also counts trips to open gates. This lets a gate that loses power mid-trip keep its existing veil. `record.open` remains the permission to send. `record.receiving` controls the temporary veil and barrier independently.
+`Gate.enter` counts one hold per traveller or train, starting with the first parked carriage. Separately, `inbound` counts individual objects still in limbo for `I`. `record.open` permits departures. `record.receiving` controls the temporary veil and barrier independently.
 
-1. **Forming:** Start the `192`-tick kawoosh immediately, or keep a burst already playing. Cancel any remaining local discharge. Stop the capacitor's network draw, including direct mode. The stored charge continues to leak.
-2. **Steady:** Use the normal veil, light, and sound cues. A skipped traveller cutscene advances the veil to this phase before placement. `Gate.end_receive` releases one trip on arrival. A train releases its trip only when the transfer finishes. The last release starts a `180`-tick idle timer. Another trip cancels it.
-3. **Closing:** The normal `60`-tick fade plays. The barrier and departure lock stay in place. A new trip restarts formation. Otherwise the gate removes the barrier and resumes its local power and circuit settings.
+1. **Forming:** `engage_receiver` runs from `advance_link` on the tick the sender's discharge ends and its veil starts forming. It sets `ignite_at` to that tick, so `advance_receiver` starts the receiver's kawoosh in the same `apply`, ending on the sender's `veil_from`. At ignition `scripts/hazards.lua` tests entity centres against the lethal rows before placing the barrier. A link already open on load (an older save) settles the receiver at once.
+2. **Steady:** Both veils settle together. While the link exists, `Gate.end_receive` sets no idle timer, so the veil stays between arrivals. The receiver cannot close the link: `Gate.set_enabled` refuses a passive gate, and its circuit stop is ignored.
+3. **Closing:** `stop_end` sets `receive_until` to the shutdown tick when nothing is inbound, so the receiver fades with its sender. With trips still inbound, the last `Gate.end_receive` starts the `180`-tick idle timer instead. The normal `60`-tick fade plays, and the barrier stays in place through it.
 
-The gate record stores the count, phase, and deadlines. The first portal scan after an upgrade adopts any transfers already in progress. Subsequent scans need no search through the transfer queues.
+A trip into a closed gate without a link, such as a train still arriving after its pair was cut, keeps the on-demand path: ignition `60` ticks after entry, a single burst for a shared veil, and the idle timer after the last arrival.
+
+The gate record stores the counts, phase, and deadlines. Rebuild adopts old transfers and preserves their existing deadlines.
 
 ### Veil lighting and timing
 

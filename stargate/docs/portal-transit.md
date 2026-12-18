@@ -1,18 +1,18 @@
-# Stargate: Portal transit and random destinations
+# Stargate: Portal transit and emergency landings
 
 This reference covers two runtime modules:
 
 - `scripts/transfer.lua`: how characters, crewed vehicles, and autonomous units cross between Stargates.
-- `scripts/destinations.lua`: how unpaired experimental gates pick landing coordinates on visited surfaces.
+- `scripts/destinations.lua`: how interrupted trains find emergency landing sites on visited surfaces.
 
-Train carriages wait on the same limbo surface for at least `192` ticks. Their drivers watch both gates. Unlike a pedestrian, a driver who skips the cutscene must still wait for the carriage to emerge. Destroying the receiver sends all riders still in transit to one uncontrolled landing site. See [Drivers in transit](railway.md#drivers-in-transit) and the [Stargate manual](../README.md).
+Train carriages wait on the same limbo surface for at least `312` ticks. Their drivers watch both gates. Destroying the receiver sends all riders still in transit to one emergency landing site. See [Drivers in transit](railway.md#drivers-in-transit) and the [Stargate manual](../README.md).
 
 ## Entity transfer classes
 
 Factorio handles players, vehicles, and AI units differently when they move between surfaces. `Transfer` scans open gate portals every `3` ticks and uses one of three paths:
 
 - **Characters (`character`):**
-  - The character waits on the hidden `bte-stargate-limbo` surface during a two-stage camera cutscene (`128` departure ticks, then `64` arrival ticks).
+  - The character waits on the hidden `bte-stargate-limbo` surface during a two-stage camera cutscene.
   - It then walks `6.5` tiles south from where it appears, inside the destination portal.
 - **Vehicles (`car`, `spider-vehicle`):**
   - The whole vehicle is teleported across surfaces. `LuaControl.teleport` keeps seated drivers, passengers, fuel, inventories, and equipment grids.
@@ -37,19 +37,19 @@ Under Space Age remote driving, `vehicle.get_driver()` returns a `LuaPlayer` ins
 
 ## Character cutscene choreography
 
-![A character's jump as a timeline: 128 departure ticks, 64 arrival ticks, then the walk out](portal-transit.svg)
+![A 312-tick trip with two camera shots, then the walk out](portal-transit.svg)
 
-A character's trip has three steps:
+`Gate.TRAVEL_TICKS` adds two seconds to the `192`-tick formation. `Gate.enter` chooses the camera cut for each traveller or carriage. A one-way receiver forms its veil on the same tick as its sender (`engage_receiver`), so travellers normally find it open and cut at tick `156`. Only a trip admitted before shutdown that reaches a receiver whose veil has already closed ignites it on demand; that first trip cuts at tick `54`, six ticks before the ignition at tick `60`.
 
-1. **Departure (`128` ticks, about `2.1 s`):**
+1. **Departure (`156` or `54` ticks):**
    - The character moves to `bte-stargate-limbo`.
    - A `cutscene` controller holds the camera on the origin gate and blocks `WASD` camera drift.
    - A fading cyan halo marks the [entry point](architecture.md#collision-barriers-and-portal-trigger-zone). It forms a tall oval on foot and a circle around a vehicle.
-2. **Arrival (`64` ticks, about `1.1 s`):**
+2. **Arrival (`156` or `258` ticks):**
    - A cutscene camera cannot move to another surface directly. The character is briefly teleported to the destination surface, and a second `cutscene` controller starts on the arrival gate (or the raw landing coordinates).
    - The character returns to limbo in the same tick.
    - The same glow shines on the exit spot, then fades on the traveller as it steps out.
-   - The [crossing sounds](#crossing-sounds) play when the traveller appears, `64` ticks after the camera switch.
+   - The landing glow starts at tick `252`. The [crossing sounds](#crossing-sounds) play when the traveller appears at tick `312`.
 3. **Run-out (`6.5` tiles south):**
    - The character appears on the south side of the veil. That gate does not send it back until it has been out of the portal for `60` ticks.
    - It walks south through per-tick `walking_state` updates under a tracking cutscene, so held movement keys cannot cut the walk short.
@@ -72,16 +72,16 @@ Departure plays at the sending gate. On arrival, `sound_arrival` plays both laye
 
 ### Cutscene safety invariants
 
-- **Skipping cutscenes:** `on_cutscene_cancelled` and `on_cutscene_finished` finish the remaining transit or run-out at once. The skip shortcut never strands a character.
+- **Skipping cutscenes:** `on_cutscene_cancelled` and `on_cutscene_finished` move a viewer to the arrival shot or end the walk out. Only the saved deadline releases the traveller from limbo.
 - **Cross-surface controller restoration:** Calling `exit_cutscene()` right after a cross-surface jump would leave a bodiless camera on the old surface. Every cutscene exit first teleports the bodiless `LuaPlayer` to the character's target surface, then calls `set_controller({type = defines.controllers.character, character = ...})`.
 - **Re-entrancy guard:** `exit_cutscene()` fires `on_cutscene_cancelled` synchronously inside the call. Scripted transitions set `storage.leaving_cutscene` so the cancellation handler ignores internal phase switches.
 - **Blocked or deleted surfaces:**
   - If a paired gate's exit apron has no valid placement position within `24` tiles, the traveller lands at the sending gate.
   - If either surface is deleted while a traveller is in limbo, the traveller lands on another valid surface.
 
-## Unpaired random destinations and progression unlock
+## Emergency landings
 
-When an open gate has no partner, `scripts/destinations.lua` picks a target on a surface the force has already visited:
+An unpaired gate cannot open. When a receiving station is destroyed, `scripts/destinations.lua` picks one target for its train's riders. A non-train traveller instead tries the sender, the original entry point, and finally a surviving spawn.
 
 1. **Visited surfaces:**
    - Any surface qualifies, not only planets, so worlds made by other mods without planet prototypes work without integration. Space platforms (`surface.platform`) and the transit limbo are excluded.
@@ -94,15 +94,10 @@ When an open gate has no partner, `scripts/destinations.lua` picks a target on a
    - When no uncharted chunk is left, it lands on the **charted** chunk farthest from spawn instead, again inspecting up to `32` chunks. This walks the surface's generated chunks, so it only runs in this rare case (a small bounded surface a radar has fully charted).
    - Ground is tested with `find_non_colliding_position` within `radius = 15` of the chunk center. A `spider-vehicle` also needs `"character"` walkability so its legs land on dry ground.
    - Chunks of pure water, ammoniacal ocean, or lava are skipped.
-3. **Unlocking Controllable Stargate Jumps:**
-   - A player character finishing a jump through an unpaired gate, on foot or seated in a vehicle, calls `Gate.record_jump(force)`. Wandering enemy units never trigger it.
-   - This enables the `bte-stargate-controlled-jumps` technology for that force. It starts with `enabled = false, visible_when_disabled = true`.
-   - Force merges carry over jump completion automatically.
 
-Availability checks cache three results so idle unpaired gates cost almost nothing:
+Repeated landing searches cache exhausted surfaces:
 
 | Cached result | Lifetime |
 | --- | --- |
-| Whether any destination exists | `60` ticks |
 | Surfaces with no uncharted chunk left | `600` ticks (the farthest charted chunk is still used) |
 | Surfaces with nowhere to land for that traveller | `60` ticks |

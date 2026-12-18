@@ -40,9 +40,15 @@ end
 
 local function gate(s, x, mode, name)
   local g = s.create_entity({name = GATE, position = {x, 0}, force = "player", raise_built = true})
+  remote.call("bte-stargate-test", "set_duplex", g.unit_number, true)
   remote.call("bte-stargate-test", "set_station", g.unit_number, mode)
   remote.call("bte-stargate-test", "set_name", g.unit_number, name)
   return g
+end
+
+local function connect(a, b)
+  assert(remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number))
+  assert(remote.call("bte-stargate-test", "set_enabled", a.unit_number, true))
 end
 
 local function power(s, x)
@@ -226,7 +232,7 @@ local function multi_hop()
   local i2 = gate(s3, -40, "single", "LTN gate I2")
   power(s3, -40)
   straight(s3, -39, 9, 41)
-  remote.call("bte-stargate-test", "pair", i1.unit_number, i2.unit_number)
+  connect(i1, i2)
   local a = gate(s1, 0, "single", "LTN gate A")
   power(s1, 0)
   straight(s1, 1, 9, 401)
@@ -244,8 +250,8 @@ local function multi_hop()
   power(s3, 0)
   straight(s3, 1, 9, 401)
   local requester = ltn_stop(s3, {-1, 201}, south, "LTN requester", 1, {{"item", "iron-plate", -12000}})
-  remote.call("bte-stargate-test", "pair", a.unit_number, b1.unit_number)
-  remote.call("bte-stargate-test", "pair", b2.unit_number, c.unit_number)
+  connect(a, b1)
+  connect(b2, c)
   return {name = "multi-hop", b2 = b2, i1 = i1, loco = train(s1, "LTN depot", 1, 315, false, 6),
     provider = provider, requester = requester, depot = depot, item = "iron-plate",
     want = "LTN depot > LTN provider > LTN gate A > LTN gate B2 > LTN requester > LTN gate C > LTN gate B1"}
@@ -268,8 +274,8 @@ local function advanced(name, key, item, network)
   power(away, 0)
   straight(away, 1, 9, 401)
   local provider = ltn_stop(away, {-1, 201}, south, prefix .. "away provider", network, {{"item", item, 2000}})
-  remote.call("bte-stargate-test", "pair", d.unit_number, e.unit_number)
-  return {name = name or "advanced", home = home, surfaces = {home.name, away.name},
+  connect(d, e)
+  return {name = name or "advanced", home = home, surfaces = {home.name, away.name}, from_gate = d, to_gate = e,
     loco = train(home, prefix .. "home depot"), provider = provider, requester = requester, depot = depot, item = item,
     want = prefix .. "home depot > LTN gate " .. key .. "D > " .. prefix .. "away provider > LTN gate " .. key .. "E > "
       .. prefix .. "home requester"}
@@ -295,8 +301,8 @@ local function tie()
   local u2 = gate(y_surface, y, "single", "LTN gate U2")
   power(y_surface, y + 22)
   local requester = ltn_stop(y_surface, {y - 1, 201}, south, "LTN tie requester", 4, {{"item", "copper-ore", -2000}}, y + 1)
-  remote.call("bte-stargate-test", "pair", t1.unit_number, u1.unit_number)
-  remote.call("bte-stargate-test", "pair", t2.unit_number, u2.unit_number)
+  connect(t1, u1)
+  connect(t2, u2)
   return {name = "tie-break", loco = train(x_surface, "LTN tie depot", lane), provider = provider, requester = requester,
     depot = depot, item = "copper-ore",
     want = "LTN tie depot > LTN tie provider > LTN gate T2 > LTN tie requester > LTN gate U2"}
@@ -330,8 +336,8 @@ local function two_track()
   r_away.create_entity({name = "train-stop", position = {5, 25}, direction = north, force = "player", raise_built = true}).backer_name = "LTN rhd penalty away"
   local requester = ltn_stop(r_away, {-3, 161}, south, "LTN rhd requester", 16, {{"item", "steel-plate", -2000}}, -1)
 
-  remote.call("bte-stargate-test", "pair", r1.unit_number, s1.unit_number)
-  remote.call("bte-stargate-test", "pair", r2.unit_number, s2.unit_number)
+  connect(r1, s1)
+  connect(r2, s2)
   return {name = "two-track RHD", loco = train(r_home, "LTN rhd depot", -1, 200, false, 1, true),
     provider = provider, requester = requester, depot = depot, item = "steel-plate",
     want = "LTN rhd depot > LTN rhd provider > LTN gate R2 > LTN rhd requester > LTN gate S2"}
@@ -356,7 +362,7 @@ local function at_provider()
   straight(p_away, 1, 9, 401)
   local requester = ltn_stop(p_away, {-1, 201}, south, "LTN near requester", 32,
     {{"item", "copper-plate", -2000}, {"virtual", "ltn-requester-priority", 10}})
-  remote.call("bte-stargate-test", "pair", p1.unit_number, p2.unit_number)
+  connect(p1, p2)
   return {name = "at-provider", loco = train(p_home, "LTN near depot", 1, 178, true),
     provider = provider, requester = requester, depot = return_depot, start_depot = start_depot, item = "copper-plate",
     want = "LTN near depot > LTN near provider > LTN gate P1 > LTN near requester > LTN gate P2"}
@@ -372,14 +378,15 @@ local function broken_rail()
   local away = game.surfaces[case.surfaces[2]]
   local e2 = gate(away, 24, "single", "LTN gate cut E2")
   power(away, 56)
-  remote.call("bte-stargate-test", "pair", d2.unit_number, e2.unit_number)
+  connect(d2, e2)
   case.home.find_entity("straight-rail", {1, 51}).destroy()
   case.repair_at = 2200
   return case
 end
 
 script.on_init(function()
-  for _, name in pairs({"bte-stargate-experimental-gates", "bte-stargate-controlled-jumps", "bte-stargate-rail-transit"}) do
+  for _, name in pairs({"bte-stargate-experimental-gates", "bte-stargate-duplex", "bte-stargate-rail-transit",
+      "bte-stargate-double-track", "bte-stargate-multiple-gates", "bte-stargate-unlimited"}) do
     game.forces.player.technologies[name].researched = true
   end
   -- Each train is sent once LTN has read the stops: one it saw arrive before then would never count
@@ -431,6 +438,13 @@ register = function()
         case.was_at_provider = delivery.train and delivery.train.valid
           and (delivery.train.station == case.provider or delivery.train.get_item_count(case.item) > 0)
         case.route = stations(delivery.train)
+        if case.name == "advanced" then
+          -- Rebuild the exit after dispatch. The schedule can still reach every stop,
+          -- but the new gate has a different ID. The delivery must use the live link.
+          local away = case.to_gate.surface
+          case.to_gate.destroy({raise_destroy = true})
+          case.replacement = gate(away, 0, "single", "LTN gate E")
+        end
         log("STARGATE_LTN_TEST: " .. case.name .. " schedule " .. case.route .. " at_provider=" .. tostring(case.was_at_provider))
       end
     end
@@ -478,6 +492,14 @@ script.on_event(defines.events.on_tick, function(event)
   if event.tick == 60 then
     expect("surface connections registered with LTN (three pairs for multi-hop, one each for the six others)",
       remote.call("bte-stargate-test", "ltn_links"), 9)
+  end
+  local advanced = cases[2]
+  if advanced.replacement and remote.call("bte-stargate-test", "state", advanced.from_gate.unit_number).cooldown == 0 then
+    connect(advanced.from_gate, advanced.replacement)
+    advanced.replacement = nil
+    advanced.reconnected = game.tick
+  elseif advanced.reconnected and game.tick == advanced.reconnected + 1100 then
+    expect("a dispatched train enters after its exit is replaced", advanced.loco.valid, false)
   end
   -- The lost train, once it is half through the gate: every carriage is destroyed. Once LTN has
   -- failed that delivery, a new train comes to the depot.
