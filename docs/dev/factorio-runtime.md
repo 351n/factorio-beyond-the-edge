@@ -58,6 +58,10 @@ Factorio's local runtime API reference limits `PlaySoundSpecification.volume_mod
 
 - **Force merges:** In a 2.1.25 headless test, `game.merge_forces` moved the Stargate entities but left the destination's rail transit technology unresearched. Copy the mod's researched technologies in `on_forces_merging`, while the source force is valid, to keep existing stations usable.
 
+- **Technology state written by script (2.1, headless runtime test `stargate/tests/mods/bte-stargate-runtime-test/easy.lua`):**
+  - Writing `LuaTechnology.researched` raises `on_research_finished` (`true`) or `on_research_reversed` (`false`) during the write, so a handler can mirror the state onto another technology before the writing call returns.
+  - `LuaForce.research_all_technologies()` also enables technologies that a prototype or script disabled. Re-apply any script-managed `enabled` state afterwards.
+  - Research can move to another technology mid-run: read `force.research_progress` for the current research and `saved_progress` for the rest, disable the old technology, enable the new one, write its `saved_progress`, then write the whole `force.research_queue` with the new names. The new current research resumes at the written fraction.
 - **Same-version reinstalls skip `on_configuration_changed`:** Reinstalling a mod with the same version does not fire `on_configuration_changed`. State upgrades that must reach existing saves during development run from a periodic check instead (`stargate/scripts/railway.lua`, `Railway.maintain`).
 - **Cross-mod isolation and event order:** Each mod has its own `storage`, so another mod reads a mod's state only through its remote interface. Event handlers of a mod that depends on another run after the dependency's handlers for the same event.
 - **Fixed-increment floating-point ratios:** Ratios built from fixed increments can land just below a step edge (`0.45 * 20 = 8.999...`). Add a small epsilon before `math.floor` when picking a step from them.

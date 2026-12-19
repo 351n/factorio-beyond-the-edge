@@ -17,8 +17,15 @@ SPACE_AGE = {
               "metallurgic-science-pack", "agricultural-science-pack", "electromagnetic-science-pack",
               "cryogenic-science-pack"],
     "prerequisites": [],
-    "roots": ["metallurgic-science-pack", "agricultural-science-pack", "electromagnetic-science-pack",
-              "cryogenic-science-pack"],
+    # Upgrade tiers: the packs each tier adds, and the technologies that unlock them.
+    "tiers": [
+        (["automation-science-pack", "logistic-science-pack", "chemical-science-pack", "production-science-pack",
+          "utility-science-pack", "space-science-pack", "electromagnetic-science-pack"],
+         ["production-science-pack", "utility-science-pack", "electromagnetic-science-pack"]),
+        (["metallurgic-science-pack", "agricultural-science-pack", "cryogenic-science-pack"],
+         ["metallurgic-science-pack", "agricultural-science-pack", "cryogenic-science-pack"]),
+        (["promethium-science-pack"], ["promethium-science-pack"]),
+    ],
 }
 BASE_GAME = {
     "requirements": [("steel-plate", 500), ("low-density-structure", 200), ("processing-unit", 200), ("accumulator", 100)],
@@ -28,6 +35,11 @@ BASE_GAME = {
     "packs": ["automation-science-pack", "logistic-science-pack", "chemical-science-pack",
               "production-science-pack", "utility-science-pack", "space-science-pack"],
     "prerequisites": ["space-science-pack", "speed-module-3", "productivity-module-3", "efficiency-module-3"],
+    "tiers": [
+        (["automation-science-pack", "logistic-science-pack", "chemical-science-pack", "space-science-pack"], []),
+        (["production-science-pack", "utility-science-pack"], []),
+        ([], []),
+    ],
 }
 # Space Age with Quality switched off: efficiency modules replace quality modules.
 NO_QUALITY = {
@@ -495,15 +507,30 @@ def check_technology(t):
         tech = t.prototype("technology", first)
         t.check("scrap discovery", tech.get("research_trigger", {}).get("type"), "scripted")
         t.check("scrap unlocks kit", tech["effects"][0].get("recipe"), "bte-stargate-construction-kit")
+    # key: (tier, count, earlier upgrades)
     upgrades = {
-        "operating-time-1": (500, []), "operating-time-2": (1000, ["operating-time-1"]),
-        "operating-time-3": (2000, ["operating-time-2"]), "unlimited": (10000, ["operating-time-3"]),
-        "circuit-control": (1000, []), "duplex": (2000, []), "multiple-gates": (5000, []),
-        "rail-transit": (5000, []), "double-track": (5000, ["rail-transit", "duplex"]),
+        "operating-time-1": (1, 2000, []), "circuit-control": (1, 2000, []), "rail-transit": (1, 3000, []),
+        "operating-time-2": (2, 3000, ["operating-time-1"]), "duplex": (2, 5000, []),
+        "operating-time-3": (2, 4000, ["operating-time-2"]), "double-track": (3, 5000, ["rail-transit", "duplex"]),
+        "unlimited": (3, 5000, ["operating-time-3"]), "multiple-gates": (3, 10000, []),
     }
+    tiers = PROFILE["tiers"]
     names = [first]
-    for key, (cost, requires) in upgrades.items():
+    for key, (tier, cost, requires) in upgrades.items():
         names.append("bte-stargate-" + key)
-        t.technology(names[-1], count=cost, time=60, packs=STARGATE_PACKS,
-                     prerequisites=["bte-stargate-" + name for name in requires] or [first] + PROFILE.get("roots", []))
+        packs = [pack for added, _ in tiers[:tier] for pack in added]
+        if requires:
+            prerequisites = ["bte-stargate-" + name for name in requires] + tiers[tier - 1][1]
+        else:
+            prerequisites = [first] + [tech for _, techs in tiers[:tier] for tech in techs]
+        t.technology(names[-1], count=cost, time=60, packs=packs, prerequisites=prerequisites)
+        # The easy research twin: tier 1 packs, 1000 units (2000 in the final tier), hidden until the map setting shows it.
+        easy = "bte-stargate-easy-" + key
+        names.append(easy)
+        tech = t.technology(easy, count=2000 if tier == len(tiers) else 1000, time=60, packs=tiers[0][0],
+                            prerequisites=["bte-stargate-easy-" + name for name in requires] or [first] + tiers[0][1])
+        if tech:
+            t.check(f"{easy} starts hidden", tech.get("enabled"), False)
+            t.check(f"{easy} shows the upgrade's name in easy mode", tech.get("localised_name"),
+                    ["bte-stargate-technology.easy-name", ["technology-name.bte-stargate-" + key]])
     t.check("all stargate technologies", t.names("technology", "bte-stargate-"), sorted(names))

@@ -315,7 +315,12 @@ script.on_event({defines.events.on_player_display_resolution_changed, defines.ev
   local player = game.get_player(event.player_index)
   if player then Review.fit(player) end
 end)
-script.on_event(defines.events.on_research_finished, function()
+script.on_event(defines.events.on_research_finished, function(event_data)
+  Progression.mirror(event_data)
+  Gui.update()
+end)
+script.on_event(defines.events.on_research_reversed, function(event_data)
+  Progression.mirror(event_data)
   Gui.update()
 end)
 script.on_event(defines.events.on_pre_surface_deleted, function(event_data)

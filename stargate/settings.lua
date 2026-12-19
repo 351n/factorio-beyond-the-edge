@@ -12,6 +12,9 @@ local toggles = {
   {type = "bool-setting", name = "bte-stargate-allow-multiple-gates", setting_type = "runtime-global",
     default_value = true, order = "d"},
   {type = "bool-setting", name = "bte-stargate-allow-unlimited", setting_type = "runtime-global",
-    default_value = true, order = "e"}
+    default_value = true, order = "e"},
+  -- Shows the cheap twin of each upgrade (prototypes/technologies.lua) instead of the normal one.
+  {type = "bool-setting", name = "bte-stargate-easy-research", setting_type = "runtime-global",
+    default_value = false, order = "f"}
 }
 data:extend(toggles)

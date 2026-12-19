@@ -3019,6 +3019,7 @@ local steps = {
 }
 for _, step in ipairs(Audit.steps(expect)) do steps[#steps + 1] = step end
 for _, step in ipairs(require("review").steps(expect)) do steps[#steps + 1] = step end
+for _, step in ipairs(require("easy").steps(expect)) do steps[#steps + 1] = step end
 -- The scheduled second gate closes after dispatch. The first gate must pause releases
 -- with the train spanning the loop, then hand over the entire train when the exit returns.
 steps[#steps + 1] = {5, function()

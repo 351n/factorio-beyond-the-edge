@@ -13,7 +13,7 @@ local Review = {}
 
 local WINDOW = "bte_stargate_review_window"
 local PREFIX = "bte_stargate_review_"
-local SETTINGS = {"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited"}
+local SETTINGS = {"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited", "easy-research"}
 -- The research each setting makes available.
 local RESEARCH = {
   ["allow-two-way"] = {"duplex", "double-track"},

@@ -8,6 +8,7 @@ local Parking = require("scripts.rail_parking")
 local Riders = require("scripts.rail_riders")
 local Routes = require("scripts.routes")
 local Review = require("scripts.settings_review")
+local Progression = require("scripts.progression")
 
 ---@param rebuild fun()
 return function(rebuild)
@@ -251,11 +252,17 @@ return function(rebuild)
     ---@param value Any?
     set_setting = function(key, value)
       local states = {}
-      for _, k in ipairs({"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited"}) do
+      for _, k in ipairs({"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited", "easy-research"}) do
         states[k] = settings.global["bte-stargate-" .. k].value
       end
       states[key] = value
       Review.apply(states)
+    end,
+    ---@param force string
+    ---@param key string
+    ---@return boolean
+    has_research = function(force, key)
+      return Progression.has(game.forces[force], key)
     end,
     downgrades = function()
       return table_size(storage.downgrades or {})
@@ -298,7 +305,7 @@ return function(rebuild)
     ---@param player_index integer
     show_review = function(player_index)
       local states = {}
-      for _, key in ipairs({"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited"}) do
+      for _, key in ipairs({"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited", "easy-research"}) do
         states[key] = settings.global["bte-stargate-" .. key].value
       end
       Review.show(game.players[player_index], states)

@@ -20,25 +20,30 @@ The mod adds:
 
 With Space Age, the first gate unlocks when the force has mined **10,000 <img src="../docs/icons/scrap.png" width="24" height="24" alt=""> scrap on Fulgora**. The production total includes earlier progress in existing saves. This unlock grants the recipe. The components still require their own technologies.
 
-| | With Space Age | Without Space Age |
-| --- | --- | --- |
-| **Stargates** requires | Scrap milestone | <img src="../docs/icons/technology/space-science-pack.png" width="24" height="24" alt=""> Space Science Pack and the three tier 3 module technologies (Speed, Productivity, and Efficiency Module 3) |
-| Science packs for lab research | The six base game packs at right, plus <img src="../docs/icons/metallurgic-science-pack.png" width="24" height="24" alt=""> Metallurgic, <img src="../docs/icons/agricultural-science-pack.png" width="24" height="24" alt=""> Agricultural, <img src="../docs/icons/electromagnetic-science-pack.png" width="24" height="24" alt=""> Electromagnetic, and <img src="../docs/icons/cryogenic-science-pack.png" width="24" height="24" alt=""> Cryogenic | <img src="../docs/icons/automation-science-pack.png" width="24" height="24" alt=""> Automation, <img src="../docs/icons/logistic-science-pack.png" width="24" height="24" alt=""> Logistic, <img src="../docs/icons/chemical-science-pack.png" width="24" height="24" alt=""> Chemical, <img src="../docs/icons/production-science-pack.png" width="24" height="24" alt=""> Production, <img src="../docs/icons/utility-science-pack.png" width="24" height="24" alt=""> Utility, and <img src="../docs/icons/space-science-pack.png" width="24" height="24" alt=""> Space |
+Upgrades come in three tiers. Each tier adds science packs to the cost, so the strongest upgrades arrive last.
 
-Each upgrade requires **Stargates**. With Space Age, the first upgrades also require the Metallurgic, Agricultural, Electromagnetic, and Cryogenic science pack technologies, since every upgrade costs those packs. Operating time upgrades follow one another. **Double track Stargates** requires both **Stargate rail transit** and **Stargate duplex mode**.
-
-| Technology | Cost | Unlocks |
+| Tier | Science packs with Space Age | Science packs without Space Age |
 | --- | --- | --- |
-| <img src="../docs/icons/technology/bte-stargate-experimental-gates.png" width="48" height="48" alt=""> Stargates | Scrap milestone, or 1,000 × 60 s without Space Age | <img src="../docs/icons/bte-stargate-construction-kit.png" width="24" height="24" alt=""> Stargate Construction Kit, pairing, and one-way travel. |
-| <img src="../docs/icons/technology/bte-stargate-operating-time-1.png" width="48" height="48" alt=""> Stargate operating time 1 | 500 × 60 s | 10 minutes per activation. |
-| <img src="../docs/icons/technology/bte-stargate-operating-time-2.png" width="48" height="48" alt=""> Stargate operating time 2 | 1,000 × 60 s | 20 minutes. |
-| <img src="../docs/icons/technology/bte-stargate-operating-time-3.png" width="48" height="48" alt=""> Stargate operating time 3 | 2,000 × 60 s | 38 minutes. |
-| <img src="../docs/icons/technology/bte-stargate-unlimited.png" width="48" height="48" alt=""> Unlimited Stargate operating time | 10,000 × 60 s | No time limit. |
-| <img src="../docs/icons/technology/bte-stargate-circuit-control.png" width="48" height="48" alt=""> Stargate circuit control | 1,000 × 60 s | Destination selection, conditions, and readouts. |
-| <img src="../docs/icons/technology/bte-stargate-duplex.png" width="48" height="48" alt=""> Stargate duplex mode | 2,000 × 60 s | Two-way travel. |
-| <img src="../docs/icons/technology/bte-stargate-multiple-gates.png" width="48" height="48" alt=""> Multiple gates per surface | 5,000 × 60 s | Construction on occupied surfaces. |
-| <img src="../docs/icons/technology/bte-stargate-rail-transit.png" width="48" height="48" alt=""> Stargate rail transit | 5,000 × 60 s | Single-track stations. |
-| <img src="../docs/icons/technology/bte-stargate-double-track.png" width="48" height="48" alt=""> Double track Stargates | 5,000 × 60 s | Separate arrival and departure tracks in two-way mode. |
+| 1 | <img src="../docs/icons/automation-science-pack.png" width="24" height="24" alt=""> Automation, <img src="../docs/icons/logistic-science-pack.png" width="24" height="24" alt=""> Logistic, <img src="../docs/icons/chemical-science-pack.png" width="24" height="24" alt=""> Chemical, <img src="../docs/icons/production-science-pack.png" width="24" height="24" alt=""> Production, <img src="../docs/icons/utility-science-pack.png" width="24" height="24" alt=""> Utility, <img src="../docs/icons/space-science-pack.png" width="24" height="24" alt=""> Space, and <img src="../docs/icons/electromagnetic-science-pack.png" width="24" height="24" alt=""> Electromagnetic | <img src="../docs/icons/automation-science-pack.png" width="24" height="24" alt=""> Automation, <img src="../docs/icons/logistic-science-pack.png" width="24" height="24" alt=""> Logistic, <img src="../docs/icons/chemical-science-pack.png" width="24" height="24" alt=""> Chemical, and <img src="../docs/icons/space-science-pack.png" width="24" height="24" alt=""> Space |
+| 2 | Tier 1, plus <img src="../docs/icons/metallurgic-science-pack.png" width="24" height="24" alt=""> Metallurgic, <img src="../docs/icons/agricultural-science-pack.png" width="24" height="24" alt=""> Agricultural, and <img src="../docs/icons/cryogenic-science-pack.png" width="24" height="24" alt=""> Cryogenic | Tier 1, plus <img src="../docs/icons/production-science-pack.png" width="24" height="24" alt=""> Production and <img src="../docs/icons/utility-science-pack.png" width="24" height="24" alt=""> Utility |
+| 3 | Tier 2, plus <img src="../docs/icons/promethium-science-pack.png" width="24" height="24" alt=""> Promethium | Same as tier 2 |
+
+Without Space Age, **Stargates** requires <img src="../docs/icons/technology/space-science-pack.png" width="24" height="24" alt=""> Space Science Pack and the three tier 3 module technologies (Speed, Productivity, and Efficiency Module 3), and costs the six base game packs.
+
+Each upgrade requires **Stargates** and the technologies of its tier's science packs. Operating time upgrades follow one another. **Double track Stargates** requires both **Stargate rail transit** and **Stargate duplex mode**.
+
+| Technology | Tier | Cost | Unlocks |
+| --- | --- | --- | --- |
+| <img src="../docs/icons/technology/bte-stargate-experimental-gates.png" width="48" height="48" alt=""> Stargates | | Scrap milestone, or 1,000 × 60 s without Space Age | <img src="../docs/icons/bte-stargate-construction-kit.png" width="24" height="24" alt=""> Stargate Construction Kit, pairing, and one-way travel. |
+| <img src="../docs/icons/technology/bte-stargate-operating-time-1.png" width="48" height="48" alt=""> Stargate operating time 1 | 1 | 2,000 × 60 s | 10 minutes per activation. |
+| <img src="../docs/icons/technology/bte-stargate-circuit-control.png" width="48" height="48" alt=""> Stargate circuit control | 1 | 2,000 × 60 s | Destination selection, conditions, and readouts. |
+| <img src="../docs/icons/technology/bte-stargate-rail-transit.png" width="48" height="48" alt=""> Stargate rail transit | 1 | 3,000 × 60 s | Single-track stations. |
+| <img src="../docs/icons/technology/bte-stargate-operating-time-2.png" width="48" height="48" alt=""> Stargate operating time 2 | 2 | 3,000 × 60 s | 20 minutes. |
+| <img src="../docs/icons/technology/bte-stargate-duplex.png" width="48" height="48" alt=""> Stargate duplex mode | 2 | 5,000 × 60 s | Two-way travel. |
+| <img src="../docs/icons/technology/bte-stargate-operating-time-3.png" width="48" height="48" alt=""> Stargate operating time 3 | 2 | 4,000 × 60 s | 38 minutes. |
+| <img src="../docs/icons/technology/bte-stargate-double-track.png" width="48" height="48" alt=""> Double track Stargates | 3 | 5,000 × 60 s | Separate arrival and departure tracks in two-way mode. |
+| <img src="../docs/icons/technology/bte-stargate-unlimited.png" width="48" height="48" alt=""> Unlimited Stargate operating time | 3 | 5,000 × 60 s | No time limit. |
+| <img src="../docs/icons/technology/bte-stargate-multiple-gates.png" width="48" height="48" alt=""> Multiple gates per surface | 3 | 10,000 × 60 s | Construction on occupied surfaces. |
 
 ## Construction
 
@@ -111,8 +116,11 @@ The **Deadly opening burst** map setting (off by default) turns the hazard on.
 | **Allow double tracks** | On | Double track | Double-track stations switch to single track once clear. |
 | **Allow multiple gates per planet** | On | Multiple gates | Every gate except the oldest on each planet is destroyed, across all forces. |
 | **Allow unlimited operation** | On | Unlimited operation | Connections close after 38 minutes at most. |
+| **Cheat: easy research for gate features** | Off | Every upgrade | Upgrades follow the normal tiers and costs. |
 
 Turning off an "Allow" setting hides its research. Completed research takes effect again when the setting is restored. Turning off double tracks alone keeps two-way travel available.
+
+With **Cheat: easy research for gate features** on, every upgrade costs only the tier 1 science packs: 1,000 × 60 s, or 2,000 × 60 s for tier 3. For example, Multiple gates per surface drops from 10,000 units with Promethium science to 2,000 units without it. Their names end in **(Easy mode)** in the research tree. The setting can change at any time. Completed upgrades stay completed in both modes. Research in progress keeps its share of the work done, so an upgrade half finished at 10,000 units is half finished at 2,000.
 
 The **settings review** window lists each setting with what it does and its research. Below the list, it shows what applying the chosen values would change in the current game, such as research hidden, gates destroyed, or stations switched to single track, or confirms that nothing existing changes. It opens:
 - For everyone, when an update adds settings. Saves from 0.1 keep the research their gates already use.

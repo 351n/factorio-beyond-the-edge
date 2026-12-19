@@ -22,6 +22,7 @@ The [opening animation and sound](docs/kawoosh.md) followed 8 requests, includin
 - **Travel energy cost** (7). Revisit separately after the 0.2.0 gate changes. Opening cost could scale with distance, and travel cost with the mass of travellers, vehicles, wagons, and cargo. Destination and estimated cost signals could help sort trains. One player suggested 10 GW upkeep instead of 1 GW.
 - **Optional auto-sleep** (1). Consider a built-in idle timer as a convenience. Leave it off by default. The `L` signal already covers circuit-controlled shutdown.
 - **Hardcore lore.** Consider a map setting that groups optional restrictions, with a separate switch for each.
+- **Easy research** (1). **Done in 0.2.0:** the [Cheat: easy research for gate features](README.md#map-settings) map setting.
 
 ### Dialling visuals (deferred)
 
