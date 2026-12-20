@@ -29,11 +29,12 @@ end
 data:extend({first})
 
 -- Upgrades come in three tiers. Each tier adds science packs and the technologies that unlock them, so
--- the tree never offers research that no lab can run yet: Fulgora first, then every planet, then promethium.
+-- the tree never offers research that no lab can run yet: Vulcanus and Fulgora first, matching the
+-- kit's materials, then every planet, then promethium.
 local tiers = space_age and {
   {"automation-science-pack", "logistic-science-pack", "chemical-science-pack", "production-science-pack",
-    "utility-science-pack", "space-science-pack", "electromagnetic-science-pack"},
-  {"metallurgic-science-pack", "agricultural-science-pack", "cryogenic-science-pack"},
+    "utility-science-pack", "space-science-pack", "metallurgic-science-pack", "electromagnetic-science-pack"},
+  {"agricultural-science-pack", "cryogenic-science-pack"},
   {"promethium-science-pack"},
 } or {
   {"automation-science-pack", "logistic-science-pack", "chemical-science-pack", "space-science-pack"},
@@ -42,8 +43,8 @@ local tiers = space_age and {
 }
 -- In the base game the first technology already requires every pack technology up to tier 2.
 local unlocks = space_age and {
-  {"production-science-pack", "utility-science-pack", "electromagnetic-science-pack"},
-  {"metallurgic-science-pack", "agricultural-science-pack", "cryogenic-science-pack"},
+  {"production-science-pack", "utility-science-pack", "metallurgic-science-pack", "electromagnetic-science-pack"},
+  {"agricultural-science-pack", "cryogenic-science-pack"},
   {"promethium-science-pack"},
 } or {{}, {}, {}}
 local FINAL_TIER = #tiers

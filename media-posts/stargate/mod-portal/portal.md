@@ -4,7 +4,7 @@ Fields to enter at https://mods.factorio.com when uploading `bte-stargate_<versi
 
 | Field | Value |
 | --- | --- |
-| Summary | Build Stargates on your planets: portals that allow instantaneous travel between linked gates for all kinds of vehicles (cars, tanks, Spidertrons, trains!) and, of course, the player. |
+| Summary | Build Stargates on your planets and open a wormhole between paired gates. Characters, cars, tanks, Spidertrons, and even whole trains pass through and arrive instantly at the other gate. |
 | Category | Content |
 | Tags | Transportation, Trains, Planets, Logistics |
 | License | MIT |
@@ -19,7 +19,7 @@ Paste everything below the line into the Description field (Markdown). Check in 
 
 ---
 
-This mod lets you build Stargates on your planets: portals that allow instantaneous travel between linked gates for all kinds of vehicles (cars, tanks, Spidertrons, **trains!**) and, of course, the player.
+Build Stargates on your planets and open a wormhole between paired gates. Characters, cars, tanks, Spidertrons, and even whole **trains** pass through and arrive instantly at the other gate.
 
 ![An open Stargate](https://raw.githubusercontent.com/megaboich/factorio-beyond-the-edge/main/stargate/docs/stargate-active.gif)
 

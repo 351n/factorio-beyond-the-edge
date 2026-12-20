@@ -10,5 +10,5 @@
     "? LogisticTrainNetwork >= 2.7.1",
     "? cybersyn2 >= 0.6.1"
   ],
-  "description": "Build Stargates on your planets: portals that allow instantaneous travel between linked gates for all kinds of vehicles (cars, tanks, Spidertrons, trains!) and, of course, the player."
+  "description": "Build Stargates on your planets and open a wormhole between paired gates. Characters, cars, tanks, Spidertrons, and even whole trains pass through and arrive instantly at the other gate."
 }

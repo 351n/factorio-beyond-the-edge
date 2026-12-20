@@ -10,7 +10,7 @@ from prototype_checks import KG, png_size
 SPACE_AGE = {
     "requirements": [("tungsten-plate", 250), ("holmium-plate", 300), ("superconductor", 200), ("supercapacitor", 200)],
     "slots": 11,
-    "kit": [("quantum-processor", 16), ("supercapacitor", 10), ("quality-module-3", 8), ("tungsten-plate", 50),
+    "kit": [("processing-unit", 50), ("supercapacitor", 10), ("quality-module-3", 8), ("tungsten-plate", 50),
             ("refined-concrete", 100), ("superconductor", 50), ("holmium-plate", 50)],
     "packs": ["automation-science-pack", "logistic-science-pack", "chemical-science-pack",
               "production-science-pack", "utility-science-pack", "space-science-pack",
@@ -20,10 +20,11 @@ SPACE_AGE = {
     # Upgrade tiers: the packs each tier adds, and the technologies that unlock them.
     "tiers": [
         (["automation-science-pack", "logistic-science-pack", "chemical-science-pack", "production-science-pack",
-          "utility-science-pack", "space-science-pack", "electromagnetic-science-pack"],
-         ["production-science-pack", "utility-science-pack", "electromagnetic-science-pack"]),
-        (["metallurgic-science-pack", "agricultural-science-pack", "cryogenic-science-pack"],
-         ["metallurgic-science-pack", "agricultural-science-pack", "cryogenic-science-pack"]),
+          "utility-science-pack", "space-science-pack", "metallurgic-science-pack", "electromagnetic-science-pack"],
+         ["production-science-pack", "utility-science-pack", "metallurgic-science-pack",
+          "electromagnetic-science-pack"]),
+        (["agricultural-science-pack", "cryogenic-science-pack"],
+         ["agricultural-science-pack", "cryogenic-science-pack"]),
         (["promethium-science-pack"], ["promethium-science-pack"]),
     ],
 }
@@ -41,9 +42,9 @@ BASE_GAME = {
         ([], []),
     ],
 }
-# Space Age with Quality switched off: efficiency modules replace quality modules.
+# Space Age with Quality switched off: speed modules replace quality modules.
 NO_QUALITY = {
-    "kit": [("efficiency-module-3", 8) if name == "quality-module-3" else (name, n) for name, n in SPACE_AGE["kit"]],
+    "kit": [("speed-module-3", 8) if name == "quality-module-3" else (name, n) for name, n in SPACE_AGE["kit"]],
 }
 # tests/mods/bte-stargate-bill-test replaces the bill with 150 iron plates, rounded up to 2 stacks.
 OVERRIDDEN = {"requirements": [("iron-plate", 200)], "slots": 2}

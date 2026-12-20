@@ -1,7 +1,7 @@
 ---@alias GateRemovals table<integer,{entity:LuaEntity,unit_number:integer,name:string?}>
 
--- The settings review: one window listing every Stargate map setting with what it does, the
--- research it governs, and what applying the chosen values would change in this game.
+-- The settings review: one window listing every Stargate map setting with its Mod settings
+-- description, and what applying the chosen values would change in this game.
 -- It opens for everyone when a release adds settings, and for one admin when a change made
 -- under Mod settings would alter existing gates. Such a change is held back until confirmed.
 local util = require("util")
@@ -14,13 +14,6 @@ local Review = {}
 local WINDOW = "bte_stargate_review_window"
 local PREFIX = "bte_stargate_review_"
 local SETTINGS = {"deadly-kawoosh", "allow-two-way", "allow-double-track", "allow-multiple-gates", "allow-unlimited", "easy-research"}
--- The research each setting makes available.
-local RESEARCH = {
-  ["allow-two-way"] = {"duplex", "double-track"},
-  ["allow-double-track"] = {"double-track"},
-  ["allow-multiple-gates"] = {"multiple-gates"},
-  ["allow-unlimited"] = {"unlimited"}
-}
 
 ---@param key string
 ---@param ... LocalisedString
@@ -260,18 +253,7 @@ local function show(player, states)
     box.style.font = "default-bold"
     local details = row.add({type = "flow", direction = "vertical"})
     details.style.left_padding = 28
-    details.style.vertical_spacing = 2
-    para(details, text(key .. "-on"), 500)
-    para(details, text(key .. "-off"), 500)
-    if RESEARCH[key] then
-      ---@type LocalisedString[]
-      local names = {""}
-      for j, tech in ipairs(RESEARCH[key]) do
-        names[#names + 1] = j == 1 and "" or ", "
-        names[#names + 1] = {"technology-name.bte-stargate-" .. tech}
-      end
-      para(details, text("research", names), 500).style.font_color = {0.6, 0.8, 1}
-    end
+    para(details, {"mod-setting-description.bte-stargate-" .. key}, 500)
   end
   frame.add({type = "line"})
   local status = frame.add({type = "flow", direction = "horizontal"})

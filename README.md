@@ -60,7 +60,7 @@ Full mechanics, formulas, and circuit controls: [Warp Drive manual](warp-drive/R
 
 ✅ Latest version: [0.1.2](https://mods.factorio.com/mod/bte-stargate) (2026-12-12). Works with or without Space Age.
 
-Adds paired gates for one-way and two-way travel between planets. Gates carry:
+Adds Stargates that open wormholes between planets, for one-way travel or two-way travel after research. Gates carry:
 - Characters on foot.
 - Any vehicle: cars, tanks, and **Spidertrons**.
 - **Trains** with any type of wagon.
@@ -71,7 +71,7 @@ Vehicles and wagons keep their crews, equipment, and cargo. Train gates use eith
   <tr><th width="50%">Active Stargate</th>
   <th width="50%">Demo video</th>
   </tr>
-  <tr><td align="center"><a href="stargate/README.md#operation-and-portal-travel"><img src="stargate/docs/stargate-active.gif" alt="An open Stargate with a rippling blue veil" width="200"></a></td>
+  <tr><td align="center"><a href="stargate/README.md#operation-and-travel"><img src="stargate/docs/stargate-active.gif" alt="An open Stargate with rippling blue light inside the ring" width="200"></a></td>
   <td align="center"><a href="https://www.youtube.com/watch?v=GeVcboYy4k0"><img src="media-posts/stargate/video/thumbnail-small.jpg" alt="Stargate demo on YouTube" height="182"></a></td>
   </tr>
 </table>
