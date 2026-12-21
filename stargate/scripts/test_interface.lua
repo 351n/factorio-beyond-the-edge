@@ -423,6 +423,12 @@ return function(rebuild)
     power_flow = function(id)
       return Gate.power_flow(fixture(id))
     end,
+    ---@param id integer
+    ---@return {state:string,rate:number,eta:number?}
+    charge_state = function(id)
+      local state, rate, eta = Gate.charge_state(fixture(id))
+      return {state = state, rate = rate, eta = eta}
+    end,
     ---@param force string
     ---@return string[]
     destinations = function(force)

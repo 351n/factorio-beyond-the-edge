@@ -75,3 +75,15 @@ for _, type_name in pairs({"character", "spider-leg", "car", "unit"}) do
     end
   end
 end
+
+-- Rolling stock collides with the temporary barrier across an unready departure lane
+-- (prototypes/rails.lua), leaving characters, vehicles, units, and rail placement unaffected.
+for _, type_name in pairs({"locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon", "infinity-cargo-wagon"}) do
+  for _, prototype in pairs(data.raw[type_name] or {}) do
+    if prototype.name ~= "bte-stargate-tug" then
+      local mask = collision_mask_util.get_mask(prototype)
+      mask.layers["bte-stargate-train-barrier"] = true
+      prototype.collision_mask = mask
+    end
+  end
+end

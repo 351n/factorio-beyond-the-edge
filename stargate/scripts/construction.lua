@@ -273,7 +273,7 @@ local function replace(old, name)
   local old_name = old.name
   local health_ratio, last_user = old.get_health_ratio(), old.last_user
   old.destroy({raise_destroy = true})
-  -- The site owns this slot even if the force has since visited a second world. The raised
+  -- The site keeps this slot even if multiple gates are now disallowed on this surface. The raised
   -- build event runs synchronously, including the fallback if this replacement fails.
   storage.replacing_site = {surface = surface, x = position.x, y = position.y}
   local new = surface.create_entity({

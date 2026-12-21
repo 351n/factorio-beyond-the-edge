@@ -266,8 +266,17 @@ function Limbo.player_tick(player, layout, expect)
     expect("a gate off the grid reports no power", window and element(window, "bte_stargate_status").caption[1],
       "bte-stargate-gui.status-no-power")
     player.opened = nil
-    -- Audit 1.1: a double-track gate waiting for its downgrade after double tracks were turned off.
     local id = lone.gate.unit_number
+    call("pair", id, lone.partner.unit_number)
+    call("set_charge", id, prototypes.mod_data["bte-stargate-power"].data.capacity)
+    call("open_window", player.index, id)
+    window = player.gui.screen.bte_stargate_window
+    expect("a full off-grid sender reports ready when activation is available",
+      element(window, "bte_stargate_activate").enabled and element(window, "bte_stargate_status").caption[1],
+      "bte-stargate-gui.status-ready")
+    player.opened = nil
+    game.delete_surface(lone.partner.surface)
+    -- Audit 1.1: a double-track gate waiting for its downgrade after double tracks were turned off.
     call("set_duplex", id, true)
     call("set_station", id, "right")
     call("set_setting", "allow-double-track", false)
@@ -340,7 +349,6 @@ function Limbo.player_tick(player, layout, expect)
     expect("a changed removal set requires review even with the same count", replacement.valid and
       player.gui.screen.bte_stargate_review_window ~= nil, true)
     call("review_gui", player.index, "bte_stargate_review_cancel")
-    game.delete_surface(site)
     -- A lone gate with no pole in reach says so.
     -- The player can open only a gate on its own surface, beside the base save's own gate.
     local world = player.surface
@@ -348,7 +356,7 @@ function Limbo.player_tick(player, layout, expect)
     ---@cast spot -nil
     local lone = world.create_entity({name = "bte-stargate", position = spot, force = player.force, raise_built = true})
     expect("the lone gate is built", lone ~= nil, true)
-    storage.no_power = {gate = lone, at = game.tick + 5}
+    storage.no_power = {gate = lone, partner = replacement, at = game.tick + 5}
     test = {character = player.character, pairs = {}, round = 1, capacity = call("free_slots")}
     storage.rider_test = test
     for i = 1, 3 do test.pairs[i] = layout({id = "rider" .. i, trial = true, pairs = 1, one_way = i == 1, unpowered = i == 1}) end
@@ -471,6 +479,7 @@ function Limbo.player_tick(player, layout, expect)
       expect("the receiver reports its direction", window and element(window, "bte_stargate_status").caption[1],
         "bte-stargate-gui.status-receiving")
       expect("the receiver cannot engage for departure", element(window, "bte_stargate_activate").enabled, false)
+      expect("the blast warning hides while Activate is disabled", element(window, "bte_stargate_hazard_box").visible, false)
       expect("a receiving station cannot change layout", element(window, "bte_stargate_station").enabled, false)
       local sender = call("state", pair.a.unit_number)
       expect("route names the sender in cyan bold", element(header, "bte_stargate_route").caption[2],

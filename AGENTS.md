@@ -47,6 +47,7 @@ Reusable Factorio 2.1 rules, engine quirks, and tool workflows live in `docs/dev
 - Each mod's `README.md` is the single source of truth for player-facing mechanics, recipes, yields, technology costs, balance values, dependencies, and asset attribution. Update it and `tests/prototypes.py` together whenever gameplay changes. The root `README.md` only summarizes each mod.
 - In mod READMEs, precede every ingredient, product, building, and technology science pack with its shared icon (`<img src="../docs/icons/<prototype-name>.png" width="24" height="24" alt="">`; technology icons at `48` px under `../docs/icons/technology/`). Regenerate icons with `python3 tools/readme-icons.py`.
 - GitHub's README math renderer rejects `\operatorname`; use `\mathrm{...}`.
+- **Scope of text edits:** Change only the documentation, locale strings, and tooltips that describe the behavior being changed. Leave other wording as it is, even if it could be phrased better, unless the user asks for a full review. Do not add edge cases that players are unlikely to meet or can work out themselves.
 - **Writing style (all documentation, including `VISION.md` and `PLAN.md`):**
   - Write short, plain sentences, one idea each. Split long chains of clauses into separate sentences.
   - Avoid em dashes (`—`) in prose; use a full stop, comma, or parentheses instead (keep them only in existing titles such as `Mechanoids — Guardians of the Ruins`).

@@ -19,7 +19,7 @@ local Gui = {}
 
 local GATE = "bte-stargate"
 local WINDOW = "bte_stargate_window"
-local LAYOUT_VERSION = 10
+local LAYOUT_VERSION = 13
 local COMPARATORS = {">", "<", "=", "≥", "≤", "≠"}
 local COMPARATOR_INDEX = {
   [">"] = 1,
@@ -53,7 +53,8 @@ local REQUIRED_ELEMENTS = {
   "bte_stargate_circuit_light", "bte_stargate_circuit_notice",
   "bte_stargate_name", "bte_stargate_partner_label", "bte_stargate_partner", "bte_stargate_partner_id",
   "bte_stargate_name_id", "bte_stargate_address_use", "bte_stargate_read_use", "bte_stargate_signal_G", "bte_stargate_count_G",
-  "bte_stargate_station_label", "bte_stargate_station"
+  "bte_stargate_station_label", "bte_stargate_station",
+  "bte_stargate_hazard_box", "bte_stargate_hazard"
 }
 for _, side in ipairs({"local", "link"}) do
   for _, part in ipairs({"row", "charge", "energy"}) do
@@ -142,12 +143,17 @@ local TONES = {
   idle = {"utility/status_inactive", "bold_label"}
 }
 
--- No pole reaches the gate's capacitor, so it cannot charge or send. A receiver needs no power.
----@param record StargateRecord
----@return boolean
-local function off_grid(record)
-  local unit = record and record.capacitor
-  return unit ~= nil and unit.valid and not unit.is_connected_to_electric_network()
+-- `value` watts as the game writes power: three significant figures and an SI prefix.
+local PREFIXES = {"", "k", "M", "G", "T"}
+---@param value number
+---@return LocalisedString
+local function watts(value)
+  local index = 1
+  while value >= 999.5 and index < #PREFIXES do
+    value, index = value / 1000, index + 1
+  end
+  local digits = (value >= 99.95 or value < 0.005) and 0 or value >= 9.995 and 1 or 2
+  return {"bte-stargate-gui.watts", string.format("%." .. digits .. "f", value), PREFIXES[index]}
 end
 
 ---@param record StargateRecord
@@ -167,7 +173,10 @@ local function status(record, partner, reason, signals)
       ---@cast partner -nil
       return "bad", "status-off", text("frozen-gate", label(record.entity.frozen and record or partner))
     end
-    if off_grid(record) then return "bad", "status-no-power", text("no-power-detail", label(record)) end
+    if reason == "status-no-power" or not partner then
+      local missing = Gate.power_blocker(record, record.duplex and partner or nil)
+      if missing then return "bad", "status-no-power", text("no-power-detail", label(missing)) end
+    end
     if reason then return "idle", "status-off", text(reason) end
     return "good", "status-ready", text("ready-detail")
   end
@@ -182,11 +191,24 @@ local function status(record, partner, reason, signals)
     if Gate.starting(sender) then
       return "waiting", "opening", text(sender.discharge_until and "discharging" or "forming", label(sender))
     end
+    local missing = Gate.power_blocker(sender, duplex and partner or nil)
+    if missing then return "bad", "status-no-power", text("no-power-detail", label(missing)) end
     if duplex and Gate.charge(partner) < Gate.charge(record) then sender = partner end
-    for _, gate in ipairs(duplex and {record, partner} or {sender}) do
-      if off_grid(gate) then return "bad", "status-no-power", text("no-power-detail", label(gate)) end
+    local percent = math.floor(Gate.charge(sender) * 100)
+    local state, rate, eta = Gate.charge_state(sender)
+    if state == "no-surplus" then
+      return "bad", "status-no-surplus", text("no-surplus-detail", label(sender), percent)
     end
-    return "waiting", "status-charging", text("charging-detail", label(sender), math.floor(Gate.charge(sender) * 100))
+    if state == "stalled" then
+      return "waiting", "status-stalled", text("stalled-detail", label(sender), percent, watts(rate))
+    end
+    if state == "charging" and eta and eta <= 3600 then
+      return "waiting", "status-charging", text("charging-rate", label(sender), percent, watts(rate), clock(eta))
+    end
+    if state == "charging" then
+      return "waiting", "status-charging", text("charging-rate-slow", label(sender), percent, watts(rate))
+    end
+    return "waiting", "status-charging", text("charging-detail", label(sender), percent)
   end
   if Gate.short_of_power(record) or duplex and Gate.short_of_power(partner) then
     return "bad", "low-power", text("status-draining", label(Gate.short_of_power(record) and record or partner))
@@ -301,19 +323,6 @@ local function fill_partners(dropdown, record)
   if dropdown.selected_index ~= selected then dropdown.selected_index = selected end
 end
 
--- `value` watts as the game writes power: three significant figures and an SI prefix.
-local PREFIXES = {"", "k", "M", "G", "T"}
----@param value number
----@return LocalisedString
-local function watts(value)
-  local index = 1
-  while value >= 999.5 and index < #PREFIXES do
-    value, index = value / 1000, index + 1
-  end
-  local digits = (value >= 99.95 or value < 0.005) and 0 or value >= 9.995 and 1 or 2
-  return {"bte-stargate-gui.watts", string.format("%." .. digits .. "f", value), PREFIXES[index]}
-end
-
 ---@param view GateView
 ---@param side string
 ---@param record StargateRecord?
@@ -419,7 +428,8 @@ local function refresh(player, record)
   local duplex = Progression.has(force, "duplex")
   local signals = Gate.signals(record)
   refresh_header(view, record, partner, reason, signals)
-  view.bte_stargate_activate.enabled = not reason
+  local can_activate = not reason
+  view.bte_stargate_activate.enabled = can_activate
   view.bte_stargate_deactivate.enabled = record.link ~= nil and not record.passive
   view.bte_stargate_deactivate.tooltip = record.passive and record.link and text("receiver-cannot-close") or ""
   view.bte_stargate_direction.switch_state = record.duplex and "right" or "left"
@@ -444,7 +454,7 @@ local function refresh(player, record)
   else
     notice.visible = false
   end
-  view.bte_stargate_hazard.parent.visible = settings.global["bte-stargate-deadly-kawoosh"].value == true
+  view.bte_stargate_hazard_box.visible = can_activate and settings.global["bte-stargate-deadly-kawoosh"].value == true
   local circuits = Progression.has(force, "circuit-control")
   view.bte_stargate_circuit_body.visible = circuits
   local target = Gate.address(record)
@@ -629,7 +639,7 @@ local function signal_button(parent, name, count_name, tags)
   corner.style.size = 34
   corner.style.horizontal_align = "right"
   corner.style.vertical_align = "bottom"
-  corner.add({type = "label", name = count_name, style = "count_label", ignored_by_interaction = true})
+  corner.add({type = "label", name = count_name, style = "bte_stargate_count_label", ignored_by_interaction = true})
   return button
 end
 
@@ -745,16 +755,41 @@ open = function(player, record)
     actions.add({type = "button", name = "bte_stargate_" .. key, caption = {"bte-stargate-gui." .. key},
       style = key == "activate" and "green_button" or "red_button"}).style.width = 184
   end
-  local warning = inner.add({type = "flow", direction = "horizontal"})
+  local hazard_box = inner.add({type = "frame", name = "bte_stargate_hazard_box",
+    direction = "vertical", style = "deep_frame_in_shallow_frame"})
+  hazard_box.style.width = 376
+  hazard_box.style.top_margin = 2
+  -- Without resize_to_sprite = false and stretch_image_to_widget_size, a sprite draws at its raw
+  -- pixel width and stops short of the frame edge when custom-ui-scale > 1.
+  local top_stripe = hazard_box.add({type = "sprite", sprite = "bte-stargate-hazard-stripe",
+    resize_to_sprite = false})
+  top_stripe.style.width = 376
+  top_stripe.style.height = 6
+  top_stripe.style.stretch_image_to_widget_size = true
+  local warning = hazard_box.add({type = "flow", direction = "horizontal"})
   warning.style.vertical_align = "center"
-  warning.style.horizontal_spacing = 8
-  local danger = warning.add({type = "sprite", sprite = "utility/danger_icon"})
-  danger.style.size = 30
+  warning.style.horizontal_spacing = 10
+  warning.style.top_padding = 6
+  warning.style.bottom_padding = 6
+  warning.style.left_padding = 10
+  warning.style.right_padding = 10
+  local danger = warning.add({type = "sprite", sprite = "utility/warning_icon"})
+  danger.style.size = 32
   danger.style.stretch_image_to_widget_size = true
-  local warning_text = detail(warning, "hazard", WIDTH - 42)
+  local warning_copy = warning.add({type = "flow", direction = "vertical"})
+  warning_copy.style.vertical_spacing = 2
+  local warning_title = warning_copy.add({type = "label", name = "bte_stargate_hazard_title",
+    caption = text("hazard-title")})
+  warning_title.style.font = "default-bold"
+  warning_title.style.font_color = {0.98, 0.78, 0.14}
+  local warning_text = detail(warning_copy, "hazard", 312)
   warning_text.caption = text("hazard-tip")
-  warning_text.style.font = "default-bold"
-  warning_text.style.font_color = {1, 0.65, 0.36}
+  warning_text.style.font_color = {0.9, 0.87, 0.8}
+  local bottom_stripe = hazard_box.add({type = "sprite", sprite = "bte-stargate-hazard-stripe",
+    resize_to_sprite = false})
+  bottom_stripe.style.width = 376
+  bottom_stripe.style.height = 6
+  bottom_stripe.style.stretch_image_to_widget_size = true
   local grid = inner.add({type = "table", column_count = 2})
   grid.style.vertical_spacing = 6
   grid.style.top_margin = 8

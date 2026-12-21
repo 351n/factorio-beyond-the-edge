@@ -159,5 +159,27 @@ local tug = {
 local flame = require("__base__.prototypes.fire-util").create_fire_pictures({})[1]
 flame.type, flame.name = "animation", "bte-stargate-wreck-flame"
 
-data:extend({flame, rail, hidden, stop, hidden_signal("rail-signal", "bte-stargate-exit-signal"),
+-- Invisible barrier placed across a station gate's departure lane whenever it cannot accept a train.
+-- Uses its own collision layer (added only to rolling stock in data-final-fixes.lua) so characters,
+-- vehicles, units, and rail placement stay completely unaffected.
+local train_block = {
+  type = "simple-entity-with-owner",
+  name = "bte-stargate-train-block",
+  localised_name = {"entity-name.bte-stargate"},
+  icon = "__bte-stargate__/graphics/icons/stargate.png",
+  icon_size = 64,
+  flags = {"placeable-neutral", "not-on-map", "not-blueprintable", "not-deconstructable",
+    "not-upgradable", "no-copy-paste", "not-in-kill-statistics", "not-repairable",
+    "hide-alt-info", "not-selectable-in-game"},
+  hidden = true,
+  selectable_in_game = false,
+  allow_copy_paste = false,
+  max_health = 1000000,
+  collision_box = {{-0.9, -0.5}, {0.9, 0.5}},
+  collision_mask = {layers = {["bte-stargate-train-barrier"] = true}},
+  picture = {filename = "__core__/graphics/empty.png", width = 1, height = 1}
+}
+
+data:extend({{type = "collision-layer", name = "bte-stargate-train-barrier"}, train_block,
+  flame, rail, hidden, stop, hidden_signal("rail-signal", "bte-stargate-exit-signal"),
   hidden_signal("rail-signal", "bte-stargate-entry-signal", true), control, tug})

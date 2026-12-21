@@ -664,8 +664,7 @@ local steps = {
     expect("the finished gate off the grid stands unlit", dark_bodies() .. " dark, " .. red_bodies() .. " red", "1 dark, 0 red")
     expect("global gate IDs begin at one", call("state", gates[1].unit_number).id, 1)
     surface().create_entity({name = SITE, position = {20, 0}, force = "player", raise_built = true})
-    expect("second site on the only world is base-only", #entities(SITE), SPACE_AGE and 0 or 1)
-    for _, site in pairs(entities(SITE)) do site.destroy({raise_destroy = true}) end
+    expect("second site is blocked without research", #entities(SITE), 0)
     if not SPACE_AGE then
       local world = game.create_surface("bte-test-second-world")
       world.generate_with_lab_tiles = true
@@ -676,8 +675,6 @@ local steps = {
       first.destroy({raise_destroy = true})
       local second = assert(world.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true}))
       expect("IDs advance across surfaces", call("state", second.unit_number).id, 2)
-      surface().create_entity({name = SITE, position = {20, 0}, force = "player", raise_built = true})
-      expect("second world ends placement exception", #entities(SITE), 0)
       game.delete_surface(world)
     end
     game.forces["player"].technologies["bte-stargate-multiple-gates"].researched = true
@@ -1576,15 +1573,14 @@ local steps = {
     expect("turning it off cancels pending downgrades elsewhere", call("downgrades"), 0)
     expect("the research returns with the setting", legacy.force.technologies["bte-stargate-duplex"].enabled, true)
     call("set_setting", "allow-multiple-gates", false)
-    -- In the base game this force knows only this world, so it keeps a second gate (Progression.single_world).
-    expect("one gate per planet keeps the oldest", legacy.a.valid and legacy.b.valid ~= SPACE_AGE and not legacy.c.valid, true)
+    expect("one gate per planet keeps the oldest", legacy.a.valid and not legacy.b.valid and not legacy.c.valid, true)
     local flames = 0
     for _, object in pairs(rendering.get_all_objects("bte-stargate")) do
       if object.type == "animation" and object.animation == "bte-stargate-wreck-flame" and object.surface == legacy.s then
         flames = flames + 1
       end
     end
-    expect("gates removed by the review burn", flames, SPACE_AGE and 50 or 25)
+    expect("gates removed by the review burn", flames, 50)
     call("set_setting", "allow-multiple-gates", true)
     game.delete_surface(legacy.s)
     storage.legacy = nil
@@ -1909,7 +1905,17 @@ local steps = {
     end
     storage.fast = nil
   end, ready = function()
-    return remote.call("bte-stargate-test", "rail_transfers") == 0
+    if remote.call("bte-stargate-test", "rail_transfers") ~= 0 then return false end
+    local fast = storage.fast
+    for idx, item in ipairs(fast.super) do
+      if not item.manual then
+        local gx = 60 * idx
+        local arrived = fast.fb.find_entities_filtered({name = "bte-stargate-test-supersonic-locomotive", area = {{gx - 10, -140}, {gx + 40, 60}}})[1]
+        if arrived and (arrived.train.state == defines.train_state.on_the_path
+            or arrived.train.state == defines.train_state.arrive_station) then return false end
+      end
+    end
+    return true
   end},
 
   -- Station mode: gate R1 on one surface sends a train to R2 on another. R1 departs on its right lane
@@ -2712,9 +2718,9 @@ local steps = {
     dead.generate_with_lab_tiles = true
     dead.request_to_generate_chunks({0, 0}, 2)
     dead.force_generate_chunk_requests()
+    dead.create_entity({name = "substation", position = {-10, -6}, force = "player"})
     storage.dead_gate = dead.create_entity({name = GATE, position = {0, 0}, force = "player", raise_built = true})
     connect(storage.dead_gate, assert(dead.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true})))
-    dead.create_entity({name = "substation", position = {-10, -6}, force = "player"})
   end},
   {10, function()
     local dead = game.surfaces["bte-test-dead-grid"]
@@ -2740,7 +2746,9 @@ local steps = {
     local og2 = assert(og.create_entity({name = GATE, position = {24, 0}, force = "player", raise_built = true}))
     remote.call("bte-stargate-test", "set_charge", og1.unit_number, 0.15e9)
     remote.call("bte-stargate-test", "set_enabled", og2.unit_number, false)
+    local og1_pole = assert(og.create_entity({name = "substation", position = {-10, -6}, force = "player"}))
     connect(og1, assert(og.create_entity({name = GATE, position = {48, 0}, force = "player", raise_built = true})))
+    og1_pole.destroy()
     remote.call("bte-stargate-test", "set_keep_charged", og2.unit_number, true)
     -- Clean up any leftover gates on earlier test surfaces so active_gates counts only ours.
     for _, s in pairs(game.surfaces) do

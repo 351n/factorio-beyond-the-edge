@@ -20,20 +20,23 @@ Stargates never rotate, so internal rail lanes always run north to south. Depart
    - The stop is named after the gate and stands beside the northernmost departure rail.
    - Its centre is `6` tiles north of `CENTER`, one tile inside the footprint. The rail ends `7` tiles north.
    - Automatic trains therefore get the full building length as braking distance beyond the entrance. In the 370-tile approach test, the train crosses the south edge at `0.314` tiles/tick.
-   - The extended braking target does not move the arrival pocket, which stays behind the veil.
+   - The arrival pocket stays behind the veil. Its northernmost rail also provides clearance for an arrival facing an obstruction.
    - The station's train stop window is never shown. Trains never stop at the station, so its limits and signals have no use. `Gui.on_opened` answers an opened `bte-stargate-station` (from the gate, the map, or a schedule) by opening the Stargate window instead.
 3. **Entry and exit block signals:**
    - `bte-stargate-entry-signal` sits on the east side of the departure lane at the south edge, facing south, with visible standard signal sprites. It is wired through `defines.wire_origin.script` to a hidden `bte-stargate-entry-control` constant combinator. The combinator outputs `signal-red = 1` whenever the gate cannot accept a train. On `single` bidirectional layouts, both signals at the edge also keep the lane two-way for Factorio's pathfinder.
    - `bte-stargate-exit-signal` sits invisibly on the west side of the arrival lane at the south edge, facing north. It reports whether the rail block just beyond the partner's exit is clear and unreserved.
+   - `bte-stargate-train-block` sits invisibly on the departure lane at `BARRIER_Y = 2.5` (spanning `2.0..3.0` relative to centre, flush with the veil plane) whenever the gate cannot accept a train. It uses the `bte-stargate-train-barrier` collision layer, added only to rolling stock in `data-final-fixes.lua` (excluding `bte-stargate-tug`). Manual and remotely driven trains stop in front of the veil with no damage, while automatic pathfinding, rail signals, characters, vehicles, and units are unaffected.
+
+On a single track, an incoming reservation closes departures. The barrier stays in place throughout the first carriage's wait in limbo. `release()` removes it just before cloning the carriage. `occupied_lanes()` indexes active departures and single-track arrivals once per check. The barrier stays down while carriages pass, including during shutdown. It cannot return while stock overlaps its position or stands north of it.
+
+A locomotive stopped at the barrier can couple to a clone even when the spawn box is clear. If the single track is occupied, `release()` places the first carriage one rail (2 tiles) farther north on the same tick. `move_out()` drives it forward without a tug, which could couple the two trains. The trains meet at speed and the normal collision rules apply.
 
 `Railway.check` runs every `3` ticks. This catches even a nuclear-fueled train crossing `EDGE` well before it reaches the ring plane. It opens a gate's entry signal when all of these hold:
 
-- the gate is open;
+- the gate is open and its departure track is free of inbound reservations;
 - its partner is in station mode with no active incoming transfer;
 - the partner's `exit_signal` state is `open`;
 - enough places are free for the last rejected train, or at least one place if none has been rejected.
-
-Cost is about `1.2 µs` per gate check across `60` station gates.
 
 Waiting trains stay targeted at the departure gate's own `train-stop` behind the red entry signal. Accepted trains are captured at `EDGE` before they reach that stop. Factorio therefore never pathfinds across surfaces early and never raises false "No path" alerts.
 
@@ -84,7 +87,7 @@ A train is only taken if every one of its carriages has a slot waiting for it.
 
 - `storage.rail_slots` holds the next unused rail number, a stack of returned slots, and the number of reserved places. Free capacity is `12,656 - next + #free - reserved`.
 - `start()` reserves a count (`transfer.reserved`) before accepting a train. A downstream transfer adds the upstream queue length and remaining reservation to the physical carriage count. This includes wagons still several gates upstream. The arrival tug is removed first.
-- If the pool is short, the train is not taken. An automatic train is held at the edge as for an unready partner, and a train driven by hand is left to stop on the hidden rails, as at a closed gate. The gate records the count (`record.slots_needed`) and keeps its entry signal red until that many slots are free.
+- If the pool is short, the train is not taken. An automatic train is held at the edge. The gate records the count (`record.slots_needed`) and keeps its entry signal red until that many slots are free.
 - A chained train that cannot reserve enough parking places jams. A scheduled train waiting for the correct connection keeps its upstream reservation.
 - Each parked carriage converts one reservation into a physical rail (`entry.slot`). A failed clone restores the reservation before retrying. A carriage coupled on after acceptance may take an unreserved place.
 - Every slot goes back to the pool as its carriage comes out, is wrecked, or is lost. Unused reservations go back once nothing more goes in: when the departure side is done, when the departure gate is destroyed, or when the transfer finishes or aborts.
@@ -93,6 +96,8 @@ A train is only taken if every one of its carriages has a slot waiting for it.
 A parked carriage is a whole entity, not a serialized copy. Inventories, item data, fluids, burner progress, equipment grids, quality, and other mods' data survive in the same way as with a direct clone. A configuration change destroys any parked carriage that belongs to no transfer.
 
 ### Measured railway cost
+
+A Factorio 2.1.25 headless probe compared two versions of `Railway.check()` at the same simulation tick. The first scanned every transfer at each unready station. The second indexed moving carriages once per check and kept the receiving barrier up during transit. With `48` single-track stations and `24` locomotives in limbo, the mean fell from `0.090 ms` to `0.047 ms` per check over two runs of `1,000` checks. With `192` stations and `96` locomotives in limbo, it fell from `0.86 ms` to `0.19 ms` over two runs of `300` checks. These figures exclude movement and rendering.
 
 A Factorio 2.1.25 headless probe timed `Railway.check` and `Railway.update` with `helpers.create_profiler()`. Manual trains entered parallel gates at `0.70` tiles per tick. The figures average three warm runs of `480` ticks each. They measure railway script time, excluding other simulation and rendering costs.
 

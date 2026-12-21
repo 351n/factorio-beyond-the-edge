@@ -2,7 +2,6 @@
 -- fault; the step that checks it names the issue.
 local Audit = {}
 local GATE = "bte-stargate"
-local SPACE_AGE = script.active_mods["space-age"] ~= nil
 local RED, GREEN = defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green
 
 ---@param method string
@@ -61,6 +60,7 @@ end
 ---@return GateTestStep[]
 function Audit.steps(strict)
   local a = {}
+  local capacity = prototypes.mod_data["bte-stargate-power"].data.capacity
   -- Every check runs, so one run shows all the faults; the last step fails if any did.
   local failures = 0
   ---@param label string
@@ -235,9 +235,6 @@ function Audit.steps(strict)
     -- 2.1.2: construction sites count as gates when only one gate per planet is allowed.
     {5, function()
       a.si = lab("bte-audit-sites")
-      -- A gate on a second world, so the base game's single-world allowance does not apply.
-      a.sk = lab("bte-audit-sites-other")
-      gate(a.sk, 0)
       gate(a.si, 0)
       a.site = a.si.create_entity({name = "bte-stargate-construction-site", position = {40, 0}, force = "player", raise_built = true})
       expect("audit: a second site is allowed with multiple gates", a.site ~= nil and a.site.valid, true)
@@ -245,7 +242,6 @@ function Audit.steps(strict)
       expect("2.1.2: one gate per planet removes the extra construction site", a.site.valid, false)
       call("set_setting", "allow-multiple-gates", true)
       game.delete_surface(a.si)
-      game.delete_surface(a.sk)
     end},
 
     -- 2.5: a site's ghost on an occupied planet is refused when placed, before a kit is sent.
@@ -253,29 +249,221 @@ function Audit.steps(strict)
       local tech = game.forces["player"].technologies["bte-stargate-multiple-gates"]
       tech.researched = false
       local s = lab("bte-audit-ghost")
-      local other = lab("bte-audit-ghost-other")
-      gate(other, 0)
       gate(s, 0)
       local ghost = s.create_entity({name = "entity-ghost", inner_name = "bte-stargate-construction-site",
         position = {40, 0}, force = "player", raise_built = true})
       expect("2.5: a site's ghost on an occupied planet is removed", ghost ~= nil and ghost.valid, false)
       tech.researched = true
       game.delete_surface(s)
-      game.delete_surface(other)
     end},
 
-    -- 2.1.1: in the base game a force that knows one world may keep two gates there.
+    -- 2.1.1: a single-world force without multiple-gates research cannot place a second gate.
     {5, function()
-      if SPACE_AGE then return end
       local force = game.forces["bte-audit"] or game.create_force("bte-audit")
       research(force, {"experimental-gates"})
       a.sj = lab("bte-audit-one-world")
-      a.first, a.second = gate(a.sj, 0, force), gate(a.sj, 40, force)
-      expect("audit: a single-world force builds a second gate", a.second ~= nil and a.second.valid, true)
-      call("set_setting", "allow-multiple-gates", false)
-      expect("2.1.1: one gate per planet keeps a single-world force's second gate", a.first.valid and a.second.valid, true)
-      call("set_setting", "allow-multiple-gates", true)
+      a.first = gate(a.sj, 0, force)
+      a.second = a.sj.create_entity({name = GATE, position = {40, 0}, force = force, raise_built = true})
+      expect("2.1.1: a single-world force needs research for a second gate",
+        a.first.valid and (a.second == nil or not a.second.valid), true)
       game.delete_surface(a.sj)
+    end},
+    -- Train barrier: an unready station gate (paired with a non-station gate) stops manual trains
+    -- in front of the veil with no damage while leaving foot travel unaffected; once the partner
+    -- enables station mode and the gate opens, the barrier clears and the waiting train enters.
+    {5, function()
+      a.tba, a.tbb = lab("bte-audit-tbarrier-a"), lab("bte-audit-tbarrier-b")
+      local ga, gb = gate(a.tba, 0), gate(a.tbb, 0)
+      feed(ga)
+      call("set_keep_charged", gb.unit_number, true)
+      station_single(ga)
+      call("pair", ga.unit_number, gb.unit_number)
+      for y = 9, 31, 2 do
+        a.tba.create_entity({name = "straight-rail", position = {1, y}, direction = defines.direction.north, force = "player"})
+        a.tbb.create_entity({name = "straight-rail", position = {1, y}, direction = defines.direction.north, force = "player"})
+      end
+      local loco = assert(a.tba.create_entity({name = "locomotive", position = {1, 25}, direction = defines.direction.north, force = "player"}))
+      loco.insert({name = "nuclear-fuel", count = 2})
+      loco.train.manual_mode = true
+      loco.train.speed = 1.0
+      a.driver = assert(a.tba.create_entity({name = "character", position = {4, 25}, force = "player"}))
+      loco.set_driver(a.driver)
+      a.tba_gate, a.tbb_gate, a.tba_loco = ga, gb, loco
+      expect("train barrier placed on unready station gate",
+        a.tba.count_entities_filtered({name = "bte-stargate-train-block", position = {1, 3.5}}), 1)
+    end},
+    {60, function()
+      local loco = a.tba_loco
+      expect("manual train stopped before veil with no damage",
+        loco.valid and loco.train.speed == 0 and loco.bounding_box.left_top.y >= 3.0 and loco.health == loco.max_health, true)
+      expect("character ignores train barrier",
+        a.tba.can_place_entity({name = "character", position = {1, 3.5}, force = "player"}), true)
+      station_single(a.tbb_gate)
+      call("set_enabled", a.tba_gate.unit_number, true)
+    end},
+    {1, function()
+      expect("waiting manual train admitted once partner became a station", a.tba_loco.valid, false)
+      expect("the locomotive is still in transit", #call("parked", a.tba.name), 1)
+      a.opposing = assert(a.tbb.create_entity({name = "locomotive", position = {1, 25}, direction = defines.direction.north, force = "player"}))
+      a.opposing.train.manual_mode = true
+      a.opposing.train.speed = 1
+    end, ready = function() return not a.tba_loco.valid end},
+    {60, function()
+      expect("a manual train stops outside the receiving ring while the first carriage is in limbo",
+        a.opposing.train.speed == 0 and a.opposing.bounding_box.left_top.y >= 3, true)
+      a.sleep_tick = call("bank", a.tbb_gate.unit_number).tick
+    end},
+    {12, function()
+      expect("an off-grid receiver with keep charged leaves its empty bank asleep",
+        call("bank", a.tbb_gate.unit_number).tick, a.sleep_tick)
+      feed(a.tbb_gate)
+    end},
+    {239, function()
+      expect("power returning wakes a receiver with keep charged", call("charge", a.tbb_gate.unit_number) > 0.99, true)
+      expect("the barrier stays up through the last tick of limbo", a.tbb.count_entities_filtered({name = "bte-stargate-train-block"}), 1)
+    end},
+    {1, function()
+      expect("the barrier clears at tick 312 even with a manual locomotive against it",
+        a.tbb.count_entities_filtered({name = "bte-stargate-train-block"}), 0)
+      expect("an obstructed exit cannot keep the train in limbo", #call("parked", a.tba.name), 0)
+      local arrived = a.driver.vehicle
+      expect("the locomotive emerges on schedule with its driver seated",
+        arrived ~= nil and arrived.surface == a.tbb and math.abs(arrived.train.speed) > 0, true)
+      expect("the arriving locomotive starts separate from the obstruction",
+        arrived ~= nil and a.opposing.valid and arrived.train ~= a.opposing.train, true)
+      a.arrived = arrived
+    end},
+    {60, function()
+      expect("the emerging train hits the manual locomotive",
+        not a.opposing.valid or a.opposing.health < a.opposing.max_health, true)
+      expect("the locomotive trapped in the ring is wrecked", a.arrived ~= nil and not a.arrived.valid, true)
+      expect("the collision leaves no pending transfer", call("rail_transfers"), 0)
+      for _, loco in ipairs(a.tbb.find_entities_filtered({type = "locomotive"})) do loco.destroy() end
+    end},
+    {10, function()
+      expect("the receiving barrier returns after the track clears", a.tbb.count_entities_filtered({name = "bte-stargate-train-block"}), 1)
+      expect("train barrier cleared once ready",
+        a.tba.count_entities_filtered({name = "bte-stargate-train-block", position = {1, 3.5}}), 0)
+      -- A wagon arriving first normally gets a tug to follow its schedule. The tug
+      -- must not join it to an opposing train before the collision.
+      local stop = assert(a.tbb.create_entity({name = "train-stop", position = {-1, 25}, direction = defines.direction.south, force = "player"}))
+      a.front = assert(a.tba.create_entity({name = "cargo-wagon", position = {1, 16}, direction = defines.direction.north, force = "player"}))
+      local loco = assert(a.tba.create_entity({name = "locomotive", position = {1, 23}, direction = defines.direction.north, force = "player"}))
+      loco.insert({name = "nuclear-fuel", count = 1})
+      local schedule = loco.train.get_schedule()
+      schedule.add_record({station = call("station", a.tba_gate.unit_number).backer_name, wait_conditions = {}})
+      schedule.add_record({station = stop.backer_name, wait_conditions = {{type = "time", ticks = 300}}})
+      schedule.go_to_station(1)
+      loco.train.manual_mode = false
+    end},
+    {1, function()
+      a.opposing = assert(a.tbb.create_entity({name = "locomotive", position = {1, 25}, direction = defines.direction.north, force = "player"}))
+      a.opposing.train.manual_mode = true
+      a.opposing.train.speed = 1
+    end, ready = function() return not a.front.valid end},
+    {312, function()
+      local wagon = a.tbb.find_entities_filtered({type = "cargo-wagon"})[1]
+      expect("a pushed wagon emerges on time without coupling to the obstruction",
+        wagon ~= nil and a.opposing.valid and wagon.train ~= a.opposing.train and math.abs(wagon.train.speed) > 0, true)
+    end},
+    {120, function()
+      expect("a pushed train clears limbo after impact", call("rail_transfers"), 0)
+      expect("no arrival tug is left at the collision", a.tbb.count_entities_filtered({name = "bte-stargate-tug"}), 0)
+      game.delete_surface(a.tba)
+      game.delete_surface(a.tbb)
+    end},
+    -- A disconnected sender cannot hold a full charge while the other end charges.
+    {5, function()
+      local sa, sb = lab("bte-audit-offgrid-a"), lab("bte-audit-offgrid-b")
+      local ga, gb = gate(sa), gate(sb)
+      call("pair", ga.unit_number, gb.unit_number)
+      expect("off-grid sender at 0 MJ cannot activate", call("set_enabled", ga.unit_number, true), false)
+      feed(ga)
+      call("set_duplex", ga.unit_number, true)
+      expect("two-way gate with off-grid partner at 0 MJ cannot activate", call("set_enabled", ga.unit_number, true), false)
+      call("set_charge", gb.unit_number, capacity)
+      expect("a full disconnected partner cannot wait for the sender to charge", call("set_enabled", ga.unit_number, true), false)
+      call("set_enabled", ga.unit_number, false)
+      call("set_charge", ga.unit_number, capacity)
+      expect("two full gates can activate with a disconnected partner", call("set_enabled", ga.unit_number, true), true)
+      call("set_enabled", ga.unit_number, false)
+      call("set_duplex", ga.unit_number, false)
+      call("set_charge", gb.unit_number, 0)
+      expect("one-way gate with off-grid receiver can activate", call("set_enabled", ga.unit_number, true), true)
+      call("set_enabled", ga.unit_number, false)
+      game.delete_surface(sa)
+      game.delete_surface(sb)
+    end},
+    {5, function()
+      local sa, sb = lab("bte-audit-full-offgrid-a"), lab("bte-audit-full-offgrid-b")
+      local ga, gb = gate(sa), gate(sb)
+      call("pair", ga.unit_number, gb.unit_number)
+      call("set_charge", ga.unit_number, capacity)
+      expect("off-grid sender with full charge can activate", call("set_enabled", ga.unit_number, true), true)
+      call("set_enabled", ga.unit_number, false)
+      call("set_duplex", ga.unit_number, true)
+      call("set_charge", ga.unit_number, 0)
+      feed(ga)
+      sb.create_entity({name = "substation", position = {-10, -6}, force = "player"})
+      expect("two connected gates can start with one grid down", call("set_enabled", ga.unit_number, true), true)
+      a.duplex_a, a.duplex_b = ga, gb
+    end},
+    {80, function()
+      expect("the powered sender stays full while its partner waits for generation",
+        call("charge", a.duplex_a.unit_number) > 0.99 and call("charge", a.duplex_b.unit_number) == 0, true)
+      feed(a.duplex_b)
+    end},
+    {350, function()
+      expect("both gates open when the other grid recovers",
+        call("is_open", a.duplex_a.unit_number) and call("is_open", a.duplex_b.unit_number), true)
+      game.delete_surface(a.duplex_a.surface)
+      game.delete_surface(a.duplex_b.surface)
+    end},
+    -- Charging states: pending before the first charging tick, no-surplus on a dead grid,
+    -- stalled when supply does not exceed leakage, and charging with net rate and ETA otherwise.
+    {5, function()
+      local sd1, sd2 = lab("bte-audit-dead-a"), lab("bte-audit-dead-b")
+      local ss1, ss2 = lab("bte-audit-stalled-a"), lab("bte-audit-stalled-b")
+      local sc1, sc2 = lab("bte-audit-charge-a"), lab("bte-audit-charge-b")
+      local gd1, gd2 = gate(sd1), gate(sd2)
+      local gs1, gs2 = gate(ss1), gate(ss2)
+      local gc1, gc2 = gate(sc1), gate(sc2)
+      sd1.create_entity({name = "substation", position = {-10, -6}, force = "player"})
+      ss1.create_entity({name = "substation", position = {-10, -6}, force = "player"})
+      local weak = ss1.create_entity({name = "bte-stargate-test-power", position = {-12, -6}, force = "player"})
+      -- This suite uses a 300 MJ bank, leaking 750 kW at half charge.
+      weak.power_production, weak.electric_buffer_size, weak.energy = 300e3 / 60, 300e3 / 60, 0
+      call("set_charge", gs1.unit_number, capacity / 2)
+      feed(gc1)
+      call("pair", gd1.unit_number, gd2.unit_number)
+      call("pair", gs1.unit_number, gs2.unit_number)
+      call("pair", gc1.unit_number, gc2.unit_number)
+      expect("dead-grid gate activates to wait for power", call("set_enabled", gd1.unit_number, true), true)
+      expect("freshly activated gate starts pending before first power tick",
+        call("charge_state", gd1.unit_number).state, "pending")
+      expect("stalled-grid gate activates", call("set_enabled", gs1.unit_number, true), true)
+      expect("charging gate activates", call("set_enabled", gc1.unit_number, true), true)
+      a.cs_surfs = {sd1, sd2, ss1, ss2, sc1, sc2}
+      a.gd1, a.gs1, a.gc1 = gd1, gs1, gc1
+    end},
+    {15, function()
+      expect("dead-grid gate reports no-surplus", call("charge_state", a.gd1.unit_number).state, "no-surplus")
+      local stalled = call("charge_state", a.gs1.unit_number)
+      expect("underpowered gate below leak reports stalled", stalled.state, "stalled")
+      expect("the stalled bank never started discharging", call("field", a.gs1.unit_number, "discharge_until"), nil)
+      local leak = call("charge", a.gs1.unit_number) * capacity * 0.005
+      expect("stalled state reports the full leak, including the unfunded part", math.abs(stalled.rate - leak) < 1, true)
+      local charging = call("charge_state", a.gc1.unit_number)
+      expect("powered gate reports charging", charging.state, "charging")
+      expect("charging state reports positive net rate and ETA",
+        charging.rate > 0 and charging.eta ~= nil and charging.eta > 0, true)
+      call("set_charge", a.gs1.unit_number, 0)
+    end},
+    {15, function()
+      local slow = call("charge_state", a.gs1.unit_number)
+      expect("a weak supply can charge an empty bank", slow.state == "charging" and slow.rate > 0, true)
+      expect("a supply below full-bank leakage gives no ETA", slow.eta, nil)
+      for _, s in ipairs(a.cs_surfs) do game.delete_surface(s) end
     end},
     {5, function()
       storage.audit = nil

@@ -9,7 +9,7 @@ The mod adds:
 
 ## How it works
 
-1. Research **Stargates** and craft one **Stargate Construction Kit** for each gate.
+1. Research **Stargates** and craft one **Stargate Construction Kit** for each gate. If both gates are on the same surface, **Multiple gates per surface** is also required.
 2. Place the kit on a planet to create a **Construction Site**, then deliver the bulk materials to it. The gate assembles itself in 60 s.
 3. In the gate window, select the other gate under **Destination**, then select **Activate**. The sending gate first charges its capacitors to the full **10 GJ** from spare network power, at up to **1 GW**. While the connection is open, it needs another **1 GW**. The receiving gate needs no power. On Aquilo, the sending gate also needs **1 MW** of heat.
 4. With the **Deadly opening burst** map setting on, keep both gates and the area in front of them clear while the wormhole forms.
@@ -50,8 +50,6 @@ Each upgrade requires **Stargates** and the technologies that unlock its tier's 
 A gate is built in two steps. The kit carries the precision electronics and fits in one rocket. The heavy plates are delivered to the site on the ground.
 
 At first, each surface can hold only **one gate**. A construction site takes that place from the moment it is placed, and a finished gate gives it up only when destroyed. A second gate on the same surface requires **Multiple gates per surface**. In multiplayer, the limit counts the gates of all forces together. The force placing the second gate needs the research itself, even if the owner of the first gate already has it.
-
-Without Space Age, players who have visited only one surface where gates can be built may build a second gate there without this research, as long as they own the first gate. This gives the first gate a partner. Once they visit another surface, new sites need the research again. Existing gates stay.
 
 ### Stargate Construction Kit
 
@@ -124,7 +122,7 @@ Selecting a finished gate opens its window. The title shows the gate's name, and
   - A gate without a destination cannot open. When a gate is destroyed, every gate that had chosen it loses its destination.
 - **Direction:** In **One-way** mode, only the gate that activates can send. In **Two-way** mode, both gates must be warm and fully charged before either one discharges. Each gate pays its own upkeep. If either gate freezes or runs out of power, both shut down.
 - **Activate** connects the gate to its destination and locks the direction at both ends. While connected, the receiving gate shows which gate is sending to it, whatever destination it has chosen itself. **Deactivate** cancels activation or closes the connection. In one-way mode, only the sending gate can deactivate, and the receiving gate's button stays disabled. In two-way mode, either gate can. Unused charge stays in the capacitors. Both gates stay locked until every accepted crossing finishes.
-- **Stored energy:** Shows this gate's charge in MJ. In two-way mode, where both gates send, it also shows the partner's charge. Hovering over a bar shows its power draw for upkeep, charging, and leakage. **Keep charged while idle**, below the bars, keeps the capacitors full with a steady **50 MW**. Charging pauses while the gate is only receiving.
+- **Stored energy:** Shows this gate's charge in MJ. In two-way mode, where both gates send, it also shows the partner's charge. Hovering over a bar shows its power draw for upkeep, charging, and leakage. **Keep buffer charged**, below the bars, keeps the capacitors full with a steady **50 MW**, even while receiving a one-way connection. Without it, a one-way receiver draws no power.
 - **Train station:** The bottom section chooses the track layout and shows a plan of it.
 - **Header bar:** Shows the progress of the current phase: charging, the opening burst, the remaining operating time, or the cooldown.
 
@@ -136,7 +134,7 @@ The receiving gate of a one-way connection has no cooldown. It can start a retur
 
 ### Receiving only
 
-In one-way mode, only the **sending** gate needs power and heat. When it activates, the receiving gate opens at once as the other end of the same wormhole. The receiving gate draws **0 W** and works even when frozen or off the grid.
+In one-way mode, only the **sending** gate needs power and heat. Both ends of the wormhole open together. The receiving gate works even when frozen or off the grid. It draws **0 W** unless **Keep buffer charged** is on. With this option on, the receiving gate keeps its capacitors full during the connection.
 
 - **Opening:** Both gates start their kawoosh at the same moment, after the sending gate's 1 s discharge. Both bursts are equally dangerous. Both gates settle 3.2 s later.
 - **Receiving:** The open receiving gate blocks the passage between its towers from both sides. Travelers come out on its south side. Incoming trains pass through, but nothing can depart.
@@ -212,7 +210,7 @@ A frozen gate still **receives** travelers and trains from a warm partner. Const
 | **Deadly opening burst** | Off | The opening burst kills characters and destroys vehicles, trains, buildings, and trees on the gate and up to 6 tiles in front of it. |
 | **Allow two-way travel** | On | Paired gates can send in both directions. |
 | **Allow double tracks** | On | Two-way station gates can use separate arrival and departure tracks. |
-| **Allow multiple gates per planet** | On | A planet can hold more than one gate. |
+| **Allow multiple gates per planet** | On | A planet can hold more than one gate. Turning it off destroys every gate except the oldest on each planet. |
 | **Allow unlimited operation** | On | Connections can stay open with no time limit. Otherwise, they close after 38 minutes at most. |
 | **Cheat: easy research for gate features** | Off | Every upgrade costs only tier 1 science packs. |
 
@@ -232,12 +230,16 @@ Instead of drawing a fixed amount of power, each gate has its own **10 GJ superc
 
 | Gate state | Capacitor behavior | Network power draw |
 | --- | --- | --- |
-| **Idle** | Loses 0.5% of its charge per second (50 MW when full), falling to 37% in 200 s | 0 W (50 MW with **Keep charged while idle**) |
-| **Receiving only** | Normal self-discharge. No activation cost, upkeep, or charging during the connection. | 0 W |
+| **Idle** | Loses 0.5% of its charge per second (50 MW when full), falling to 37% in 200 s | 0 W (50 MW with **Keep buffer charged**) |
+| **Receiving only** | No activation cost or upkeep. **Keep buffer charged** keeps the capacitors full. | 0 W by default. With the option on, up to 1.05 GW while charging and 50 MW when full. |
 | **Charging (closed)** | Fills from 0 to 10 GJ in about 10 s with plenty of spare power | Up to 1.05 GW (1 GW charge + 50 MW leak) |
 | **Opening** | Full capacitors spend 8 GJ in 1 s (8 GW), then the wormhole forms over 3.2 s | About 2 GJ remains, less normal leakage |
 | **Open (refilling)** | Covers the 1 GW upkeep while refilling 8 GJ in about 37 s | Up to 1.25 GW (1 GW upkeep + 50 MW leak + 200 MW refill) |
 | **Open (full)** | Holds 10 GJ steady | 1.05 GW (1 GW upkeep + 50 MW leak) |
+
+In two-way mode, both banks charge at the same time. The first to fill keeps drawing enough power to replace leakage while the other charges.
+
+The window estimates the time to full charge at the current power supply. Leakage rises with the charge. For example, a steady **10 MW** can charge an empty bank but can only sustain **2 GJ**. The window omits the estimate when the supply cannot cover **50 MW** of leakage at full charge or when the estimate exceeds one hour.
 
 The bank protects factory production:
 - It raises its demand gradually while the grid is **100%** satisfied.
@@ -298,7 +300,8 @@ If **Nauvis Gate** is open to Gleba instead, the train crosses to Gleba and look
    - There is room in transit for the whole train. If the train does not fit, the signal stays red until it does. All gates together can hold 12,656 carriages in transit, including reserved places.
 
    Otherwise the signal is red, and automatic trains wait at it as usual, without "No path" alerts. Players cannot place signals inside the gate, and none are needed near it.
-2. **Entering:** Trains drive towards the gate's hidden stop behind the ring. The gate takes a train at full speed once its front crosses the gate's south edge. A green signal reserved for the train does not guarantee entry on its own. A closed gate holds automatic trains. Manually driven trains ignore red signals, but the departure gate must still be open.
+2. **Entering:** Trains drive towards the gate's hidden stop behind the ring. The gate takes a train at full speed once its front crosses the gate's south edge. A green signal reserved for the train does not guarantee entry on its own. A closed gate holds automatic trains. Manually driven trains ignore red signals, but a closed gate stops them before the ring.
+   - On a single track, a barrier stops manual trains before the ring while a train is in transit. The barrier lifts when the first carriage is due. The arriving train emerges at speed even if another train is in its path.
 3. **Transfer and arrival:** Locomotives and wagons enter the ring one at a time. Each carriage spends at least 5.2 seconds in transit. It comes out heading south as soon as there is room to couple to the carriage ahead.
    - The train keeps its cargo, fluid temperature, fuel, equipment grid, quality, health, color, train group, interrupts, and seated drivers.
    - A driver on board sees the departure gate and then the arrival gate. Skipping the cutscene moves the view to the arrival gate. The driver is back in the seat when the carriage comes out. Remote driving ends, as with vehicles.

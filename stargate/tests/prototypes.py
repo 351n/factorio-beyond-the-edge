@@ -93,12 +93,16 @@ def check_sounds(t):
 
 
 def check_gui_sprites(t):
-    """The gate window shows a diagram for each station mode (scripts/gui.lua)."""
+    """The gate window shows a diagram for each station mode and the blast-area stripe (scripts/gui.lua)."""
     for mode in ("single", "right", "left"):
         sprite = t.prototype("sprite", f"bte-stargate-station-{mode}")
         if sprite:
             t.check(f"station {mode} diagram", sprite.get("filename"),
                     f"__bte-stargate__/graphics/gui/station-{mode}.png")
+    stripe = t.prototype("sprite", "bte-stargate-hazard-stripe")
+    if stripe:
+        t.check("hazard stripe sprite", stripe.get("filename"),
+                "__bte-stargate__/graphics/gui/hazard-stripe.png")
 
 
 def stack_size(t, name):
@@ -316,6 +320,26 @@ def check_buildings(t):
             t.check(f"{name} is not selectable", control.get("selectable_in_game"), False)
             t.check(f"{name} is not blueprintable", "not-blueprintable" in control.get("flags", []), True)
             t.check(f"{name} collides with nothing", control.get("collision_mask", {}).get("layers"), {})
+    train_block = t.prototype("simple-entity-with-owner", "bte-stargate-train-block")
+    if train_block:
+        t.check("train barrier is hidden", train_block.get("hidden"), True)
+        t.check("train barrier is not selectable", train_block.get("selectable_in_game"), False)
+        t.check("train barrier is not blueprintable", "not-blueprintable" in train_block.get("flags", []), True)
+        t.check("train barrier uses its own collision layer only",
+                train_block.get("collision_mask", {}).get("layers"), {"bte-stargate-train-barrier": True})
+        t.check("train barrier spans the departure lane at the ring",
+                train_block.get("collision_box"), [[-0.9, -0.5], [0.9, 0.5]])
+        for stock_type in ("locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon"):
+            stock = t.prototype(stock_type, stock_type)
+            if stock:
+                t.check(f"{stock_type} collides with train barrier",
+                        "bte-stargate-train-barrier" in stock.get("collision_mask", {}).get("layers", {}), True)
+        for other_type, other_name in (("character", "character"), ("car", "car"), ("car", "tank"),
+                                       ("spider-vehicle", "spidertron"), ("unit", "small-biter")):
+            other = t.prototype(other_type, other_name)
+            if other:
+                t.check(f"{other_name} ignores train barrier",
+                        "bte-stargate-train-barrier" in other.get("collision_mask", {}).get("layers", {}), False)
     flame = t.prototype("animation", "bte-stargate-wreck-flame")
     if flame:
         t.check("wreck flames animate without igniting a real fire", flame.get("frame_count", 0) > 1, True)
@@ -327,6 +351,8 @@ def check_buildings(t):
         t.check("tug cannot be mined", "minable" in tug, False)
         t.check("tug is not blueprintable", "not-blueprintable" in tug.get("flags", []), True)
         t.check("tug is not selectable", tug.get("selectable_in_game"), False)
+        t.check("a tug never catches on a train barrier",
+                "bte-stargate-train-barrier" in tug.get("collision_mask", {}).get("layers", {}), False)
         t.check("tug needs no fuel", tug.get("energy_source", {}).get("type"), "void")
         t.check("tug takes almost no rail", (tug.get("connection_distance"), tug.get("joint_distance")), (0, 0.1))
     portal = t.raw.get("recipe", {}).get("bte-stargate-portal")

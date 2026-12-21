@@ -61,7 +61,9 @@ Placement checks count live sites, builds, and gates across all forces on the ta
 
 Circuit conditions apply only while `record.activate_on` or `record.deactivate_on` is true. New gates set both false. Records saved before the switch existed hold `nil`, which `Circuits.uses` reads as on when the condition has a signal.
 
-`storage.links` contains one record per activation, keyed by the initiating gate. Both ends reference it. A one-way receiver suspends charging from reservation onward. Duplex discharge waits for both banks. `Gate.tick` checks heat, stored energy, and timeout before advancing transfers. `link.opened` anchors both timers. `link.limit` captures the researched limit in ticks at opening. A missing limit means unlimited operation.
+`storage.links` contains one record per activation, keyed by the initiating gate. Both ends reference it. A one-way receiver pays no upkeep. It suspends charging from reservation onward unless `keep_charged` is on. Duplex discharge waits for both banks. `Gate.power_blocker` permits a disconnected sender only when every sending bank can ignite immediately. In that case discharge starts on the activation tick, before leakage can drop either bank below `FULL`. A grid with no generation still has an `electric_network_id` and can recover while the link waits.
+
+`Gate.tick` checks heat, stored energy, and timeout before advancing transfers. `link.opened` anchors both timers. `link.limit` captures the researched limit in ticks at opening. A missing limit means unlimited operation.
 
 Shutdown removes the link, closes entry signals, and sets each sender's `cool_until` to the current tick plus `min(3600, ceil(elapsed / 10))`. The traveller counts and railway transfers keep the pair locked independently of the clock. Only a supply failure interrupts a train already admitted to an intact pair.
 
@@ -129,6 +131,7 @@ Characters walk freely across the concrete basin but cannot pass through the sid
   - `scripts/power_bank.lua` drives it with parameters from `bte-stargate-power`: `10 GJ` capacity, `1 GW` upkeep, `1 GW` charge rate, and `200 MW` running refill. See [Power bank mechanics](../../docs/power.md).
   - A full, settled gate enters C++ direct-draw mode after `5 s` and leaves `storage.active_gates`.
   - A disengaged gate without `keep_charged` zeroes its interface and computes exponential decay analytically from `decay_from`.
+  - `Gate.charge_state` estimates time to full charge at the measured input, accounting for rising leakage. It omits the estimate when the input cannot cover full-bank leakage. A stalled bank reports its total leakage. The energy tooltip reports only the portion supplied by the grid.
 - **Aquilo freezing (`heating_energy = "1MW"`):** An unheated finished gate on Aquilo freezes natively (`entity.frozen`).
    - Charging and departures stop. An incoming trip can still form a receiving veil.
   - The gate shows one shared frosted base and a frosted upper arch, both without status lamps.

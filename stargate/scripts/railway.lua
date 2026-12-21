@@ -91,6 +91,11 @@ local ENTRY_CONTROL = "bte-stargate-entry-control"
 local TUG = "bte-stargate-tug"
 -- The entry signal closes while its control sends this signal.
 local CLOSE_SIGNAL = {type = "virtual", name = "signal-red"}
+-- Invisible barrier across the departure lane while the gate cannot accept a train.
+local TRAIN_BLOCK = "bte-stargate-train-block"
+-- Flush with RING_PLANE (2) so the barrier spans 2.0..3.0 relative to centre: stopped trains
+-- keep their nose ahead of the veil while wagons on the gate's south edge (y = 6) remain clear.
+local BARRIER_Y = 2.5
 -- Signals sit beside a lane's rail end: west of it facing north guards southbound trains, east of it
 -- facing south northbound ones (measured; any other side or direction is placed but never attached).
 local SIGNAL_DX = 1.5
@@ -291,6 +296,43 @@ end
 -- The layout's version: gates built with an earlier one get the missing pieces and a moved station.
 local LAYOUT = 8
 
+-- Keeps an invisible rolling-stock-only barrier across the departure lane while the gate cannot
+-- accept a train, so manual and remotely driven trains stop before the veil instead of rolling
+-- onto the hidden rails. Automatic pathfinding, characters, vehicles, and units are unaffected
+-- (prototypes/rails.lua, data-final-fixes.lua).
+---@param record StargateRecord
+---@param allow boolean
+---@param rail LuaEntity?
+local function sync_train_block(record, allow, rail)
+  local block = record.train_block
+  if allow then
+    if block and block.valid then block.destroy() end
+    if block ~= nil then record.train_block = nil end
+    return
+  end
+  if block and block.valid then return end
+  local spec = layout(record)
+  if not (spec and record.entity.valid) then return end
+  local c = center(record)
+  local surface = record.surface or record.entity.surface
+  if rail and rail.valid and rail.trains_in_block > 0 then
+    -- Leave the barrier down while stock overlaps it or sits north of it (such as an arriving
+    -- train's tail rolling south on a single track).
+    local area = lane_area(record, spec.depart, RAIL_END - 0.5, BARRIER_Y + 0.5)
+    if surface.count_entities_filtered({type = ROLLING_STOCK, area = area, limit = 1}) > 0 then
+      return
+    end
+  end
+  local created = surface.create_entity({
+    name = TRAIN_BLOCK, position = {c.x + spec.depart, c.y + BARRIER_Y},
+    force = record.entity.force, create_build_effect_smoke = false
+  })
+  if created then
+    created.destructible = false
+    record.train_block = created
+  end
+end
+
 -- Places the rails and station for record.railway, adding whatever is missing (after a configuration
 -- change, or a layout from an earlier version: then a train may stand on the rails, so nothing is
 -- removed but a misplaced station).
@@ -414,6 +456,8 @@ local function build(record)
     end
   end
   record.rail_layout = LAYOUT
+  record.train_block = surface.find_entity(TRAIN_BLOCK, {c.x + spec.depart, c.y + BARRIER_Y})
+  sync_train_block(record, record.entry_open == true, record.edge_rail)
   local id = record.unit_number or gate.unit_number
   record.unit_number = id
   station_gates()[id] = record
@@ -736,7 +780,7 @@ local function room(transfer, target, name)
     return last.position.y - spawn_y(target, name) >= half_length(last.name) + half_length(name) - 0.01
   end
   return target.entity.surface.count_entities_filtered({type = ROLLING_STOCK,
-    area = lane_area(target, layout(target).arrive, ARRIVAL_END - 0.5, ARRIVAL_END + 2 * half_length(name) + 0.5), limit = 1}) == 0
+    area = lane_area(target, layout(target).arrive, RAIL_END - 0.5, ARRIVAL_END + 2 * half_length(name) + 0.5), limit = 1}) == 0
 end
 
 -- Whether `car` came out of `record`'s gate less than GUARD_TICKS ago. Guards are kept per gate:
@@ -789,6 +833,22 @@ end
 ---@return boolean?
 local function receiving(target)
   return storage.rail_receiving[target.unit_number or target.entity.unit_number]
+end
+
+-- Index moving stock once per check. A reservation alone must not lower the barrier:
+-- the first carriage is still in limbo for 312 ticks after it leaves the sender.
+---@return table<integer,boolean>?
+local function occupied_lanes()
+  if not storage.rail_transfers[1] then return nil end
+  local lanes_in_use = {}
+  for _, transfer in ipairs(storage.rail_transfers) do
+    if transfer.car and transfer.car.valid then lanes_in_use[transfer.from] = true end
+    if transfer.last and transfer.last.valid then
+      local target = storage.gates[transfer.to]
+      if target and target.railway == "single" then lanes_in_use[transfer.to] = true end
+    end
+  end
+  return lanes_in_use
 end
 
 -- One carriage meeting the veil at lane `dx` of `record`'s gate: the splash animation (16 frames, four
@@ -1001,6 +1061,7 @@ function Railway.check()
   if not next(stations) then
     return
   end
+  local occupied = occupied_lanes()
   for id, record in pairs(stations) do
     local spec = layout(record)
     local rail = spec and record.edge_rail
@@ -1018,8 +1079,9 @@ function Railway.check()
       -- Room behind the partner's veil is not checked: an entity search per gate every check was three
       -- quarters of this sync's cost (measured), and a free exit with no transfer running nearly always
       -- means room. Closed gates skip the partner lookup entirely unless a train is in the block.
+      local incoming = record.railway == "single" and receiving(record)
       local ready = false
-      if record.open then
+      if record.open and not incoming then
         local target = Gate.partner(record)
         if target and target.entity.valid and layout(target) and not receiving(target) then
           -- Also closed while limbo has no parking slot for the train it last had to turn away.
@@ -1035,10 +1097,11 @@ function Railway.check()
           record.entry_open = ready
         end
       end
+      sync_train_block(record, ready or (occupied and occupied[id]) == true, rail)
       if rail.valid and rail.trains_in_block > 0 and record.entity.valid then
         local target = Gate.partner(record)
         -- A receiving veil blocks even reserved automatic trains and handovers from another gate.
-        local linked = not record.receiving and (target and layout(target) and not receiving(target)) == true
+        local linked = not incoming and not record.receiving and (target and layout(target) and not receiving(target)) == true
         local edge_y = record.depart_edge_y
         local filter = record.depart_filter
         if not filter then
@@ -1171,11 +1234,17 @@ end
 ---@param transfer GateTrain
 ---@param target StargateRecord
 ---@param entry GateCar
+---@param obstructed boolean?
 ---@return boolean
-local function release(transfer, target, entry)
+local function release(transfer, target, entry, obstructed)
   local car = entry.car
-  local clone = car.clone({position = spawn_position(target, car.name, transfer.last),
-    surface = target.entity.surface, force = car.force, create_build_effect_smoke = false})
+  local position = spawn_position(target, car.name, transfer.last)
+  -- Clear the barrier on the release tick. If a train drove up to it, use the extra
+  -- northern rail so Factorio cannot couple the two trains at spawn. They meet at speed.
+  if target.railway == "single" and target.train_block then sync_train_block(target, true) end
+  if obstructed then position.y = position.y - (ARRIVAL_END - RAIL_END) end
+  local clone = car.clone({position = position, surface = target.entity.surface, force = car.force,
+    create_build_effect_smoke = false})
   if not clone then
     return false
   end
@@ -1991,7 +2060,9 @@ local function step_out(transfer, target, handed, tick)
   end
   local last = transfer.last
   local arriving = last and last.valid and last.train and math.abs(last.train.speed)
-  local gone = fits and release(transfer, target, entry)
+  local rail = not last and target.railway == "single" and target.edge_rail
+  local obstructed = rail and rail.valid and rail.trains_in_block > 0
+  local gone = fits and release(transfer, target, entry, obstructed)
   if gone then
     transfer.failed_out = nil
     transfer.last_y, transfer.stuck = nil, nil
@@ -2000,7 +2071,9 @@ local function step_out(transfer, target, handed, tick)
       if arriving and transfer.last.train then
         transfer.last.train.speed = arriving * out_sign(transfer.last.train, transfer.last)
       end
-      steer(transfer)
+      -- A tug would bridge the gap and couple both trains. Let move_out drive the
+      -- first carriage into the obstruction before handing control to the schedule.
+      if not obstructed then steer(transfer) end
     end
   elseif fits then
     -- Something else in the way at the partner: tried again next tick, then counted as blocked.

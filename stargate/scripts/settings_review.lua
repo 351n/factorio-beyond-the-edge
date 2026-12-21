@@ -50,8 +50,7 @@ end
 
 -- The gates that one gate per planet would destroy: all but the lowest ID on each surface,
 -- whatever its force, then every construction site and assembling gate beyond that. Each entry is
--- keyed by unit number; sites carry only their entity. In a base game a force that knows one world
--- keeps a second gate there, as Progression.may_build allows it.
+-- keyed by unit number; sites carry only their entity.
 local SITES = {"bte-stargate-construction-site", "bte-stargate-assembling"}
 ---@return GateRemovals
 local function extra_gates()
@@ -74,14 +73,8 @@ local function extra_gates()
       table.insert(by_surface[surface.index], {entity = site, unit_number = site.unit_number})
     end
   end
-  for index, entries in pairs(by_surface) do
-    local first = entries[1].entity
-    local second = entries[2] and entries[2].entity
-    local keep = 1
-    if second and second.force == first.force and Progression.single_world(first.force, game.surfaces[index]) then
-      keep = 2
-    end
-    for i = keep + 1, #entries do
+  for _, entries in pairs(by_surface) do
+    for i = 2, #entries do
       extra[entries[i].unit_number or entries[i].entity.unit_number] = entries[i]
     end
   end

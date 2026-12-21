@@ -32,7 +32,6 @@ end
 function Receiving.start(layout)
   local test = layout({id = "receive", trial = true, pairs = 1, one_way = true})
   storage.receiving_test = test
-  call("set_keep_charged", test.b.unit_number, true)
   test.legs = layout({id = "legs", trial = true, pairs = 1, one_way = true})
   call("set_keep_charged", test.legs.b.unit_number, true)
   local s = test.b.surface
@@ -177,6 +176,11 @@ local function check_legs(pair, t, expect)
         distraction = defines.distraction.none})
     end
   elseif t == 230 then
+    expect("the keep-charged test is still receiving", call("state", id).receiving, "steady")
+    local flow = call("power_flow", id)
+    expect("a receiving gate with keep charged keeps its buffer full", call("charge", id) > 0.99, true)
+    expect("a receiving gate with keep charged draws no upkeep", flow.upkeep, 0)
+    expect("a receiving gate with keep charged covers leakage", flow.leak > 0, true)
     expect("an approaching Spidertron cannot step over the receiving veil", pair.spider.position.y >= 4.5, true)
     pair.spider.destroy()
     if pair.unit then
@@ -232,7 +236,7 @@ function Receiving.tick(expect)
     check_legs(test.legs, t, expect)
     if not test.closed and test.south then
       expect("the receiver cannot send", call("is_open", id), false)
-      expect("the receiving station draws nothing even with keep charged", test.cap.input_flow_limit == 0 and test.cap.power_usage == 0, true)
+      expect("the receiving station draws nothing without keep charged", test.cap.input_flow_limit == 0 and test.cap.power_usage == 0, true)
       test.south.walking_state = {walking = true, direction = defines.direction.north}
       test.north.walking_state = {walking = true, direction = defines.direction.south}
     end
@@ -275,8 +279,8 @@ function Receiving.tick(expect)
     if test.first_at and game.tick - test.first_at == 300 then
       expect("a linked receiver keeps its veil between arrivals", test.veil.valid and call("state", id).receiving, "steady")
       local flow = call("power_flow", id)
-      expect("receiving has no power cost", flow.charging + flow.upkeep + flow.leak, 0)
-      expect("the passive receiver never charged", call("charge", id), 0)
+      expect("receiving without keep charged has no power cost", flow.charging + flow.upkeep + flow.leak, 0)
+      expect("the passive receiver without keep charged never charged", call("charge", id), 0)
       test.last = walker(test.a.surface, 1, 3)
     end
     if test.last and not test.shut and test.last.surface.name == "bte-stargate-limbo" then
@@ -300,7 +304,7 @@ function Receiving.tick(expect)
         expect("the shutdown removes the fade and barrier", not effect(s, "veil-fade-front") and
           s.count_entities_filtered({name = "bte-stargate-receive-block"}) == 0, true)
         expect("the console clears with the veil", call("state", id).console, nil)
-        expect("a released receiver set to keep charged charges again", test.cap.input_flow_limit > 0, true)
+        expect("a released receiver with keep charged stays charged", call("charge", test.legs.b.unit_number) > 0.99, true)
         expect("the held train still needs a powered gate", test.reverse.valid and test.reverse.train.speed == 0, true)
         test.reverse.destroy()
         expect("the receiver kept its own destination", call("state", id).partner, nil)

@@ -72,7 +72,7 @@ local COMPANIONS = {
   "bte-stargate-site-frost", "bte-stargate-thermometer", "bte-stargate-capacitor",
   "bte-stargate-rail", "bte-stargate-rail-hidden", "bte-stargate-station",
   "bte-stargate-exit-signal", "bte-stargate-entry-signal", "bte-stargate-entry-control",
-  "bte-stargate-tug", "bte-stargate-circuit-output", "bte-stargate-console"
+  "bte-stargate-train-block", "bte-stargate-tug", "bte-stargate-circuit-output", "bte-stargate-console"
 }
 local CLONED = {
   {filter = "name", name = SITE},

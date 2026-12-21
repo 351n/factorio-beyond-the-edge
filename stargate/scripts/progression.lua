@@ -1,4 +1,3 @@
-local Destinations = require("scripts.destinations")
 local Progression = {}
 local SPACE_AGE = script.active_mods["space-age"] ~= nil
 local FIRST = "bte-stargate-experimental-gates"
@@ -153,31 +152,10 @@ end
 ---@param entity LuaEntity
 ---@return boolean
 function Progression.may_build(entity)
-  local surface, force = entity.surface, entity.force
-  if Progression.has(force, "multiple-gates") then return true end
-  local existing
-  for _, other in pairs(surface.find_entities_filtered({name = {
-      "bte-stargate-construction-site", "bte-stargate-assembling", "bte-stargate"}, limit = 3})) do
-    if other ~= entity then
-      if SPACE_AGE or existing or other.force ~= force then return false end
-      existing = other
-    end
-  end
-  if not existing then return true end
-  return Progression.single_world(force, surface)
-end
-
--- In a base game where the force knows only this world, it may keep a second gate here: a single-world
--- game needs both ends on one planet, even before the first gate is finished.
----@param force LuaForce
----@param surface LuaSurface
----@return boolean
-function Progression.single_world(force, surface)
-  if SPACE_AGE then return false end
-  for _, world in pairs(Destinations.surfaces(force)) do
-    if world ~= surface and (not prototypes.surface_property["gravity"] or world.get_property("gravity") >= 0.1) then
-      return false
-    end
+  if Progression.has(entity.force, "multiple-gates") then return true end
+  for _, other in pairs(entity.surface.find_entities_filtered({name = {
+      "bte-stargate-construction-site", "bte-stargate-assembling", "bte-stargate"}, limit = 2})) do
+    if other ~= entity then return false end
   end
   return true
 end

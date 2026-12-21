@@ -121,6 +121,7 @@ local Hazards = require("scripts.hazards")
 ---@field arrive_rail LuaEntity?
 ---@field entry_control LuaEntity?
 ---@field exit_signal LuaEntity?
+---@field train_block LuaEntity?
 ---@field veil_light LuaRenderObject?
 ---@field map LuaRenderObject?
 ---@field veil_fx LuaRenderObject[]?
@@ -471,6 +472,9 @@ function Gate.remove_railway(record)
   if record.entry_control and record.entry_control.valid then
     record.entry_control.destroy()
   end
+  if record.train_block and record.train_block.valid then
+    record.train_block.destroy()
+  end
   if storage.station_gates then
     local id = record.unit_number or (record.entity and record.entity.valid and record.entity.unit_number)
     if id then
@@ -478,7 +482,7 @@ function Gate.remove_railway(record)
     end
   end
   record.rails, record.edge_rail, record.arrive_rail, record.arrive_direction, record.station = nil, nil, nil, nil, nil
-  record.rail_signals, record.exit_signal, record.entry_control, record.entry_open = nil, nil, nil, nil
+  record.rail_signals, record.exit_signal, record.entry_control, record.entry_open, record.train_block = nil, nil, nil, nil, nil
   record.depart_filter, record.depart_edge_y = nil, nil
   Routes.invalidate()
 end
@@ -600,8 +604,9 @@ local function collect(id, record, active)
   local spec = power()
   local cap = spec.capacity
   -- A frozen gate (Aquilo, unheated) does not charge at all; its store leaks down.
-  local charging = not record.passive and not record.receiving and not record.ignite_at
-    and ((record.keep_charged and not record.frozen) or record.ready)
+  -- With keep_charged on, a gate holds its own buffer full even while receiving a one-way connection.
+  local charging = (record.keep_charged and not record.frozen)
+    or (not record.passive and not record.receiving and not record.ignite_at and record.ready)
   local load = record.open and spec.upkeep or 0
   local refill = record.open and spec.refill or spec.charge_rate
   local options = OPTIONS
@@ -637,11 +642,16 @@ local function collect(id, record, active)
     return
   end
   store.decay_from = nil
+  local was_idle = record.capacitor_idle
   record.capacitor_idle = nil
   local unit = capacitor(record)
   local requested = store.applied or 0
   local delivered = PowerBank.tick(store, unit, options) * 60
-  if delivered == 0 and not record.open and not Gate.starting(record) and not unit.is_connected_to_electric_network() then
+  -- A sleeping bank's first tick includes the entire idle interval. Start the GUI's
+  -- delivery average with the new request, so idle time does not inflate the ETA.
+  if was_idle then PowerBank.delivered(store) end
+  if delivered == 0 and not record.open and (record.receiving or not Gate.starting(record))
+      and not unit.is_connected_to_electric_network() then
     record.offgrid = true
     if (store.charge or 0) >= 1 then
       store.decay_from = game.tick
@@ -797,6 +807,44 @@ function Gate.power_flow(record)
   flow = {tick = game.tick, upkeep = upkeep, leak = leak, charging = math.max(0, drawn - upkeep - leak)}
   record.flow = flow
   return flow
+end
+
+-- Power state while a closed gate is charging:
+-- "pending" before the first charging tick (or once already full),
+-- "no-surplus" when 0 W arrives, "stalled" when arriving power does not exceed leakage,
+-- or "charging" with net charging watts and, if reachable, estimated seconds to full.
+---@param record StargateRecord
+---@return "pending"|"no-surplus"|"stalled"|"charging", number, number?
+function Gate.charge_state(record)
+  local store = bank(record)
+  local charge = store.charge or 0
+  local cap = capacity()
+  if charge >= cap * FULL or store.received == nil then
+    return "pending", 0, nil
+  end
+  -- A dead grid puts the bank to sleep with `record.offgrid = true` (after `delivered == 0`),
+  -- so check it before the staleness guard.
+  if record.offgrid then
+    return "no-surplus", 0, nil
+  end
+  if not store.direct and (not store.tick or game.tick - store.tick > 2) then
+    return "pending", 0, nil
+  end
+  local flow = Gate.power_flow(record)
+  local drawn = flow.upkeep + flow.leak + flow.charging
+  if drawn <= 0 then
+    return "no-surplus", 0, nil
+  end
+  if flow.charging <= 0 then
+    -- The tooltip counts only the part of the leak paid for by the network.
+    return "stalled", PowerBank.leak(charge), nil
+  end
+  -- At constant input the net rate falls as the store fills (dE/dt = drawn - kE).
+  -- A weak grid can charge an empty bank yet never cover the leak of a full one.
+  local final_rate = drawn - PowerBank.leak(cap)
+  if final_rate <= 0 then return "charging", flow.charging, nil end
+  local eta = math.ceil(math.log(flow.charging / final_rate) / PowerBank.LEAK_PER_SECOND)
+  return "charging", flow.charging, eta
 end
 
 -- The store's fill, 0 to 1.
@@ -1173,13 +1221,15 @@ local function apply(record, quick, now)
   -- Unlit while no power reaches a closed gate: it stands off the grid, or it is charging and the
   -- network delivered nothing on its last tick. Before its first tick (received nil) it is not judged.
   local offgrid = false
-  if not frozen and not steady and not starting then
+  -- A lit receiver can still have a sleeping bank. Only wake it when generation
+  -- actually returns, even though its lamps ignore the state of the grid.
+  if not frozen and (not steady and not starting or record.receiving and record.keep_charged and was_offgrid) then
     local unit = record.capacitor
     offgrid = not (unit and unit.valid and unit.is_connected_to_electric_network())
   end
   record.offgrid = offgrid
-  if record.receiving and not was_receiving then
-    -- Stop even a direct keep-charged draw on the admission tick. Only passive leakage remains.
+  if record.receiving and not was_receiving and not (record.keep_charged and not frozen) then
+    -- Stop any draw that is not keeping the buffer charged. Only passive leakage remains.
     collect(record.unit_number, record, active_gates())
     PowerBank.delivered(store)
     record.flow = nil
@@ -1263,7 +1313,7 @@ function Gate.end_receive(id)
 end
 
 -- A one-way receiver opens with its sender, as the films show both ends of a wormhole forming at
--- once, and keeps its receive-only veil until the link shuts down (stop_end). It draws no power.
+-- once, and keeps its receive-only veil until the link shuts down (stop_end). It pays no upkeep.
 ---@param sender StargateRecord
 ---@param receiver StargateRecord
 ---@param now integer
@@ -1433,6 +1483,33 @@ function Gate.opening_ticks()
 end
 
 ---@param record StargateRecord
+---@return boolean
+local function disconnected(record)
+  local unit = record.capacitor
+  -- `electric_network_id` distinguishes no pole at all from a connected grid with no generation;
+  -- `is_connected_to_electric_network()` returns false in both cases for a secondary-input EEI.
+  return unit ~= nil and unit.valid and unit.electric_network_id == nil
+end
+
+---@param sender StargateRecord
+---@param other_sender StargateRecord?
+---@return boolean
+local function can_ignite(sender, other_sender)
+  return not sender.receiving and Gate.charge(sender) >= FULL
+    and (not other_sender or not other_sender.receiving and Gate.charge(other_sender) >= FULL)
+end
+
+-- A disconnected sender can spend its reserve immediately, but cannot replace
+-- leakage while waiting for the other bank. Connected grids may recover together.
+---@param sender StargateRecord
+---@param other_sender StargateRecord?
+---@return StargateRecord?
+function Gate.power_blocker(sender, other_sender)
+  local missing = disconnected(sender) and sender or other_sender and disconnected(other_sender) and other_sender
+  if missing and not can_ignite(sender, other_sender) then return missing end
+end
+
+---@param record StargateRecord
 ---@return string?
 function Gate.blocked(record)
   local other = partner_of(record)
@@ -1446,6 +1523,7 @@ function Gate.blocked(record)
   if record.stop or other.stop then return "status-circuit" end
   if record.duplex and not Progression.has(record.entity.force, "duplex") then return "need-duplex" end
   if record.entity.frozen or record.duplex and other.entity.frozen then return "status-frozen" end
+  if Gate.power_blocker(record, record.duplex and other or nil) then return "status-no-power" end
   if Gate.cooldown(record) > 0 or record.duplex and Gate.cooldown(other) > 0 then return "cooling" end
 end
 
@@ -1519,8 +1597,11 @@ function Gate.set_enabled(record, enabled)
   local other = partner_of(record)
   -- Gate.blocked already checked the selected destination.
   ---@cast other -nil
-  connect(record, other)
-  if other.passive then
+  local link = connect(record, other)
+  -- Gate.blocked only admits disconnected senders that can ignite now. Start on
+  -- this tick before another tick of leakage takes either bank below FULL.
+  if disconnected(record) or link.duplex and disconnected(other) then link.ignition = game.tick end
+  if other.passive and not other.keep_charged then
     -- Stop an idle direct draw immediately, even if no object will cross for minutes.
     collect(other.unit_number, other, active_gates())
     PowerBank.delivered(bank(other))
@@ -1555,8 +1636,7 @@ local function advance_link(link, now)
     if not link.duplex then engage_receiver(a, b, now) end
     return
   end
-  if not link.ignition and not a.receiving and Gate.charge(a) >= FULL
-      and (not link.duplex or not b.receiving and Gate.charge(b) >= FULL) then
+  if not link.ignition and can_ignite(a, link.duplex and b or nil) then
     link.ignition = now
   end
   apply(a, true, now)

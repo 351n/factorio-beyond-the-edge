@@ -65,7 +65,8 @@ end
 ---@param b LuaEntity
 local function connect(a, b)
   assert(remote.call("bte-stargate-test", "pair", a.unit_number, b.unit_number))
-  assert(remote.call("bte-stargate-test", "set_enabled", a.unit_number, true))
+  local ok, reason = remote.call("bte-stargate-test", "set_enabled", a.unit_number, true)
+  assert(ok, "Gate activation failed: " .. serpent.line(reason))
 end
 
 ---@param s LuaSurface
@@ -370,7 +371,7 @@ end
 local function two_track()
   local r_home, r_away = lab("bte-ltn-rhd-home"), lab("bte-ltn-rhd-away")
   local r1 = gate(r_home, 22, "right", "LTN gate R1")
-  power(r_home, 54)
+  power(r_home, 22)
   local r2 = gate(r_home, 0, "right", "LTN gate R2")
   power(r_home, 0)
   local up_home = rhd_loop(r_home, 0, 281)
@@ -383,7 +384,7 @@ local function two_track()
   r_home.create_entity({name = "rail-signal", position = {up_home + 1.5, 221}, direction = south, force = "player"})
 
   local s1 = gate(r_away, 22, "right", "LTN gate S1")
-  power(r_away, 54)
+  power(r_away, 22)
   local s2 = gate(r_away, 0, "right", "LTN gate S2")
   power(r_away, 0)
   rhd_loop(r_away, 0, 261)
@@ -430,10 +431,10 @@ end
 local function broken_rail()
   local case = advanced("broken rail", "cut ", "uranium-ore", 64)
   local d2 = gate(case.home, 24, "single", "LTN gate cut D2")
-  power(case.home, 56)
+  power(case.home, 24)
   local away = game.surfaces[case.surfaces[2]]
   local e2 = gate(away, 24, "single", "LTN gate cut E2")
-  power(away, 56)
+  power(away, 24)
   connect(d2, e2)
   case.home.find_entity("straight-rail", {1, 51}).destroy()
   case.repair_at = 2200

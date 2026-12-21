@@ -43,13 +43,13 @@ The Stargate suites run [LuaLS](../../docs/dev/lua-static-checking.md) before st
 - A gate snaps to even coordinates, a rail to odd ones.
 
 **Gates and power**
-- On Fulgora the force's recorded scrap total stays locked at 9,999 and grants the construction kit at 10,000. The base game permits a second site on the force's only world. Construction sites block rivals. A gate ID is never reused.
+- On Fulgora the force's recorded scrap total stays locked at 9,999 and grants the construction kit at 10,000. A second site is blocked without Multiple gates per surface research. Construction sites block rivals. A gate ID is never reused.
 - Paired and station gates from `0.1.0` unlock their technologies automatically on rebuild.
 - Gates pair immediately. They reject changes during activation and outstanding transfers. Any number of gates can select the same destination; a busy one waits until it is free. Gates unpair when a partner dies or changes force. Research carries over on force merges.
 - A real combinator selects a destination with `G`. A pulse starts the connection. A stop wins over a held start. After cooldown the held start opens the newly addressed gate. Readbacks cover energy, active state, elapsed time, remaining time, and time since the last crossing.
 - Both gates retain the last shutdown reason. Check circuit deactivation after re-pairing, manual deactivation after 90 seconds, a timeout across a rebuild, and power loss at either end.
 - Headless runs have no audio. The opening probe checks that the machine stays in `working` status on every tick from charging through the open veil. A precharged gate must work during discharge. A disengaged gate must stay disabled while topping up.
-- `receiving.lua` checks the one-way receiver at ticks 59, 60, 252, 311, and 312. Overlapping trips share one opening and veil. The receiver draws nothing even between trips. The fade starts `180` ticks after the last arrival.
+- `receiving.lua` checks the one-way receiver at ticks 59, 60, 252, 311, and 312. Overlapping trips share one opening and veil. Without `keep_charged`, the receiver draws nothing even between trips. With `keep_charged`, it keeps its own buffer full with zero upkeep draw. The fade starts `180` ticks after the last arrival.
 - Nothing is destroyed at ignition. At tick 64, when the column reaches full length, the burst destroys a character, a car with its driver, and a wagon. The rear strip and station survive. Then walkers approach both sides of the barrier. Neither can enter. A train already past the signal stays held through shutdown.
 - A Spidertron on autopilot and a pentapod approach a second receiving gate from opposite sides. They cannot step across the veil. A new trip during the fade restarts formation with one barrier. The Spidertron can cross after shutdown.
 - Emergency landing searches skip chunks that are all water and respect the edges of bounded surfaces.
@@ -129,10 +129,14 @@ Ordinary trains with permanent and temporary gate stops take the open two-way co
 - A one-way connection closed while its veils form stops the receiver forming, cancels the burst's strike, and releases the people it held. A held passenger leaves its vehicle like a driver.
 - With red and green wired, the gate reads its own published signals once. A reading keeps the quality chosen for its signal. A 0.1 condition on `signal-anything` is not migrated.
 - A dialer that leaves a double-track destination returns to one-way, and pairing never turns on two-way travel that the map settings forbid.
-- The review lists an unpaired two-way gate as a change, and one gate per planet removes extra construction sites. In the base game a force that knows one world keeps its second gate.
+- The review lists an unpaired two-way gate as a change, and one gate per planet removes extra construction sites. A single-world force without research cannot place a second gate.
 - A cloned gate leaves no stray console. For an unselected station, the dispatcher graph picks the lowest-ID two-way station gate that selected it, ignoring foot gates and one-way stations. A construction site's ghost on an occupied planet is removed when placed.
+- A manual locomotive stops before a closed gate without damage. At a single-track receiver another locomotive stops before the ring during transit. The barrier lifts at tick 312. The arriving locomotive emerges with its driver seated, hits the obstruction, and is wrecked in the ring. The collision leaves no transfer pending.
+- An automatic train pushed by a rear locomotive also emerges on time. Its leading wagon stays separate from the obstructing train. No tug remains after impact.
+- A disconnected sender needs every sending bank full. Two connected gates can wait for either grid to recover. A receiver with `keep_charged` sleeps without power and resumes charging when generation returns.
+- A weak supply cannot cover the test bank's leakage at half charge. The window reports the entire leak. The same supply charges an empty bank without an estimate of time to full charge.
 
-The graphics run (`BTE_RIDER_TEST=1`) covers the GUI entries: a double-track gate waiting for its downgrade opens without an error, and a setting changed at once ticks its box in an open review.
+The graphics run (`BTE_RIDER_TEST=1`) checks the status and Activate button on a full disconnected sender. A double-track gate waiting for its downgrade opens without an error. A setting changed at once ticks its box in an open review.
 
 ## Logistic train layouts
 
@@ -220,7 +224,7 @@ Run `npm --prefix tools/html-emulator test` for event timing, replay, and train 
 3. Select **One track** and 12 carriages. Try **Train outgoing** and **Train incoming** at 18 and 60 tiles/s. Listen for one whoosh per carriage and continuous bubbling without a jump in volume after the first second. Check the [speed adjustment](railway.md#crossing-sounds) in both directions.
 4. Press **Shut down**. The hum stops at once. The hiss ends with the veil after 1 s. The quiet echo lasts another second.
 
-In Factorio, compare an activating gate charging from empty with an idle gate set to **Keep charged while idle**. Only the first should hum. Activate the second once it is full and listen for the hum at discharge. Keep the camera at the same distance from each gate when comparing [playback levels](architecture.md#gate-sounds).
+In Factorio, compare an activating gate charging from empty with an idle gate set to **Keep buffer charged**. Only the first should hum. Activate the second once it is full and listen for the hum at discharge. Keep the camera at the same distance from each gate when comparing [playback levels](architecture.md#gate-sounds).
 
 ## Seeing what is drawn
 
