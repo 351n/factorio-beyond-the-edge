@@ -11,6 +11,9 @@ export type GateState = "closed" | "frozen" | "charging" | "discharging" | "acti
 /** Track layout through the gate: none, one shared lane, or separate departure and arrival lanes. */
 export type Rails = "off" | "single" | "double";
 
+/** The gate's role while linked: one-way out, one-way in, or both ways. */
+export type Direction = "sending" | "receiving" | "duplex";
+
 /** Who walks or drives through; sets the crossing sound. */
 export type Traveller = "person" | "vehicle";
 
@@ -39,6 +42,8 @@ export interface TransferPose {
   walk: number;
   /** Set while he runs out of the paired gate, facing the camera; otherwise he faces the gate. */
   south?: boolean;
+  /** Set once the view stands for the paired gate, where he arrives. */
+  arriving?: boolean;
   /** The glow the shape of the traveller (scripts/transfer.lua), while it crosses. */
   glow?: LightOptions;
   /** The flash as the traveller vanishes or appears. */

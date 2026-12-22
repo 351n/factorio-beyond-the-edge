@@ -6,7 +6,7 @@
 /** @import { Bounds, Model, Rgb, Sheet, SheetMeta, SheetOptions, SoundHandle } from "../common/types.ts" */
 /** @import { Painter } from "../common/painter.js" */
 /** @import { Action, Choice, Slider, Toggle } from "../common/ui.js" */
-/** @import { BurstJson, Carriage, GateLook, GateState, Phase, Rails, Traveller } from "./types.ts" */
+/** @import { BurstJson, Carriage, Direction, GateLook, GateState, Phase, Rails, Traveller } from "./types.ts" */
 /** @import { Texture } from "pixi.js" */
 /** @import { Arc, Burst } from "./model.js" */
 import { REPO, loadFloor, loadModel, loadSprites, loadTexture, makeSheet, params, request } from "../common/assets.js";
@@ -14,8 +14,8 @@ import { SoundBank } from "../common/audio.js";
 import { frameAt, parseVariant, seeded } from "../common/math.js";
 import { rgbNumber } from "../common/painter.js";
 import { startEmulator } from "../common/shell.js";
-import { CHAIN, CONSOLE, LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, arcLight, buildView, createModel, gateLook, isComplete, isHumming,
-  setGate, setPhase, startBuild, startTrain, startTransfer, status, trainLanes, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
+import { CHAIN, CONSOLE, LAMP, PROTOTYPES, SCRIPTS, SHEET_DATA, TRAIN, VEIL_DY, VEIL_FPS, activate, arcLight, buildView, consoleState, createModel, gateLook, isComplete, isHumming,
+  setDirection, setGate, setPhase, startBuild, startTrain, startTransfer, status, trainLanes, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 const TILE = 64;
 /**
@@ -150,7 +150,7 @@ const SPRITES = /** @type {const} */ (["locomotive-north", "locomotive-south", "
   "tank-north", "tank-south", "rail", "tesla-chain"]);
 /** @type {Record<typeof SPRITES[number], Sheet>} */
 let sprites;
-/** @type {{ phase: Choice<Phase>, build: Action, gate: Choice<GateState>, direction: Choice<"none" | "sending" | "receiving" | "duplex">,
+/** @type {{ phase: Choice<Phase>, build: Action, gate: Choice<GateState>, direction: Choice<Direction>,
  *   travel: Record<"transfer" | "drive" | "trainIn" | "trainOut", Action>, rails: Choice<Rails>, trainSpeed: Slider, trainCars: Slider,
  *   night: Toggle, grass: Toggle, shadow: Toggle, lights: Toggle, red: Toggle }} */
 let ui;
@@ -294,8 +294,8 @@ function drawScene(painter) {
   // the lower pair hidden under two tracks (loadLamps).
   lamps(["glow-lights", ...LANE_PIECES[rails || "off"].map((piece) => `lamps-${piece}`)], rails === "double" ? "locks-upper" : "glow-locks");
   // As the game: while linked, the console's screens show the gate's direction over their lamps.
-  const direction = ui.direction.value;
-  if (complete && !frozen && direction !== "none") sheet(painter, model, "console", 0, { tint: CONSOLE[direction] });
+  const direction = consoleState(state);
+  if (direction) sheet(painter, model, "console", 0, { tint: CONSOLE[direction] });
   if (complete) veilPart(painter, "back", look, t);
   const pose = transferPose(state);
   if (pose && pose.alpha > 0) traveller(painter, 0, pose.y, pose.alpha, pose.south ?? false);
@@ -382,13 +382,15 @@ void startEmulator({
       options: [{ value: "closed", label: "Closed" }, { value: "frozen", label: "Frozen" }, { value: "activating", label: "Activate", title: "Plays the opening; press again to replay" },
         { value: "active", label: "Active" }, { value: "closing", label: "Shut down" }],
       value: state.gate,
-      // Activate charges the bank with arcs, discharges, then plays the opening, as the game.
+      // Activate charges the bank with arcs, discharges, then plays the opening, as the game. A
+      // receiving gate only plays the opening.
       onChange: (value) => {
         if (value === "activating") {
           transition?.stop();
           transition = null;
         }
-        setGate(state, value === "activating" ? "charging" : value);
+        if (value === "activating") activate(state);
+        else setGate(state, value);
         refresh();
       }
     });
@@ -415,10 +417,10 @@ void startEmulator({
     const trainCars = station.slider({ label: "Carriages", min: 1, max: 12, step: 1, value: state.trainCars, onChange: (v) => { state.trainCars = v; } });
     const link = panel.section("Link");
     const direction = link.choice({
-      label: "Console",
-      options: [{ value: "none", label: "Idle" }, { value: "sending", label: "Sending" }, { value: "receiving", label: "Receiving" },
-        { value: "duplex", label: "Two-way" }],
-      value: "none",
+      label: "Direction",
+      options: [{ value: "sending", label: "Sending" }, { value: "receiving", label: "Receiving" }, { value: "duplex", label: "Two-way" }],
+      value: state.direction,
+      onChange: (value) => { setDirection(state, value); refresh(); }
     });
     const scene = panel.section("Scene");
     ui = { phase, build, gate, direction, travel, rails, trainSpeed, trainCars,
@@ -431,7 +433,7 @@ void startEmulator({
   },
 
   start() {
-    if (params.has("activate")) setGate(state, "charging");
+    if (params.has("activate")) activate(state);
     if (params.has("kawoosh")) setGate(state, "activating");
   },
 
@@ -456,7 +458,7 @@ void startEmulator({
       show(variant, index) {
         const { name, flags } = parseVariant(variant);
         const rails = flags.has("double") ? "double" : flags.has("single") ? "single" : state.rails;
-        state = Object.assign(createModel(state.burst), { random: seeded(1), rails });
+        state = Object.assign(createModel(state.burst), { random: seeded(1), rails, direction: state.direction });
         if (flags.has("night")) ui.night.value = true;
         // `unlit` turns the lamps off, to compare the veil across a change of lamp colour.
         ui.lights.value = !flags.has("unlit");

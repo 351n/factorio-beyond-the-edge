@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seeded } from "../common/math.js";
 import kawoosh from "./kawoosh.json" with { type: "json" };
-import { ARRIVE_AT, CHARGE_SECONDS, CLOSING_SECONDS, DISCHARGE_SECONDS, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildView, closingAlpha, createModel, gateLook, setGate,
-  isHumming, setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
+import { ARRIVE_AT, CHARGE_SECONDS, CLOSING_SECONDS, DISCHARGE_SECONDS, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, activate, buildView, closingAlpha, consoleState, createModel, gateLook, setGate,
+  isHumming, setDirection, setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 /** @returns {import("./model.js").Burst} */
 const burst = () => ({ frameCount: kawoosh.sheet.frame_count, fps: kawoosh.fps, veilAlpha: kawoosh.veilAlpha });
@@ -67,6 +67,51 @@ test("replaying activation from an open gate does not mix in the shutdown sound"
   run(state, 2.1);
   assert.ok(isHumming(state));
   assert.equal(drain(state).includes("stargate-close.ogg"), false);
+});
+
+test("the console shows the direction from activation until the link ends", () => {
+  for (const direction of /** @type {const} */ (["sending", "receiving", "duplex"])) {
+    const state = model();
+    setDirection(state, direction);
+    assert.equal(consoleState(state), null, "closed");
+    activate(state);
+    assert.equal(consoleState(state), direction);
+    setGate(state, "active");
+    assert.equal(consoleState(state), direction);
+    setGate(state, "closing");
+    assert.equal(consoleState(state), direction === "receiving" ? "receiving" : null, "only a receiving veil outlasts its link");
+    setGate(state, "frozen");
+    assert.equal(consoleState(state), null, "frozen");
+  }
+});
+
+test("a receiving gate opens without charging or strikes", () => {
+  const state = model();
+  setDirection(state, "receiving");
+  activate(state);
+  assert.equal(state.gate, "activating");
+  run(state, 1);
+  assert.deepEqual(drain(state), ["stargate-open.ogg"]);
+  setDirection(state, "sending");
+  activate(state);
+  assert.equal(state.gate, "charging");
+  setDirection(state, "receiving");
+  assert.equal(state.gate, "activating", "switching while charging opens at once");
+});
+
+test("a one-way crossing shows the sending gate, then the receiving gate", () => {
+  /** @param {import("./types.ts").Direction} direction */
+  const seen = (direction) => {
+    const state = model();
+    setDirection(state, direction);
+    setGate(state, "active");
+    startTransfer(state);
+    const shown = new Set();
+    while (state.transfer) { shown.add(consoleState(state)); update(state, state.time + 1 / 60); }
+    return [...shown];
+  };
+  assert.deepEqual(seen("sending"), ["sending", "receiving"]);
+  assert.deepEqual(seen("duplex"), ["duplex"]);
 });
 
 test("only the mist forms behind the crest, then the veil takes over during recoil", () => {

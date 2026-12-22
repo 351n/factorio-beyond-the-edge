@@ -3,7 +3,7 @@
 // constants from game-data.json. The opening uses the burst timing from kawoosh.json.
 // Time is in game seconds. No DOM or Pixi here: tests run it in Node.
 /** @import { LightOptions, Rgb, SoundEvent } from "../common/types.ts" */
-/** @import { Carriage, GateLook, GateState, Phase, Rails, Train, Transfer, TransferPose, Traveller, TravellerSplash } from "./types.ts" */
+/** @import { Carriage, Direction, GateLook, GateState, Phase, Rails, Train, Transfer, TransferPose, Traveller, TravellerSplash } from "./types.ts" */
 import { rgb, sheetData } from "../common/game-data.js";
 import { frameAt, smoothstep } from "../common/math.js";
 import data from "./game-data.json" with { type: "json" };
@@ -24,7 +24,7 @@ export const STAGES = /** @type {const} */ (["site", "stage1", "stage2", "stage3
 export const LAMP = { cyan: rgb(SCRIPTS.entities.LAMP_TINTS.cyan.map((v) => v / 255), "cyan"), red: rgb(SCRIPTS.entities.LAMP_TINTS.red.map((v) => v / 255), "red"),
   yellow: rgb(SCRIPTS.entities.LAMP_TINTS.yellow.map((v) => v / 255), "yellow") };
 /** The console's colour by the gate's direction while linked (gate.lua CONSOLE_TINTS). */
-/** @type {Record<"sending" | "receiving" | "duplex", Rgb>} */
+/** @type {Record<Direction, Rgb>} */
 export const CONSOLE = { sending: rgb(G.CONSOLE_TINTS.sending, "sending"), receiving: rgb(G.CONSOLE_TINTS.receiving, "receiving"),
   duplex: rgb(G.CONSOLE_TINTS.duplex, "duplex") };
 /** The opening's veil loop and shutdown: frames per second. */
@@ -102,6 +102,7 @@ export function createModel(burst) {
     /** @type {Transfer | null} */ transfer: null,
     /** @type {Train | null} */ train: null,
     /** @type {Rails} */ rails: "off",
+    /** @type {Direction} */ direction: "sending",
     /** @type {Traveller} */ traveller: "person",
     /** Tiles a second; the game's default SPEED is 0.3 tiles a tick. */
     trainSpeed: RW.SPEED * 60,
@@ -234,6 +235,38 @@ export function setGate(state, gate, at = state.time) {
   if (gate === "active" && state.gate !== "active") state.veilSince = at;
   state.gate = gate;
   state.gateSince = at;
+}
+
+/**
+ * Opens the gate as the game does: a receiving gate forms its veil with the sender's, without
+ * charging or discharging its own bank (gate.lua engage_receiver).
+ * @param {State} state
+ */
+export function activate(state) {
+  setGate(state, state.direction === "receiving" ? "activating" : "charging");
+}
+
+/** @param {State} state @param {Direction} direction */
+export function setDirection(state, direction) {
+  state.direction = direction;
+  if (direction === "receiving" && (state.gate === "charging" || state.gate === "discharging")) activate(state);
+}
+
+/**
+ * What the console shows (gate.lua console_state): the gate's direction from activation until the link
+ * ends, and through the fade of a receiving veil. On a one-way link the view stands for the sending
+ * gate while something leaves and for the receiving gate while it arrives.
+ * @param {State} state
+ * @returns {Direction | null}
+ */
+export function consoleState(state) {
+  if (!isComplete(state) || state.gate === "closed" || state.gate === "frozen") return null;
+  if (state.gate === "closing") return state.direction === "receiving" ? "receiving" : null;
+  if (state.direction === "duplex" || !isOpen(state.gate)) return state.direction;
+  const pose = transferPose(state);
+  if (pose) return pose.arriving ? "receiving" : "sending";
+  if (state.train && state.rails !== "off") return state.train.only === "out" ? "receiving" : "sending";
+  return state.direction;
 }
 
 /** @param {State} state @param {Phase} phase */
@@ -393,11 +426,11 @@ export function transferPose(state) {
   // Arrival at the partner: the glow shines where he will step out.
   const arrived = after - TRIP_SECONDS;
   if (arrived < 0) {
-    return { y: RING_Z, alpha: 0, walk: 0, glow: glow(state, RING_Z + ARRIVE_AT, null), label: "Arriving at the paired gate…" };
+    return { y: RING_Z, alpha: 0, walk: 0, arriving: true, glow: glow(state, RING_Z + ARRIVE_AT, null), label: "Arriving at the paired gate…" };
   }
   const run = arrived * RUN_SPEED;
   const out = RING_Z + ARRIVE_AT + Math.min(run, T.EXIT_DISTANCE);
-  return { y: out, alpha: 1, walk: run < T.EXIT_DISTANCE ? t * 5 : 0, south: true, glow: glow(state, out, arrived * 60),
+  return { y: out, alpha: 1, walk: run < T.EXIT_DISTANCE ? t * 5 : 0, south: true, arriving: true, glow: glow(state, out, arrived * 60),
     splash: travellerSplash(state, RING_Z + ARRIVE_AT, arrived * 60),
     label: "Arrived: runs out of the paired gate" };
 }
@@ -525,5 +558,5 @@ export function status(state) {
   const fill = Math.round(chargeFill(state) * 100);
   return { frozen: "Frozen: unheated on Aquilo", closed: "Closed: unpaired, off, or unpowered", charging: `Charging: ${fill}%`,
     discharging: "Activating: discharging capacitors", activating: "Activating: forming the veil",
-    active: "Open: 1 GW, walk through to travel", closing: "Shutting down…" }[state.gate];
+    active: state.direction === "receiving" ? "Open: receiving, uses no power" : "Open: 1 GW, walk through to travel", closing: "Shutting down…" }[state.gate];
 }
