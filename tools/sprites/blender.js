@@ -80,6 +80,7 @@ export function createBlenderBridge({ THREE, scene, meshes, sun, sky, W, H, half
         emissiveMap: textureId(material.emissiveMap),
         alphaMap: textureId(material.alphaMap),
         frost: frost ? Number(frost[1]) : null,
+        wear: material.userData.wear ?? null,
         clip: planes(material)
       });
     }

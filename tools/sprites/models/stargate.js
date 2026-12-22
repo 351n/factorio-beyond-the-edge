@@ -15,7 +15,7 @@ function tagged(source, tag, clip = null) {
   // Three's clone does not copy shader hooks. Both the WebGL frost shader and the Cycles
   // material exporter identify frost through these hooks.
   if (!cache.has(tag)) cache.set(tag, Object.assign(source.clone(), {
-    userData: {tag}, clippingPlanes: clip,
+    userData: {tag, ...(source.userData.wear && {wear: source.userData.wear})}, clippingPlanes: clip,
     onBeforeCompile: source.onBeforeCompile, customProgramCacheKey: source.customProgramCacheKey
   }));
   return cache.get(tag);

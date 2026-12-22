@@ -6,7 +6,7 @@
 # WebGL canvas, tone mapped with three.js's ACES curve so the pictures sit beside the WebGL glow
 # layers as the old ones did. Materials are rebuilt from the three.js ones: colour, roughness,
 # metalness, bump, emissive and alpha maps, clipping planes, front-side culling, and lib/frost.js's
-# frost, as shader nodes. Occluded passes draw their occluders as holdouts; the shadow pass catches
+# frost, as shader nodes, plus the weathering of materials that ask for it (weather()). Occluded passes draw their occluders as holdouts; the shadow pass catches
 # the sun's shadow alone on a ground plane.
 import base64
 import json
@@ -180,6 +180,98 @@ def frost_noise(t, position, scale):
     return n.outputs[0]
 
 
+def weather(t, wear, base, roughness, metalness):
+    """Ages a material the way vanilla buildings are painted: paint chipped to steel, rust, brown grime
+    in crevices, runs down the walls, and edges rubbed bright. Everything is read from the shape
+    itself (edges from a bevel normal, crevices from ambient occlusion) and world-space noise, so no
+    geometry changes. `wear` is a material's `userData.wear` (lib/stargate-parts.js). Returns the
+    colour, roughness, and metalness, and the normal with its hard edges eased."""
+    geometry = t.node("ShaderNodeNewGeometry")
+    position, normal = geometry.outputs["Position"], geometry.outputs["Normal"]
+    axes = t.node("ShaderNodeSeparateXYZ")
+    t.link(normal, axes.inputs[0])
+    facing_up = t.smoothstep(0.35, 0.9, axes.outputs["Z"])
+    wall = t.math("SUBTRACT", 1.0, t.smoothstep(0.3, 0.8, t.math("ABSOLUTE", axes.outputs["Z"])))
+
+    def noise(stretch, detail, offset=0.0):
+        n = t.node("ShaderNodeTexNoise", noise_dimensions="3D")
+        n.inputs["Scale"].default_value = 1.0
+        n.inputs["Detail"].default_value = detail
+        n.inputs["Roughness"].default_value = 0.6
+        t.link(t.vmath("ADD", t.vmath("MULTIPLY", position, stretch), (offset, offset * 1.7, offset * 0.6)), n.inputs["Vector"])
+        return n.outputs[0]
+
+    broad = noise((1.3, 1.3, 1.3), 5, wear.get("seed", 0))
+    patchy = noise((4.5, 4.5, 4.5), 6, 11 + wear.get("seed", 0))
+    fine = noise((19, 19, 19), 4, 23)
+    runs = noise((10, 10, 0.9), 4, 37 + wear.get("seed", 0))
+
+    bevel = t.node("ShaderNodeBevel", samples=4)
+    bevel.inputs["Radius"].default_value = wear.get("bevel", 0.035)
+    eased = bevel.outputs[0]
+    edge = t.smoothstep(0.015, 0.2, t.math("SUBTRACT", 1.0, t.vmath("DOT_PRODUCT", eased, normal)))
+    occlusion = t.node("ShaderNodeAmbientOcclusion", samples=4)
+    occlusion.inputs["Distance"].default_value = 0.4
+    crevice = t.math("SUBTRACT", 1.0, occlusion.outputs["AO"])
+
+    def add(*terms):
+        total = None
+        for value, weight in terms:
+            term = t.math("MULTIPLY", value, weight) if weight != 1 else value
+            total = term if total is None else t.math("ADD", total, term)
+        return total
+
+    def coat(mask, color, rough, metal):
+        nonlocal base, roughness, metalness
+        base = t.mix(mask, base, color, "VECTOR")
+        roughness = t.mix(mask, roughness, rough)
+        metalness = t.mix(mask, metalness, metal)
+
+    # Uneven tone: sun-bleached and sooty areas, and separate castings where the part is built of them.
+    base = t.vmath("SCALE", base, scale=t.math("ADD", 0.55, t.math("MULTIPLY", broad, 0.9)))
+    if wear.get("segments"):
+        axis_height, count, amount = wear["segments"]
+        at = t.node("ShaderNodeSeparateXYZ")
+        t.link(position, at.inputs[0])
+        angle = t.math("ARCTAN2", t.math("SUBTRACT", at.outputs["Z"], axis_height), at.outputs["X"])
+        index = t.math("FLOOR", t.math("MULTIPLY", t.math("ADD", angle, 2 * math.pi), count / (2 * math.pi)))
+        pick = t.node("ShaderNodeTexWhiteNoise", noise_dimensions="1D")
+        # atan2 jumps by a whole turn at the west side; the same casting must get the same number.
+        t.link(t.math("MODULO", index, count), pick.inputs["W"])
+        shade = t.math("ADD", 1.0 - amount / 2, t.math("MULTIPLY", pick.outputs["Value"], amount))
+        base = t.vmath("SCALE", base, scale=shade)
+
+    rust_light, rust_dark = (0.30, 0.115, 0.035), (0.075, 0.03, 0.014)
+    rust_color = t.mix(t.smoothstep(0.35, 0.65, fine), rust_dark, rust_light, "VECTOR")
+    chips = wear.get("chips", 0)
+    if chips:
+        flake = add((patchy, 0.62), (fine, 0.38), (edge, 0.16), (crevice, 0.05))
+        limit = 0.72 - 0.2 * chips
+        coat(t.smoothstep(limit - 0.035, limit, flake), rust_color, 0.85, 0.0)
+        coat(t.smoothstep(limit + 0.01, limit + 0.03, flake), wear.get("under", (0.085, 0.078, 0.07)), 0.5, 0.6)
+    rust = wear.get("rust", 0)
+    if rust:
+        bloom = add((patchy, 0.55), (broad, 0.25), (fine, 0.2), (crevice, 0.14), (t.math("MULTIPLY", wall, runs), 0.12))
+        limit = 0.78 - 0.24 * rust
+        coat(t.math("MULTIPLY", t.smoothstep(limit, limit + 0.1, bloom), 0.85), rust_color, 0.9, 0.0)
+        streaks = t.math("MULTIPLY", wall, t.smoothstep(0.55, 0.72, runs))
+        coat(t.math("MULTIPLY", streaks, 0.55 * rust), (0.13, 0.055, 0.022), 0.85, 0.0)
+    grime = wear.get("grime", 0)
+    if grime:
+        dirt = add((t.smoothstep(0.12, 0.62, crevice), 0.85), (t.smoothstep(0.42, 0.72, patchy), 0.32), (t.math("MULTIPLY", wall, t.smoothstep(0.5, 0.75, runs)), 0.35))
+        coat(t.math("MULTIPLY", dirt, grime, clamp=True), (0.03, 0.021, 0.013), 0.8, 0.0)
+    rubbed = wear.get("edge", 0)
+    if rubbed:
+        # Rubbed only where hands and tools reach: broken up by noise, and never down in a crevice.
+        bare = t.math("MULTIPLY", t.smoothstep(0.42, 0.62, add((edge, 0.42), (patchy, 0.5))), t.math("SUBTRACT", 1.0, t.smoothstep(0.2, 0.55, crevice)))
+        coat(t.math("MULTIPLY", bare, rubbed, clamp=True), wear.get("bare", (0.5, 0.45, 0.38)), 0.38, 0.75)
+    dust = wear.get("dust", 0)
+    if dust:
+        settled = t.math("MULTIPLY", facing_up, t.smoothstep(0.38, 0.7, add((broad, 0.6), (fine, 0.4))))
+        coat(t.math("MULTIPLY", settled, dust), (0.20, 0.15, 0.095), 0.95, 0.0)
+    return base, roughness, metalness, eased
+
+
 def texture_node(t, texture_id, uv):
     texture = textures[texture_id]
     n = t.node("ShaderNodeTexImage", interpolation="Linear", extension=texture["wrap"])
@@ -238,6 +330,34 @@ materials = {m["id"]: m for m in scene_data["materials"]}
 bl_materials = {}
 
 
+def frosted(t, amount, base, roughness, metalness):
+    """lib/frost.js, node for node."""
+    geometry = t.node("ShaderNodeNewGeometry")
+    p = geometry.outputs["Position"]
+    nz = t.node("ShaderNodeSeparateXYZ")
+    t.link(geometry.outputs["Normal"], nz.inputs[0])
+    up = t.smoothstep(0.2, 0.9, nz.outputs["Z"])
+    fine = t.math("ADD", t.math("ADD", t.math("MULTIPLY", frost_noise(t, p, 3.0), 0.5), t.math("MULTIPLY", frost_noise(t, p, 8.0), 0.3)), t.math("MULTIPLY", frost_noise(t, p, 22.0), 0.2))
+    if amount > 0.5:
+        cover = t.math("MULTIPLY", t.smoothstep(0.42, 0.6, t.math("ADD", t.math("ADD", fine, amount - 0.5), t.math("MULTIPLY", up, 0.12))), 0.85)
+    else:
+        broad = t.math("ADD", t.math("MULTIPLY", frost_noise(t, p, 0.9), 0.6), t.math("MULTIPLY", frost_noise(t, p, 2.6), 0.4))
+        cover = t.math("ADD", t.math("MULTIPLY", t.smoothstep(0.64, 0.67, t.math("ADD", broad, t.math("MULTIPLY", t.math("SUBTRACT", fine, 0.5), 0.22))), 0.9), 0.1)
+    lum = t.vmath("DOT_PRODUCT", base, (0.3, 0.55, 0.15))
+    lum_rgb = t.node("ShaderNodeCombineXYZ")
+    for k in range(3):
+        t.link(lum, lum_rgb.inputs[k])
+    cold = t.vmath("MULTIPLY", t.mix(0.45, base, lum_rgb.outputs[0], "VECTOR"), (0.9, 1.0, 1.15))
+    if amount > 0.5:
+        cold = t.mix(0.75, cold, (0.24, 0.27, 0.3), "VECTOR")
+    ice_color = (0.2, 0.25, 0.3) if amount > 0.5 else (0.36, 0.43, 0.5)
+    ice = t.vmath("SCALE", t.vmath("MULTIPLY", (1, 1, 1), ice_color), scale=t.math("ADD", 0.9, t.math("MULTIPLY", frost_noise(t, p, 40.0), 0.2)))
+    base = t.mix(cover, cold, ice, "VECTOR")
+    roughness = t.mix(cover, roughness, 0.6)
+    metalness = t.mix(cover, metalness, 0.0)
+    return base, roughness, metalness
+
+
 def lit_material(spec):
     mat = bpy.data.materials.new(spec["id"])
     mat.use_nodes = True
@@ -274,31 +394,17 @@ def lit_material(spec):
         emissive = t.vmath("MULTIPLY", emissive, texture_node(t, spec["emissiveMap"], uv).outputs["Color"])
 
     amount = spec["frost"]
+    ice = (lambda *surface: frosted(t, amount, *surface)) if amount is not None else (lambda *surface: surface)
+    eased = plain = None
+    if spec.get("wear"):
+        # Edges and crevices are traced per shading point, so only what the camera sees pays for them;
+        # light bouncing off the part sees its plain colour (Cycles skips the unused side of a mix).
+        plain = t.node("ShaderNodeBsdfPrincipled")
+        for value, socket in zip(ice(base, roughness, metalness), ("Base Color", "Roughness", "Metallic")):
+            t.link(value, plain.inputs[socket])
+        base, roughness, metalness, eased = weather(t, spec["wear"], base, roughness, metalness)
+    base, roughness, metalness = ice(base, roughness, metalness)
     if amount is not None:
-        # lib/frost.js, node for node.
-        geometry = t.node("ShaderNodeNewGeometry")
-        p = geometry.outputs["Position"]
-        nz = t.node("ShaderNodeSeparateXYZ")
-        t.link(geometry.outputs["Normal"], nz.inputs[0])
-        up = t.smoothstep(0.2, 0.9, nz.outputs["Z"])
-        fine = t.math("ADD", t.math("ADD", t.math("MULTIPLY", frost_noise(t, p, 3.0), 0.5), t.math("MULTIPLY", frost_noise(t, p, 8.0), 0.3)), t.math("MULTIPLY", frost_noise(t, p, 22.0), 0.2))
-        if amount > 0.5:
-            cover = t.math("MULTIPLY", t.smoothstep(0.42, 0.6, t.math("ADD", t.math("ADD", fine, amount - 0.5), t.math("MULTIPLY", up, 0.12))), 0.85)
-        else:
-            broad = t.math("ADD", t.math("MULTIPLY", frost_noise(t, p, 0.9), 0.6), t.math("MULTIPLY", frost_noise(t, p, 2.6), 0.4))
-            cover = t.math("ADD", t.math("MULTIPLY", t.smoothstep(0.64, 0.67, t.math("ADD", broad, t.math("MULTIPLY", t.math("SUBTRACT", fine, 0.5), 0.22))), 0.9), 0.1)
-        lum = t.vmath("DOT_PRODUCT", base, (0.3, 0.55, 0.15))
-        lum_rgb = t.node("ShaderNodeCombineXYZ")
-        for k in range(3):
-            t.link(lum, lum_rgb.inputs[k])
-        cold = t.vmath("MULTIPLY", t.mix(0.45, base, lum_rgb.outputs[0], "VECTOR"), (0.9, 1.0, 1.15))
-        if amount > 0.5:
-            cold = t.mix(0.75, cold, (0.24, 0.27, 0.3), "VECTOR")
-        ice_color = (0.2, 0.25, 0.3) if amount > 0.5 else (0.36, 0.43, 0.5)
-        ice = t.vmath("SCALE", t.vmath("MULTIPLY", (1, 1, 1), ice_color), scale=t.math("ADD", 0.9, t.math("MULTIPLY", frost_noise(t, p, 40.0), 0.2)))
-        base = t.mix(cover, cold, ice, "VECTOR")
-        roughness = t.mix(cover, roughness, 0.6)
-        metalness = t.mix(cover, metalness, 0.0)
         emissive = t.vmath("SCALE", emissive, scale=0.0)
 
     bsdf = t.node("ShaderNodeBsdfPrincipled")
@@ -312,8 +418,19 @@ def lit_material(spec):
         bump.inputs["Strength"].default_value = 1.0
         bump.inputs["Distance"].default_value = spec["bumpScale"] / PIXELS_PER_TILE
         t.link(channel(t, texture_node(t, spec["bumpMap"], uv), 0), bump.inputs["Height"])
+        if eased is not None:
+            t.link(eased, bump.inputs["Normal"])
         t.link(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    finish(t, bsdf.outputs[0], keep, spec["side"], alpha)
+    elif eased is not None:
+        t.link(eased, bsdf.inputs["Normal"])
+    shader = bsdf.outputs[0]
+    if plain is not None:
+        seen = t.node("ShaderNodeMixShader")
+        t.link(t.node("ShaderNodeLightPath").outputs["Is Camera Ray"], seen.inputs[0])
+        t.link(plain.outputs[0], seen.inputs[1])
+        t.link(shader, seen.inputs[2])
+        shader = seen.outputs[0]
+    finish(t, shader, keep, spec["side"], alpha)
     return mat
 
 

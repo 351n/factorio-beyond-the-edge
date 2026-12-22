@@ -17,9 +17,8 @@ The [manual](README.md) and [technical references](docs/) describe the current m
 | # | Item | Asked | Notes |
 | --- | --- | --- | --- |
 | 1 | **Turning inner ring and chevrons** | 10 | The ring turns and the chevrons lock one by one while dialing. Many upvotes on Reddit. Fits circuit dialing and the ancient gates of Homecoming Journey best. One player prefers the current look, without the show's symbols. |
-| 2 | **Rougher look** | 1 | The ring looks too clean for an engineer working from scraps. |
-| 3 | **Entry ramp** | 1 | A ramp in front of the ring, so cars do not drive over the lip. |
-| 4 | **Other orientations** | 3 | Entry from the sides or the top. The current angle relies on the ring hiding wagons while they pass, so other angles do not look right. Low priority. |
+| 2 | **Entry ramp** | 1 | A ramp in front of the ring, so cars do not drive over the lip. |
+| 3 | **Other orientations** | 3 | Entry from the sides or the top. The current angle relies on the ring hiding wagons while they pass, so other angles do not look right. Low priority. |
 
 ## 2. Integrations
 

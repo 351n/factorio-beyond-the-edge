@@ -107,6 +107,8 @@ Run the relevant validation suites after changes, and run `git diff --check` bef
 (cd tools/html-emulator && npm test)     # after changes to the emulators; npm run game-data first if a mod value they read changed
 ```
 
+Run every Blender render under `caffeinate`, so the Mac does not go to sleep and pause it: `caffeinate -i node render.mjs <model> --blender ...`. For a render that is already running, use `caffeinate -i -w <pid>`. See [`docs/dev/generated-assets.md`](docs/dev/generated-assets.md).
+
 After uploading a version to the Mod Portal:
 
 - Tag the commit the zip was built from, one annotated tag per mod: `git tag -a bte-<mod>-v<version> <commit> -m "Beyond the Edge: <Title> <version>"`, then `git push origin --tags`.

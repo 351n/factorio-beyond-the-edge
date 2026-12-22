@@ -8,7 +8,7 @@ What players see, kept out of the manual because the game shows it. The sections
 
 - **Building:** A recessed concrete basin. A steel and tungsten ring stands two tiles south of the center, between two support towers. Capacitor racks line the east and west walls.
 - **Assembly:** Six visible stages over 60 s. The ring, support towers, machinery housings, and side capacitor banks rise inside hazard tape.
-- **Finished ring:** Nine amber chevrons. Four steel cables run from the side pylons to sockets between the chevrons. The capacitor banks and control panel show cyan or red power lights.
+- **Finished ring:** Nine amber chevrons. Four ribbed brown hoses run from the side pylons to sockets between the chevrons. The capacitor banks and control panel show cyan or red power lights.
 - **Charging:** The gate hums as harmless electric arcs jump between chevrons. Each bolt makes a short crack at its source chevron.
 - **Activation (8 GJ over 1 s):** Single strikes continue at their full-charge rate, about eight a second.
 - **Veil forming:** All arcs stop and the kawoosh starts.
@@ -165,6 +165,14 @@ The port must keep these fixes. Each one was found as an artifact in the sheets:
 - The west capacitor bank casts a short shadow from its plinth, feet, and lower ribs. Parts more than 0.9 tile above the rim, including the terminal busbars and overhead leads, stay visible but carry `noCastShadow` in both renderers. This keeps the cable silhouette off the rear slope.
 - The shadow catcher leaves faint noise over the whole ground plane. Anything under 2% opacity is cleared so the shadow sheet crops.
 - `lib/frost.js` is rebuilt node for node, with the same value-noise construction on Blender's white noise. Output passes through three.js's ACES curve so Blender pictures match the WebGL glow layers.
+
+**Surface wear.** The gate is new, high-tech machinery in daily use, so it shows handling and light grime but almost no rust. Each material in `lib/stargate-parts.js` names a `WEAR` preset, and `weather()` in `blender.py` applies it:
+
+- Edges come from a bevel normal, which also softens hard edges in the shading. Crevices come from ambient occlusion, and the rest from world-space noise. The geometry and the sprite outlines do not change.
+- Materials without `userData.wear` render as before, so the other mods' models are not affected. WebGL drafts show the colors without wear.
+- Rivets must be at least 3 px wide at 64 px per tile to show in game. The `studs` option of `lib/textures.js` draws them at that size.
+- `lib/stargate-machines.js` holds the finer machinery: the west field coil, the east tank and solenoid, windings, cable trays, leads, and the desk's keys. `machinery()` adds each part in the construction stage that builds its bank, tower, or front rack, and `wreckage()` leaves a burnt coil and tank in the ruin. Its parts merge into one mesh per material, split at the arch's cut so the `top` layer can leave out the lower ones.
+- The lamps, veil, track, and shadow sheets do not depend on wear. To refresh only the lit pictures, use `--only=main,top,frost,top-frozen,chevrons-left,chevrons-right` for the gate, `--only=main,frozen` for the site and stages, and `--only=main` for the ruin.
 
 Blender's sky dome, camera fill, and their strengths are set at the top of `blender.py`. The inside of the ring's lower arc renders darker than in WebGL, because Blender shadows the ambient light that WebGL's environment adds everywhere.
 

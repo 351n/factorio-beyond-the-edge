@@ -29,6 +29,8 @@ Date: 2026-12-16
     - The wormhole now fades out over 1 s when the gate closes.
     - A soft cyan halo marks each crossing.
     - Destroyed gates explode and burn.
+    - The gate looks closer to the base game: riveted gunmetal plates on the ring, painted towers and control panel, brown hoses, and light wear.
+    - The machinery beside the ring is more varied: a field coil, a pressure tank, a solenoid on the east tower, cable trays, and thin wiring.
   Sounds:
     - New opening and closing sounds. The gate hums from charging until shutdown.
     - New, quieter crossing sounds with six variations. They get quieter still when a train passes at more than 108 km/h.

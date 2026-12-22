@@ -22,6 +22,7 @@
 // The finished model isolates these lamps as neutral masks for the cyan and red status tints.
 // The finished gate also holds the veil, the active portal's light (tag "veil", see veil() and drawVeil()).
 import * as THREE from "three";
+import { hasCapacitor, hasDrum, machinery, wreckage } from "./stargate-machines.js";
 import { factorioTexture, textured } from "./textures.js";
 import { beam, faceted, part, tube } from "./geometry.js";
 
@@ -110,27 +111,49 @@ function neonProfile() {
   return new THREE.CanvasTexture(canvas);
 }
 
+// How each kind of surface has been used. The gate is new, advanced machinery in daily service, so it
+// is maintained rather than derelict: oil and dust in the gaps, edges handled bright, a few scuffs in
+// the enamel, and next to no rust. blender.py's weather() reads these; WebGL drafts show plain colours.
+const WEAR = {
+  steel: { rust: 0.05, grime: 0.45, edge: 0.6, dust: 0.1 },
+  dark: { grime: 0.4, edge: 0.5, dust: 0.12, bare: [0.3, 0.27, 0.23] },
+  kerb: { rust: 0.1, grime: 0.5, edge: 0.5, dust: 0.25 },
+  paint: { chips: 0.12, grime: 0.5, edge: 0.5, dust: 0.08 },
+  hose: { grime: 0.55, dust: 0.08 },
+  pipe: { grime: 0.5 },
+  floor: { grime: 0.4 }
+};
+const worn = (material, wear) => { material.userData.wear = wear; return material; };
+const keepUV = (material) => { material.userData.keepUV = true; return material; };
+
 export async function materials() {
   return {
-    concrete: await factorioTexture(REFINED, { crop: [0, 0, 512], scale: 9, tint: 0xb4b4b4 }),
+    concrete: worn(await factorioTexture(REFINED, { crop: [0, 0, 512], scale: 9, tint: 0xb4b4b4 }), WEAR.floor),
     charred: await factorioTexture(REFINED, { crop: [0, 0, 512], scale: 9, tint: 0x6a645c }),
     raw: await factorioTexture(CONCRETE, { crop: [512, 0, 512], scale: 9, tint: 0x9a8f80 }),
-    steel: textured({ color: 0x70777f, panels: 2, rivets: true, grime: 0.35, rust: 0.05, scratches: 0.35, scale: 1.5, metalness: 0.65, roughness: 0.45, seed: 75 }),
+    // Bare structural steel, and the enamel of the pylons and capacitors.
+    steel: textured({ color: 0x70706e, panels: 1, offset: 0.5, seam: 4, grime: 0.2, scratches: 0.35, scale: 0.75, metalness: 0.7, roughness: 0.4, seed: 75, wear: WEAR.steel }),
+    enamel: textured({ color: 0x545f66, panels: 1, offset: 0.5, seam: 4, studs: 3, grime: 0.2, scratches: 0.3, scale: 1.3, metalness: 0.15, roughness: 0.38, seed: 76, wear: WEAR.paint }),
     // ringSlab supplies polar UVs so the plate courses follow the machined rim.
-    ringSteel: Object.assign(textured({ color: 0x70777f, panels: 2, rivets: true, grime: 0.35, rust: 0.05, scratches: 0.35, metalness: 0.65, roughness: 0.45, seed: 75 }), {userData: {keepUV: true}}),
-    ringCore: textured({ color: 0x34373d, grime: 0.3, scratches: 0.4, scale: 1, metalness: 0.75, roughness: 0.4, seed: 79 }),
-    plate: textured({ color: 0x5c636b, panels: 1, grime: 0.3, scratches: 0.3, scale: 1, metalness: 0.6, roughness: 0.5, seed: 77 }),
-    castDark: textured({ color: 0x35383d, panels: 1, rivets: true, grime: 0.5, rust: 0.16, scratches: 0.4, scale: 1.1, metalness: 0.68, roughness: 0.48, seed: 5 }),
-    silver: textured({ color: 0x8b939b, grime: 0.25, scratches: 0.35, scale: 0.9, metalness: 0.75, roughness: 0.35, seed: 109 }),
-    feedSteel: new THREE.MeshStandardMaterial({color:0x8798a6, metalness:0.72, roughness:0.38}),
-    chevronCap: textured({color:0x30363c, grime:0.20, scratches:0.34, variation:0.07, scale:0.9, metalness:0.50, roughness:0.55, seed:115}),
-    tread: textured({color: 0x5f5f5c, tread: 6, bump: 6, grime: 0.15, rust: 0.05, scratches: 0.4, variation: 0.03, scale: 0.8, metalness: 0.55, roughness: 0.6, seed: 57}),
+    ringSteel: keepUV(textured({ offset: [0, 0.5], color: 0x727375, panels: 1, seam: 4, studs: 4, grime: 0.2, scratches: 0.35, metalness: 0.72, roughness: 0.38, seed: 75, wear: { ...WEAR.steel, segments: [RING.cy, 36, 0.12] } })),
+    ringCore: textured({ color: 0x353638, grime: 0.3, scratches: 0.4, scale: 1, metalness: 0.7, roughness: 0.4, seed: 79, wear: WEAR.dark }),
+    plate: textured({ color: 0x62615e, panels: 1, offset: 0.5, seam: 4, grime: 0.2, scratches: 0.3, scale: 1, metalness: 0.62, roughness: 0.45, seed: 77, wear: WEAR.steel }),
+    kerb: textured({ color: 0x4a4a49, panels: 1, seam: 4, studs: 2, grime: 0.2, scratches: 0.3, scale: 1, metalness: 0.5, roughness: 0.55, seed: 77, wear: WEAR.kerb }),
+    castDark: textured({ color: 0x373737, panels: 1, offset: 0.5, seam: 3, studs: 3, grime: 0.3, scratches: 0.4, scale: 1.1, metalness: 0.6, roughness: 0.48, seed: 5, wear: WEAR.dark }),
+    silver: textured({ color: 0x908e89, grime: 0.25, scratches: 0.35, scale: 0.9, metalness: 0.7, roughness: 0.35, seed: 109, wear: WEAR.steel }),
+    // Ribbed copper-brown hose, as on vanilla's silo and reactor.
+    hose: worn(new THREE.MeshStandardMaterial({ color: 0x543c2f, metalness: 0.25, roughness: 0.38 }), WEAR.hose),
+    coolant: worn(new THREE.MeshStandardMaterial({ color: 0x6e5a49, metalness: 0.65, roughness: 0.35 }), WEAR.pipe),
+    drum: textured({ color: 0x9c9787, grime: 0.2, scratches: 0.2, scale: 1, metalness: 0.1, roughness: 0.36, seed: 91, wear: WEAR.paint }),
+    panel: textured({ color: 0x4d4f3c, panels: 1, offset: 0.5, seam: 3, studs: 3, grime: 0.2, scratches: 0.3, scale: 1.5, metalness: 0.15, roughness: 0.4, seed: 78, wear: WEAR.paint }),
+    chevronCap: textured({ color: 0x323233, grime: 0.20, scratches: 0.34, variation: 0.07, scale: 0.9, metalness: 0.50, roughness: 0.55, seed: 115, wear: WEAR.dark }),
+    tread: textured({ color: 0x5f5d56, tread: 6, bump: 6, grime: 0.15, scratches: 0.4, variation: 0.03, scale: 0.8, metalness: 0.55, roughness: 0.6, seed: 57, wear: WEAR.kerb }),
     amber: amberLens(0.19/0.45), sideAmber: amberLens(1),
     tungsten: textured({ color: 0x34373d, panels: 1, grime: 0.3, scratches: 0.4, scale: 1, metalness: 0.75, roughness: 0.4, seed: 79 }),
-    grating: textured({ color: 0x3a3d40, holes: 12, grime: 0.4, rust: 0.05, scale: 1.2, metalness: 0.6, seed: 81 }),
+    grating: textured({ color: 0x403b34, holes: 12, grime: 0.4, scale: 1.2, metalness: 0.6, seed: 81, wear: WEAR.dark }),
     hazard: textured({ color: 0xc9a227, stripes: true, grime: 0.4, scratches: 0.4, scale: 1, metalness: 0.2, seed: 83 }),
-    rubber: textured({ color: 0x232427, grime: 0.2, scale: 1, metalness: 0.2, roughness: 0.8, seed: 85 }),
-    ceramic: textured({ color: 0xd9d4c8, grime: 0.25, scratches: 0.15, scale: 1, metalness: 0.05, roughness: 0.35, seed: 89 }),
+    rubber: textured({ color: 0x272420, grime: 0.2, scale: 1, metalness: 0.2, roughness: 0.8, seed: 85 }),
+    ceramic: textured({ color: 0xcfc4a6, grime: 0.25, scratches: 0.15, scale: 1, metalness: 0.05, roughness: 0.35, seed: 89, wear: { grime: 0.5, bevel: 0.015 } }),
     // Station-mode track, after the game's rails: brown-grey ballast, dark wooden sleepers, bright rails.
     // Station-mode track (laneTrack()), coloured after the game's rail sheets (rail-stone-path, -inside,
     // -ties, -backplates, -metals), and red steel after its ramps.
@@ -142,7 +165,6 @@ export async function materials() {
     // Matte enough that no rail catches a bright reflection where the light hits it.
     rail: Object.assign(textured({ color: 0x5f9cc0, grime: 0.15, scratches: 0.3, scale: 1, metalness: 0.4, roughness: 0.7, seed: 97 }), { envMapIntensity: 0.4 }),
     redSteel: textured({ color: 0x5e221c, panels: 1, grime: 0.4, rust: 0.1, scratches: 0.35, scale: 1, metalness: 0.45, roughness: 0.55, seed: 99 }),
-    frost: textured({ color: 0xa9c4cf, panels: 1, grime: 0.15, scratches: 0.2, scale: 1, metalness: 0.55, roughness: 0.3, seed: 91 }),
     glow: Object.assign(new THREE.MeshStandardMaterial({ color: 0x0c2b33, emissive: CYAN, emissiveIntensity: 1.4, roughness: 0.4 }), {
       userData: { glow: { layer: "lights" }, tag: "light" }
     })
@@ -514,7 +536,7 @@ function flanks(root, m, spec) {
           pos.setXYZ(i, pos.getX(i)+groove*normal.getX(i), pos.getY(i)+groove*normal.getY(i), pos.getZ(i)+groove*normal.getZ(i));
         }
         jacket.computeVertexNormals();
-        const cable = part(root, jacket, m.feedSteel);
+        const cable = part(root, jacket, m.hose);
         for (const t of [0.20, 0.76]) {
           const sleeve = part(root, new THREE.CylinderGeometry(0.103,0.103,0.14,16), m.silver, path.getPointAt(t).toArray());
           sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),path.getTangentAt(t));
@@ -535,7 +557,7 @@ function flanks(root, m, spec) {
     const cx = side * 6.28;
     const baseH = 2.74 - TRENCH;
     part(root, batteredBox(1.44, depth + 0.14, 1.24, depth - 0.06, baseH), m.castDark, [cx, TRENCH + baseH / 2, RING_Z]);
-    part(root, batteredBox(1.10, 0.14, 0.98, 0.14, 1.7), m.steel, [cx, 1.45, RING_Z + depth / 2 + 0.02]);
+    part(root, batteredBox(1.10, 0.14, 0.98, 0.14, 1.7), m.enamel, [cx, 1.45, RING_Z + depth / 2 + 0.02]);
     part(root, new THREE.BoxGeometry(0.76, 0.62, 0.06), m.grating, [cx, 1.25, RING_Z + depth / 2 + 0.08]);
     part(root, new THREE.BoxGeometry(0.66, 0.08, 0.05), m.glow, [cx, 1.85, RING_Z + depth / 2 + 0.08]);
     part(root, batteredBox(0.72, 0.44, 0.62, 0.36, 0.52), m.plate, [cx, GROUND + 0.26, RING_Z + depth / 2 + 0.28]);
@@ -543,17 +565,18 @@ function flanks(root, m, spec) {
     part(root, new THREE.BoxGeometry(1.38, 0.16, depth + 0.08), m.castDark, [cx, 2.70, RING_Z]);
 
     // The head starts just above the render split, with the heat sink and cryostat on its roof.
-    part(root, batteredBox(1.22, depth - 0.14, 1.02, depth - 0.36, 1.35), m.steel, [cx, 2.84 + 0.675, RING_Z]);
+    part(root, batteredBox(1.22, depth - 0.14, 1.02, depth - 0.36, 1.35), m.enamel, [cx, 2.84 + 0.675, RING_Z]);
     part(root, new THREE.BoxGeometry(1.10, 0.12, depth - 0.28), m.castDark, [cx, 4.25, RING_Z]);
     if (spec.towers < 3) continue;
     // Finned radiator stack on the south half of the roof
     for (let k = 0; k < 7; k++) {
       part(root, new THREE.BoxGeometry(0.84, 0.42, 0.045), m.silver, [cx, 4.52, RING_Z + 0.15 + k * 0.15]);
     }
-    // Frosted cryo expansion drum on the north half of the roof
-    part(root, new THREE.CylinderGeometry(0.28, 0.28, 0.62, 20), m.frost, [cx - side * 0.08, 4.62, RING_Z - 0.55]);
-    part(root, new THREE.SphereGeometry(0.28, 20, 10, 0, TAU, 0, Math.PI / 2), m.frost, [cx - side * 0.08, 4.93, RING_Z - 0.55]);
     fan(root, m, [cx, 3.49, RING_Z + 1.26], [0, 0.081, 1], 0.4);
+    if (!hasDrum(side)) continue;
+    // Frosted cryo expansion drum on the north half of the roof
+    part(root, new THREE.CylinderGeometry(0.28, 0.28, 0.62, 20), m.drum, [cx - side * 0.08, 4.62, RING_Z - 0.55]);
+    part(root, new THREE.SphereGeometry(0.28, 20, 10, 0, TAU, 0, Math.PI / 2), m.drum, [cx - side * 0.08, 4.93, RING_Z - 0.55]);
     for (const h of [4.43, 4.82]) part(root, new THREE.CylinderGeometry(0.30, 0.30, 0.065, 20), m.plate, [cx - side * 0.08, h, RING_Z - 0.55]);
   }
 }
@@ -755,7 +778,7 @@ function capacitorCan(parent, m, x, z, base, height) {
   // Squash round cans slightly front-to-back (0.84) like Warp Drive so they don't stretch tall
   const round = (g) => g.scale(1, 1, 0.84);
   part(parent, round(new THREE.CylinderGeometry(r + 0.05, r + 0.09, 0.18, 16)), m.castDark, [x, base + 0.09, z]);
-  part(parent, round(new THREE.CylinderGeometry(r, r, height, 16)), m.steel, [x, base + height / 2, z]);
+  part(parent, round(new THREE.CylinderGeometry(r, r, height, 16)), m.enamel, [x, base + height / 2, z]);
   for (const f of [0.3, 0.55]) {
     part(parent, round(new THREE.CylinderGeometry(r + 0.026, r + 0.026, 0.055, 16)), m.steel, [x, base + height * f, z]);
   }
@@ -782,25 +805,28 @@ function banksAndConsole(root, m, spec) {
     const plinthX = (rows[0] + rows[1]) / 2;
     part(bank, batteredBox(2.42, 5.75, 2.26, 5.55, 0.24), m.castDark, [side * plinthX, GROUND + 0.12, -3.3]);
     part(bank, new THREE.BoxGeometry(0.56, 0.05, 5.35), m.grating, [side * plinthX, GROUND + 0.25, -3.3]);
+    let first = zs[0];
     for (const x of rows) {
       let top = 0;
-      for (const z of zs) top = capacitorCan(bank, m, side * x, z, GROUND + 0.24, 1.18);
-      part(bank, new THREE.BoxGeometry(0.12, 0.08, zs[zs.length - 1] - zs[0] + 0.32), busMat,
-        [side * x, top + 0.01, (zs[0] + zs[zs.length - 1]) / 2]);
+      const cans = zs.filter((z) => hasCapacitor(side * x, z));
+      first = Math.max(first, cans[0]);
+      for (const z of cans) top = capacitorCan(bank, m, side * x, z, GROUND + 0.24, 1.18);
+      part(bank, new THREE.BoxGeometry(0.12, 0.08, cans[cans.length - 1] - cans[0] + 0.32), busMat,
+        [side * x, top + 0.01, (cans[0] + cans[cans.length - 1]) / 2]);
       const tx = side * (x === rows[0] ? 6.03 : 6.39);
       tube(bank, [[side*x,top,-1.05],[side*x,top,-0.87],[(side*x+tx)/2,top-0.18,-0.52],[tx,1.94,0.12],[tx,1.94,towerNorth+0.13]], 0.068, m.rubber, 32);
       part(bank,new THREE.CylinderGeometry(0.13,0.13,0.26,8),m.steel,[tx,1.94,towerNorth],[Math.PI/2,0,0]);
     }
-    part(bank, new THREE.BoxGeometry(rows[1] - rows[0] + 0.14, 0.08, 0.12), busMat, [side * plinthX, GROUND + 1.86, zs[0] - 0.05]);
+    part(bank, new THREE.BoxGeometry(rows[1] - rows[0] + 0.14, 0.08, 0.12), busMat, [side * plinthX, GROUND + 1.86, first - 0.05]);
 
     // Frosted coolant lines run from the north manifold to the tower.
     const cooler = [side * plinthX, -6.12];
-    part(bank, batteredBox(2.2, 0.82, 1.98, 0.68, 0.62), m.plate, [cooler[0], GROUND + 0.31, cooler[1]]);
+    part(bank, batteredBox(2.2, 0.82, 1.98, 0.68, 0.62), m.enamel, [cooler[0], GROUND + 0.31, cooler[1]]);
     part(bank, new THREE.CylinderGeometry(0.32, 0.32, 0.06, 20).scale(1, 1, 0.82), m.grating, [cooler[0] - side * 0.42, GROUND + 0.64, cooler[1]]);
-    part(bank, new THREE.CylinderGeometry(0.26, 0.26, 0.42, 16).scale(1, 1, 0.82), m.frost, [cooler[0] + side * 0.52, GROUND + 0.78, cooler[1]]);
+    part(bank, new THREE.CylinderGeometry(0.26, 0.26, 0.42, 16).scale(1, 1, 0.82), m.drum, [cooler[0] + side * 0.52, GROUND + 0.78, cooler[1]]);
     for (const x of rows) {
       const lx = side * (x + (x === rows[0] ? 0.38 : -0.38));
-      tube(bank, [[lx, GROUND + 0.46, cooler[1] + 0.35], [lx, GROUND + 0.46, zs[0]], [lx, GROUND + 0.46, zs[zs.length - 1]], [lx, GROUND + 0.9, towerNorth]], 0.07, m.frost, 24);
+      tube(bank, [[lx, GROUND + 0.46, cooler[1] + 0.35], [lx, GROUND + 0.46, zs[0]], [lx, GROUND + 0.46, zs[zs.length - 1]], [lx, GROUND + 0.9, towerNorth]], 0.07, m.coolant, 24);
     }
     part(bank, new THREE.BoxGeometry(0.55, 0.07, 0.04), m.glow, [cooler[0], GROUND + 0.46, cooler[1] + 0.38]);
 
@@ -823,7 +849,7 @@ function banksAndConsole(root, m, spec) {
   // Front west dialing console.
   const cx = -5.4, cz = 5.95;
   part(root, batteredBox(1.66, 1.24, 1.50, 1.08, 0.22), m.castDark, [cx, GROUND + 0.11, cz]);
-  part(root, batteredBox(1.48, 0.98, 1.34, 0.82, 0.92), m.plate, [cx, GROUND + 0.68, cz - 0.06]);
+  part(root, batteredBox(1.48, 0.98, 1.34, 0.82, 0.92), m.panel, [cx, GROUND + 0.68, cz - 0.06]);
   part(root, new THREE.BoxGeometry(1.38, 0.10, 0.86), m.castDark, [cx, GROUND + 1.16, cz - 0.04], [0.30, 0, 0]);
   // Screens follow the slope of the desk.
   // The screens and the front status strip also make the console layer (models/stargate.js),
@@ -1405,6 +1431,7 @@ function ruin(root, m) {
   for (const [x, z, yaw] of [[5.0, -5.2, -0.7], [-5.6, -5.4, 0.6]]) {
     part(root, new THREE.CylinderGeometry(0.3, 0.32, 0.9, 14), ceramic, at(x, z, 0.3), [Math.PI / 2, yaw, 0.2]).rotation.order = "YXZ";
   }
+  wreckage(root, m, at);
   // Plates and grating scattered to the edges, many on edge or bent up.
   for (let i = 0; i < 30; i++) {
     const a = rnd() * TAU, d = 2 + rnd() * 5;
@@ -1459,13 +1486,14 @@ export async function build({ state = "complete", tracks: lanes = null } = {}) {
   const lit = await materials();
   // Unfinished, the lamps are dark and export no glow layer.
   const m = finished ? lit : { ...lit, glow: lit.rubber, amber: lit.rubber, sideAmber: lit.rubber };
-  floor(root, ruined ? m.charred : m.concrete, { ruin: ruined, rim: m.plate });
+  floor(root, ruined ? m.charred : m.concrete, { ruin: ruined, rim: m.kerb });
   if (ruined) ruin(root, m);
   else {
     trench(root, m);
     ring(root, m, spec.ring, spec.towers === 3);
     flanks(root, m, spec);
     banksAndConsole(root, m, spec);
+    machinery(root, m, spec, { ground: GROUND, ringZ: RING_Z });
     if (finished) finishDeck(root, m);
   }
   if (finished) {

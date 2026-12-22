@@ -46,7 +46,8 @@ const cache = new Map();
 /**
  * Paints a tileable worn surface and returns matching colour, roughness, and bump textures.
  * `panels` splits it into an n×n plate grid with dark seams and top-left-lit bevels, `rivets`
- * adds corner rivets, `stripes` paints worn hazard stripes, `holes` makes an n×n floor grating,
+ * adds corner rivets, `seam` is half a seam's width in texels, `studs` lines each plate with that many
+ * rivets a side, big enough to see in game, `stripes` paints worn hazard stripes, `holes` makes an n×n floor grating,
  * `tread` raises an n×n diamond tread-plate pattern (alternating diagonal lozenges),
  * and `grime`, `rust`, and `scratches` (0–1) weather it.
  */
@@ -55,7 +56,7 @@ export function surface(options) {
   if (cache.has(key)) return cache.get(key);
   const {
     size = 512, color = 0x808080, panels = 0, rivets = false, stripes = false, holes = 0, tread = 0,
-    rust = 0, grime = 0.35, scratches = 0.3, variation = 0.16, roughness = 0.5, seed = 1
+    rust = 0, grime = 0.35, scratches = 0.3, variation = 0.16, roughness = 0.5, seed = 1, seam = 1.5, studs = 0, studRadius = 12
   } = options;
   const broad = noise(size, seed, 3, 5);
   const fine = noise(size, seed + 11, 32, 2);
@@ -91,13 +92,25 @@ export function surface(options) {
         const py = y % cell;
         const edge = Math.min(px, py, cell - 1 - px, cell - 1 - py);
         shade *= plateShade[Math.floor(y / cell) * plates + Math.floor(x / cell)];
-        if (edge < 1.5) {
+        if (edge < seam) {
           shade *= 0.35;
           bump = 0.15;
           rough += 0.25;
-        } else if (edge < 4.5) {
-          shade *= px < 4.5 || py < 4.5 ? 1.14 : 0.8;
+        } else if (edge < seam + 3) {
+          shade *= px < seam + 3 || py < seam + 3 ? 1.14 : 0.8;
           bump = 0.62;
+        }
+        if (studs) {
+          // A row just inside each seam: the nearest rivet along this side, half a pitch from the corners.
+          const pitch = cell / studs, inset = seam + studRadius + 8, radius = studRadius;
+          const near = (v) => (v % pitch) - pitch / 2;
+          const across = [px, cell - 1 - px].map((d) => [d - inset, near(py)]);
+          const along = [py, cell - 1 - py].map((d) => [near(px), d - inset]);
+          for (const [a, b] of [...across, ...along]) {
+            const d = Math.hypot(a, b);
+            if (d < radius) { bump = 0.6 + 0.4 * (1 - (d / radius) ** 2); shade *= 1.18; }
+            else if (d < radius + 3) shade *= 0.6;
+          }
         }
         if (rivets) {
           const inset = 10;
@@ -200,14 +213,23 @@ export function surface(options) {
 
 /**
  * A MeshStandardMaterial wearing `surface(options)`. `scale` is how many tiles one texture
- * repeat covers; geometry built with geometry.js `part()` gets world-scaled UVs to match.
+ * repeat covers; geometry built with geometry.js `part()` gets world-scaled UVs to match. `offset`
+ * (one number, or [u, v]) moves the texture by that share of a repeat, so seams need not run through a part's middle.
+ * `wear` weathers the material in Blender renders (weather() in blender.py).
  */
-export function textured({ scale = 2, metalness = 0.6, bump = 1, ...options }) {
-  const s = surface(options);
+export function textured({ scale = 2, metalness = 0.6, bump = 1, offset = 0, wear = null, ...options }) {
+  let s = surface(options);
+  if (offset) s = Object.fromEntries(Object.entries(s).map(([key, map]) => {
+    const moved = map.clone();
+    moved.offset.set(...(Array.isArray(offset) ? offset : [offset, offset]));
+    moved.needsUpdate = true;
+    return [key, moved];
+  }));
   const material = new THREE.MeshStandardMaterial({
     map: s.map, roughnessMap: s.roughnessMap, bumpMap: s.bumpMap, bumpScale: bump, metalness, roughness: 1
   });
   material.userData.uvScale = scale;
+  if (wear) material.userData.wear = wear;
   return material;
 }
 
