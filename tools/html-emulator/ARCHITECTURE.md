@@ -131,13 +131,17 @@ The shell's clock counts game seconds. The Speed slider scales it, and Pause sto
 - The Volume slider sets the master gain, shared by all pages and kept between visits.
 - Sounds follow the game clock. Pause suspends them, and the Speed slider changes their playback rate, and so their pitch, to keep them in step with the picture.
 - Files are decoded once, after the sprites have loaded.
-- Models name the sounds to play, with the volume of their sound prototype. Variations are picked at random, as the game does.
+- Models pick a variation at random and queue the file with its prototype volume and any runtime gain applied. For example, the Stargate model converts `WHOOSH_SPEED` from tiles per tick to tiles per second for the [carriage mix](../../stargate/docs/railway.md#crossing-sounds).
+
+The Stargate view keeps two sound handles. `isHumming` controls one loop across charging, discharge, formation, and operation. The other handle plays the opening or closing cue. **Activate** stops the old cue and replays charging without queuing shutdown or restarting a running hum. Capture mode discards queued sounds.
 
 ## Recording
 
 `tools/sprites/gif.mjs --showcase` and the visual tests record pages frame by frame. With `?capture`, the shell does not start the frame loop. It draws at 64 pixels per tile, keeps the WebGL drawing buffer so the canvas can be copied, and publishes `previewReady`, `previewInfo`, `SPRITE_META`, and `showFrame(variant, index)`.
 
-Each page's `capture()` defines its variants. A variant is a state name with optional flags after `@`, such as `active@night,double` on the Stargate. `show` rebuilds the model with a fixed seed, so a frame always looks the same. The Stargate also publishes `showBurst(frame)`, which draws the opening burst alone on a transparent canvas.
+Each page's `capture()` defines its variants. A variant is a state name with optional flags after `@`, such as `active@night,double` on the Stargate. `show` rebuilds the model with a fixed seed, so a frame always looks the same.
+
+For the [Stargate opening](../../stargate/docs/kawoosh.md#how-the-five-layers-fit-together), use `?capture&activate` to fit the whole column. `showFrame("activating@double", 20)` draws the composite. `showBurst(20)` draws just the normal pass on transparency for measuring alpha. It has half the emitted colour. In the complete scene the same sheet draws a second time additively. Both passes draw above the arch and below the front veil. `veilAlpha` supplies one weight per frame for all four veil layers.
 
 ## Tests
 
@@ -152,6 +156,8 @@ From `tools/html-emulator/`, after `npm install`:
 | `npm run references` | Rewrites the visual references after an intended change. |
 
 The browser tests serve the repository themselves. Visual references are half-size JPEG frames. Each new frame is encoded the same way before comparing, so an unchanged render compares as identical. A frame fails at a mean difference above 1.5 out of 255, or with more than 0.5% of pixels off by more than 24. A 6-pixel shift of the veil fails four of the five Stargate frames. On a failure the frame and its reference are written to `tests/output/`.
+
+The Stargate checks also read full-resolution pixels. Switching between one and two tracks at a fixed frame measures [rail visibility](../../stargate/docs/kawoosh.md#rail-visibility-at-full-extension) independently of the moving mist. The final three opening frames and the first active frame must match the same phase of the settled veil exactly on two tracks, by day and at night.
 
 The unit tests found a bug in the original emulator: it played a 21st charge buzz on the tick the charge completed. In `warp.lua` the drive enters warp first on that tick, so no buzz plays.
 

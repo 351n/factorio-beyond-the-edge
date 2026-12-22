@@ -21,6 +21,8 @@ export class SoundBank {
   #listeners = new Set();
   /** @type {readonly string[]} */
   #files;
+  /** @type {Set<string>} */
+  #gameFiles;
   /** @type {Set<AudioBufferSourceNode>} */
   #playing = new Set();
   #rate = 1;
@@ -30,9 +32,11 @@ export class SoundBank {
   /**
    * @param {string} modAudioDir the mod's audio directory from the repository root
    * @param {readonly string[]} files every file the page plays, decoded by `load`
+   * @param {readonly string[]} [gameFiles] those of `files` that are game sounds, copied into sprites/ by sprites/extract.mjs
    */
-  constructor(modAudioDir, files) {
+  constructor(modAudioDir, files, gameFiles = []) {
     this.#files = files;
+    this.#gameFiles = new Set(gameFiles);
     // ?sounds=<dir> (relative to the page) auditions other sounds under the mod's file names.
     this.#dir = params.get("sounds") ?? `${REPO}${modAudioDir}`;
     this.#master = this.#context.createGain();
@@ -102,7 +106,7 @@ export class SoundBank {
   #buffer(file) {
     let buffer = this.#buffers.get(file);
     if (!buffer) {
-      buffer = request(`${this.#dir}/${file}`, "arrayBuffer")
+      buffer = request(this.#gameFiles.has(file) ? `../sprites/${file}` : `${this.#dir}/${file}`, "arrayBuffer")
         .then((data) => this.#context.decodeAudioData(data))
         .catch((error) => { console.warn(error); return null; });
       this.#buffers.set(file, buffer);

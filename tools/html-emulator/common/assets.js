@@ -108,7 +108,8 @@ export function makeSheet(texture, meta, look = {}) {
       const f = ((Math.floor(index) % count) + count) % count;
       return (frames[f] ??= new Texture({
         source: texture.source,
-        frame: new Rectangle((f % meta.line_length) * meta.width, Math.floor(f / meta.line_length) * meta.height, meta.width, meta.height)
+        frame: new Rectangle((meta.x ?? 0) + (f % meta.line_length) * meta.width, (meta.y ?? 0) + Math.floor(f / meta.line_length) * meta.height,
+          meta.width, meta.height)
       }));
     }
   };

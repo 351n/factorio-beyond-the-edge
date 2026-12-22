@@ -1,4 +1,4 @@
-// Draws the few base game pictures the pages show from the local Factorio install into sprites/:
+// Draws the few base game pictures and sounds the pages use from the local Factorio install into sprites/:
 // a locomotive (north and south), a cargo wagon, the tank and the character (north and south), a
 // straight rail, and two floors. Each object is flattened into one picture, as a screenshot would
 // show it: the shadow (at half strength), the body, and the mask in its runtime colour. The rail is
@@ -8,7 +8,7 @@
 //   node sprites/extract.mjs
 // FACTORIO_DATA overrides the game's data directory (the folder holding base/ and core/).
 // Sizes and shifts are copied from base/prototypes/entity/{trains,entities,character-animations,rail-pictures}.lua.
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,6 +105,14 @@ const FLOORS = {
   platform: { file: join(SPACE_TERRAIN, "space-platform/space-platform-2x2.png"), y: 0, pixels: 128, tiles: 2, rect: { left: -10, top: -8, right: 10, bottom: 8 }, origin: [-10, -8] }
 };
 const FLOOR_PIXELS_PER_TILE = OUTPUT_PIXELS_PER_TILE;
+// The Tesla chain beam's body (space-age/prototypes/entity/beams.lua, get_chain_sprite), which the
+// Stargate's charge arcs draw: chain-body-1 to -6, 40 frames of 104 x 80 at animation_speed 0.5,
+// each over the thin chain-body-0 core. Every second frame is kept, one per two ticks as the game
+// shows them, at the game's 64 px a tile: one row per body, 20 frames each.
+const BEAM = join(DATA, "space-age/graphics/entity/beam");
+const CHAIN = { bodies: 6, frames: 20, step: 2, w: 104, h: 80, line_length: 10 };
+// The arcs' zap (prototypes/entities.lua bte-stargate-charge-zap, the accumulator's close sound).
+const ZAP = join(DATA, "base/sound/open-close/electric-large-close.ogg");
 
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? "chrome", headless: true });
 try {
@@ -112,6 +120,10 @@ try {
   const files = [...new Set([...Object.values(OBJECTS).flat().map((l) => l.file), ...RAIL_LAYERS])];
   const urls = Object.fromEntries(files.map((file) => [file, `data:image/png;base64,${readFileSync(join(ENTITY, file)).toString("base64")}`]));
   for (const floor of Object.values(FLOORS)) urls[floor.file] = `data:image/png;base64,${readFileSync(floor.file).toString("base64")}`;
+  for (let n = 0; n <= CHAIN.bodies; n++) {
+    const file = join(BEAM, `chain-body-${n}.png`);
+    urls[file] = `data:image/png;base64,${readFileSync(file).toString("base64")}`;
+  }
   await page.evaluate(async (urls) => {
     /** @type {Record<string, HTMLImageElement>} */
     const images = {};
@@ -286,6 +298,32 @@ try {
     floors[name] = floor.rect;
     console.log(`${name}: floor over ${floor.rect.right - floor.rect.left} x ${floor.rect.bottom - floor.rect.top} tiles`);
   }
+
+  const chain = await page.evaluate(({ chain, beam }) => {
+    const images = /** @type {Record<string, HTMLImageElement>} */ (/** @type {any} */ (window).images);
+    const core = images[`${beam}/chain-body-0.png`];
+    const canvas = document.createElement("canvas");
+    canvas.width = chain.w * chain.frames;
+    canvas.height = chain.h * chain.bodies;
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+    for (let body = 0; body < chain.bodies; body++) {
+      const image = images[`${beam}/chain-body-${body + 1}.png`];
+      for (let f = 0; f < chain.frames; f++) {
+        const source = f * chain.step, x = f * chain.w, y = body * chain.h;
+        // The core (64 x 4) sits on the frame's centre line; both are additive, so drawing them together is a sum.
+        context.globalCompositeOperation = "lighter";
+        if (core) context.drawImage(core, x + (chain.w - 64) / 2, y + (chain.h - 4) / 2);
+        if (image) context.drawImage(image, (source % chain.line_length) * chain.w, Math.floor(source / chain.line_length) * chain.h,
+          chain.w, chain.h, x, y, chain.w, chain.h);
+      }
+    }
+    return canvas.toDataURL("image/webp", 0.95);
+  }, { chain: CHAIN, beam: BEAM });
+  write("tesla-chain", chain);
+  meta["tesla-chain"] = { width: CHAIN.w, height: CHAIN.h, shift: [0, 0], north: 0, pixels_per_tile: PIXELS_PER_TILE,
+    line_length: CHAIN.frames, frame_count: CHAIN.frames * CHAIN.bodies };
+  console.log(`tesla-chain: ${CHAIN.bodies} bodies of ${CHAIN.frames} frames`);
+  copyFileSync(ZAP, join(HERE, "electric-large-close.ogg"));
 
   writeFileSync(join(HERE, "sheets.json"), `${JSON.stringify({ sheets: meta, floors }, null, 1)}\n`);
 } finally {

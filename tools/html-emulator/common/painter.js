@@ -205,14 +205,15 @@ export class Painter {
    * A game light. It only shows at night, by lifting the lightmap; by day it changes nothing.
    * @param {LightOptions} light
    */
-  light({ x, y, size, intensity, color }) {
+  light({ x, y, size, height, intensity, color }) {
     if (!this.night || intensity <= 0) return;
     const texture = (this.#lightTexture ??= lightTexture());
     const sprite = this.#lightSprites.next();
     sprite.texture = texture;
     sprite.anchor.set(0.5);
     sprite.position.set(this.px(x) * LIGHTMAP_SCALE, this.py(y) * LIGHTMAP_SCALE);
-    sprite.scale.set(size * this.pixelsPerTile * LIGHTMAP_SCALE / texture.width);
+    const scale = this.pixelsPerTile * LIGHTMAP_SCALE / texture.width;
+    sprite.scale.set(size * scale, (height ?? size) * scale);
     sprite.alpha = Math.min(1, intensity);
     sprite.tint = rgbNumber(color);
     sprite.blendMode = "add";

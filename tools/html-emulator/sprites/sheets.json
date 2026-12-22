@@ -95,6 +95,18 @@
    "pixels_per_tile": 21,
    "line_length": 1,
    "frame_count": 1
+  },
+  "tesla-chain": {
+   "width": 104,
+   "height": 80,
+   "shift": [
+    0,
+    0
+   ],
+   "north": 0,
+   "pixels_per_tile": 64,
+   "line_length": 20,
+   "frame_count": 120
   }
  },
  "floors": {

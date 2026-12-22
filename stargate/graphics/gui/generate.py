@@ -129,12 +129,35 @@ def diagram(mode):
     return b"".join(rows)
 
 
-def png(pixels):
+def hazard_stripe(width=376, height=6, period=16):
+    """Diagonal matte amber-yellow and charcoal hazard stripe for the blast-area placard."""
+    yellow = (229, 176, 30, 255)
+    black = (32, 30, 26, 255)
+    rows = []
+    n = SUPERSAMPLE
+    half = period / 2
+    for y in range(height):
+        row = bytearray([0])
+        for x in range(width):
+            total = [0, 0, 0, 0]
+            for sy in range(n):
+                py = y + (sy + 0.5) / n
+                for sx in range(n):
+                    px = x + (sx + 0.5) / n
+                    color = yellow if ((px + py) % period) < half else black
+                    for c in range(4):
+                        total[c] += color[c]
+            row += bytes(round(v / (n * n)) for v in total)
+        rows.append(bytes(row))
+    return b"".join(rows)
+
+
+def png(pixels, width=WIDTH, height=HEIGHT):
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
-    header = struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 6, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
             + chunk(b"IDAT", zlib.compress(pixels, 9)) + chunk(b"IEND", b""))
 
@@ -144,6 +167,9 @@ def main():
         path = OUTPUT_DIRECTORY / f"station-{mode}.png"
         path.write_bytes(png(diagram(mode)))
         print(path)
+    stripe_path = OUTPUT_DIRECTORY / "hazard-stripe.png"
+    stripe_path.write_bytes(png(hazard_stripe(), 376, 6))
+    print(stripe_path)
 
 
 if __name__ == "__main__":

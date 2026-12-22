@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seeded } from "../common/math.js";
 import kawoosh from "./kawoosh.json" with { type: "json" };
-import { ARRIVE_AT, CLOSING, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, buildView, closingFrame, createModel, gateLook, setGate,
-  setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight } from "./model.js";
+import { ARRIVE_AT, CHARGE_SECONDS, CLOSING_SECONDS, DISCHARGE_SECONDS, PROTOTYPES, RING_Z, SCRIPTS, TRIP_SECONDS, activate, buildView, closingAlpha, consoleState, createModel, gateLook, setGate,
+  isHumming, setDirection, setPhase, startBuild, startTrain, startTransfer, trainView, transferPose, update, veilLight, veilTime } from "./model.js";
 
 /** @returns {import("./model.js").Burst} */
-const burst = () => ({ frameCount: kawoosh.sheet.frame_count, fps: kawoosh.fps, fadeIn: [kawoosh.fadeIn[0] ?? 0, kawoosh.fadeIn[1] ?? 0],
-  iris: kawoosh.iris.map((i) => [i[0] ?? 0, i[1] ?? 0, i[2] ?? 0, i[3] ?? 0]) });
+const burst = () => ({ frameCount: kawoosh.sheet.frame_count, fps: kawoosh.fps, veilAlpha: kawoosh.veilAlpha });
 const model = () => Object.assign(createModel(burst()), { random: seeded(3) });
 /** @param {ReturnType<typeof model>} state @param {number} to @param {number} [step] */
 const run = (state, to, step = 1 / 60) => { for (let t = state.time + step; t <= to + 1e-9; t += step) update(state, t); };
@@ -27,26 +26,123 @@ test("opening: the open sound once, the burst's 48 frames, then the active veil"
   assert.deepEqual(drain(state), ["stargate-open.ogg"]);
 });
 
-test("the burst reveals the veil through the iris, then fades it in over fadeIn", () => {
+test("activation: strikes while charging, faster through the discharge, none once the veil forms", () => {
+  const state = model();
+  setGate(state, "charging");
+  let early = 0, late = 0, forming = 0;
+  for (let t = 1 / 60; t <= CHARGE_SECONDS + DISCHARGE_SECONDS + 1; t += 1 / 60) {
+    update(state, t);
+    const struck = state.sounds.splice(0).filter((e) => e.file === "electric-large-close.ogg").length;
+    if (t < 1) early += struck;
+    else if (state.gate === "discharging" && t < CHARGE_SECONDS + 1) late += struck;
+    else if (state.gate === "activating") forming += struck + state.arcs.length;
+  }
+  assert.equal(DISCHARGE_SECONDS, PROTOTYPES.discharge_ticks / 60);
+  assert.equal(state.gate, "activating");
+  assert.ok(late > early, `${late} strikes in the discharge's first second, ${early} in the charge's`);
+  assert.ok(late >= 5, "about eight strikes a second at full charge");
+  assert.equal(forming, 0, "no arcs while the veil forms");
+});
+
+test("the hum runs from the start of charging through the open veil until shutdown", () => {
+  const state = model();
+  assert.equal(isHumming(state), false);
+  setGate(state, "charging");
+  const open = CHARGE_SECONDS + DISCHARGE_SECONDS + state.burst.frameCount / state.burst.fps;
+  for (let tick = 0; tick <= (open + 1) * 60; tick++) {
+    update(state, tick / 60);
+    assert.ok(isHumming(state), `hum stopped during ${state.gate} at tick ${tick}`);
+  }
+  assert.equal(state.gate, "active");
+  setGate(state, "closing");
+  assert.equal(isHumming(state), false);
+});
+
+test("replaying activation from an open gate does not mix in the shutdown sound", () => {
+  const state = model();
+  setGate(state, "active");
+  run(state, 2);
+  drain(state);
+  setGate(state, "charging");
+  run(state, 2.1);
+  assert.ok(isHumming(state));
+  assert.equal(drain(state).includes("stargate-close.ogg"), false);
+});
+
+test("the console shows the direction from activation until the link ends", () => {
+  for (const direction of /** @type {const} */ (["sending", "receiving", "duplex"])) {
+    const state = model();
+    setDirection(state, direction);
+    assert.equal(consoleState(state), null, "closed");
+    activate(state);
+    assert.equal(consoleState(state), direction);
+    setGate(state, "active");
+    assert.equal(consoleState(state), direction);
+    setGate(state, "closing");
+    assert.equal(consoleState(state), direction === "receiving" ? "receiving" : null, "only a receiving veil outlasts its link");
+    setGate(state, "frozen");
+    assert.equal(consoleState(state), null, "frozen");
+  }
+});
+
+test("a receiving gate opens without charging or strikes", () => {
+  const state = model();
+  setDirection(state, "receiving");
+  activate(state);
+  assert.equal(state.gate, "activating");
+  run(state, 1);
+  assert.deepEqual(drain(state), ["stargate-open.ogg"]);
+  setDirection(state, "sending");
+  activate(state);
+  assert.equal(state.gate, "charging");
+  setDirection(state, "receiving");
+  assert.equal(state.gate, "activating", "switching while charging opens at once");
+});
+
+test("a one-way crossing shows the sending gate, then the receiving gate", () => {
+  /** @param {import("./types.ts").Direction} direction */
+  const seen = (direction) => {
+    const state = model();
+    setDirection(state, direction);
+    setGate(state, "active");
+    startTransfer(state);
+    const shown = new Set();
+    while (state.transfer) { shown.add(consoleState(state)); update(state, state.time + 1 / 60); }
+    return [...shown];
+  };
+  assert.deepEqual(seen("sending"), ["sending", "receiving"]);
+  assert.deepEqual(seen("duplex"), ["duplex"]);
+});
+
+test("only the mist forms behind the crest, then the veil takes over during recoil", () => {
   const state = model();
   setGate(state, "activating");
   run(state, 2 / 15);
-  assert.ok(gateLook(state).iris, "an iris on frame 2");
+  assert.equal(gateLook(state).veilAlpha, 0);
   run(state, 41 / 15);
   const look = gateLook(state);
-  assert.equal(look.iris, undefined);
   assert.ok((look.veilAlpha ?? 0) > 0 && (look.veilAlpha ?? 0) < 1);
+  run(state, 45 / 15);
+  assert.equal(gateLook(state).veilAlpha, 1);
 });
 
-test("shutdown: the close sound, the opening reversed over 72 ticks, then closed", () => {
+test("shutdown: the close sound, the rippling veil and its light fading over 60 ticks, then closed", () => {
   const state = model();
   setGate(state, "active");
   drain(state);
+  run(state, 1);
+  const loop = veilTime(state);
   setGate(state, "closing");
-  assert.equal(closingFrame(0), CLOSING.frames - 1);
-  run(state, CLOSING.ticks / 60 - 0.02);
+  assert.equal(CLOSING_SECONDS, 1);
+  assert.equal(veilTime(state), loop, "the veil keeps its loop as it fades");
+  assert.equal(gateLook(state).veilAlpha, 1);
+  run(state, 1.5);
+  assert.ok(Math.abs((gateLook(state).veilAlpha ?? 0) - 0.5) < 0.05, "half faded halfway");
+  assert.ok((veilLight(state)?.intensity ?? 0) > 0, "the light fades with it");
+  assert.equal(closingAlpha(CLOSING_SECONDS), 0);
+  run(state, 1.98);
   assert.equal(state.gate, "closing");
-  run(state, CLOSING.ticks / 60 + 0.02);
+  run(state, 2.02);
   assert.equal(state.gate, "closed");
   assert.deepEqual(drain(state), ["stargate-open.ogg".replace("open", "close")]);
 });
@@ -63,7 +159,7 @@ test("the veil light crests at 0.7 and settles at VEIL_LIGHT.intensity, 1.6 tile
   assert.equal(veilLight(state)?.size, 9.375 * SCRIPTS.gate.VEIL_LIGHT.scale);
 });
 
-test("a walk through: a crossing sound on entering and on arriving, TRANSIT_TICKS apart", () => {
+test("a walk through: entry and exit sounds allow a second before and after the receiving burst", () => {
   const state = model();
   setGate(state, "active");
   drain(state);
@@ -74,35 +170,49 @@ test("a walk through: a crossing sound on entering and on arriving, TRANSIT_TICK
     update(state, t);
     for (const file of drain(state)) heard.push([t, file]);
   }
-  assert.equal(heard.length, 2);
-  assert.ok(heard.every(([, f]) => /^stargate-person-[1-6]\.ogg$/.test(f)));
-  const gap = (heard[1]?.[0] ?? 0) - (heard[0]?.[0] ?? 0);
+  assert.equal(heard.length, 4);
+  assert.equal(heard.filter(([, f]) => /^stargate-person-[1-6]\.ogg$/.test(f)).length, 2);
+  assert.equal(heard.filter(([, f]) => /^stargate-wagon-[1-6]\.ogg$/.test(f)).length, 2);
+  const gap = (heard[2]?.[0] ?? 0) - (heard[0]?.[0] ?? 0);
+  assert.equal(TRIP_SECONDS, SCRIPTS.gate.VEIL_FORM_TICKS / 60 + 2);
   assert.ok(Math.abs(gap - TRIP_SECONDS) < 1 / 30, `gap ${gap}`);
   assert.equal(state.transfer, null, "finished");
 });
 
-test("the traveller comes out ARRIVE_AT (1.9 tiles) in front of the ring", () => {
-  assert.ok(Math.abs(ARRIVE_AT - 1.9) < 1e-9);
-  const state = model();
-  setGate(state, "active");
-  startTransfer(state);
-  let first = null;
-  for (let t = 0; t < 10 && !first; t += 1 / 60) {
-    update(state, t);
-    const pose = transferPose(state);
-    if (pose?.label.startsWith("Arrived")) first = pose;
-  }
-  assert.ok(first && Math.abs(first.y - (RING_Z + ARRIVE_AT)) < 0.2);
-});
+for (const who of /** @type {const} */ (["person", "vehicle"])) {
+  test(`${who}: the flash and sound start together at entry and again at the arrival line`, () => {
+    const state = model();
+    state.traveller = who;
+    setGate(state, "active");
+    drain(state);
+    startTransfer(state);
+    const flashes = [];
+    for (let t = 0; t < 8; t += 1 / 60) {
+      update(state, t);
+      if (drain(state).length) flashes.push(transferPose(state));
+    }
+    assert.equal(flashes.length, 2);
+    const [entry, exit] = flashes;
+    assert.equal(entry?.y, RING_Z + (who === "person" ? 1.5 : 0.5));
+    assert.ok(exit && Math.abs(exit.y - (RING_Z + ARRIVE_AT)) < 0.2);
+    for (const pose of flashes) {
+      const flash = pose?.splash;
+      assert.ok(flash && flash.frame === 0);
+      assert.equal(flash.scaleX / flash.scaleY, who === "person" ? 0.5 : 1);
+    }
+  });
+}
 
-test("a vehicle uses the vehicle sound", () => {
+test("a vehicle uses the vehicle splash and a carriage's whoosh", () => {
   const state = model();
   state.traveller = "vehicle";
   setGate(state, "active");
   drain(state);
   startTransfer(state);
-  run(state, 5);
-  assert.deepEqual(drain(state), ["stargate-vehicle.ogg", "stargate-vehicle.ogg"]);
+  run(state, 8);
+  const heard = drain(state);
+  assert.equal(heard.filter((f) => f === "stargate-vehicle.ogg").length, 2);
+  assert.equal(heard.filter((f) => /^stargate-wagon-[1-6]\.ogg$/.test(f)).length, 2);
 });
 
 test("a train: one wagon sound per carriage on each side and the train body once per side", () => {
@@ -117,6 +227,46 @@ test("a train: one wagon sound per carriage on each side and the train body once
   assert.equal(leaving.filter((f) => f.startsWith("stargate-wagon-")).length, 3);
   assert.equal(leaving.filter((f) => f === "stargate-train-body.ogg").length, 1);
   assert.equal(state.train, null);
+});
+
+test("fast trains keep the same whoosh power per second on both sides of the gate", () => {
+  const { wagon, "train-body": body } = PROTOTYPES.sounds;
+  for (const side of /** @type {const} */ (["in", "out"])) {
+    for (const speed of [18, 30, 60, 90]) {
+      const state = model();
+      state.rails = "single";
+      state.trainSpeed = speed;
+      setGate(state, "active");
+      startTrain(state, side);
+      run(state, 5);
+      const hits = state.sounds.filter((s) => wagon.files.includes(s.file));
+      assert.equal(hits.length, state.trainCars);
+      assert.equal(state.sounds.find((s) => body.files.includes(s.file))?.volume, body.volume);
+      for (const { volume } of hits) {
+        if (speed <= 30) assert.equal(volume, wagon.volume);
+        else assert.ok(Math.abs(volume ** 2 * speed - wagon.volume ** 2 * 30) < 1e-9);
+      }
+    }
+  }
+});
+
+test("a long train keeps its body going until the last carriage has gone, then stops", () => {
+  const state = model();
+  state.rails = "double";
+  state.trainCars = 10;
+  setGate(state, "active");
+  drain(state);
+  startTrain(state, "in");
+  /** @type {[number, string][]} */
+  const heard = [];
+  for (let t = state.time; t < 30 && state.train; t += 1 / 60) {
+    update(state, t);
+    for (const file of drain(state)) heard.push([t, file]);
+  }
+  const loops = heard.filter(([, f]) => f === "stargate-train-body-loop.ogg").map(([t]) => t);
+  const wagons = heard.filter(([, f]) => f.startsWith("stargate-wagon-")).map(([t]) => t);
+  assert.ok(loops.length >= 2, `loops ${loops.length}`);
+  assert.ok(Math.max(...loops) <= Math.max(...wagons) + 1.1, "no loop long after the last carriage");
 });
 
 test("splashes play SPLASH_FRAMES at SPLASH_FRAMES / SPLASH_TICKS a tick, with a 48-tick light", () => {
