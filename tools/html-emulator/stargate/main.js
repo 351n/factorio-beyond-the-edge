@@ -110,7 +110,7 @@ const GAME_SHEETS = {
 // The view: the gate's own area, plus room below it for the opening burst (set once it loads).
 // `?capture` alone keeps the gate centred for gif.mjs; `?capture&activate` adds the burst's room.
 /** @type {Bounds} */
-const BOUNDS = { left: -550 / TILE, right: 550 / TILE, top: -500 / TILE, bottom: 500 / TILE };
+const BOUNDS = { left: -550 / TILE, right: 550 / TILE, top: -540 / TILE, bottom: 540 / TILE };
 const BURST_ROOM = !params.has("capture") || params.has("activate");
 
 const S = PROTOTYPES.sounds;
