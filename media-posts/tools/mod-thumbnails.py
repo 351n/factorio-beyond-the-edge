@@ -8,12 +8,14 @@ capitals, an orange accent bar, and a soft dark glow under the text.
 - Small video thumbnails for forum and Reddit posts (416x234, <mod>/video/thumbnail-small.jpg): each
   YouTube thumbnail reduced, with a play button over it, so it reads as a link to the video
 
-Frames come from the git-ignored video-demo-output/ (the Space Lab v3 and Stargate stage 1 edits).
+Frames come from the git-ignored video-demo-output/: the Space Lab v3 edit, and for the Stargate Mod
+Portal thumbnail a screenshot (../stargate/mod-portal/screenshots/screenshots.sh).
 Needs Pillow and ffmpeg:
 
     ../video-demo-output/venv/bin/python mod-thumbnails.py          all of them
     ../video-demo-output/venv/bin/python mod-thumbnails.py small    only the small video thumbnails
     ../video-demo-output/venv/bin/python mod-thumbnails.py warp     the Warp Drive thumbnails
+    ../video-demo-output/venv/bin/python mod-thumbnails.py stargate only the Stargate Mod Portal thumbnail
 """
 import sys
 import subprocess
@@ -235,7 +237,16 @@ def small(mod):
     print(out)
 
 
+def portal_stargate():
+    gate = Image.open(OUT / "stargate" / "screenshots" / "thumbnail.png").convert("RGB")
+    portal(gate, (0, 0, gate.width, gate.height), "STARGATE", ROOT / "stargate" / "thumbnail.png",
+           lambda r, g, b: b > 170 and b > r + 80, (40, 150, 255))
+
+
 def main():
+    if sys.argv[1:] == ["stargate"]:
+        portal_stargate()
+        return
     if sys.argv[1:] == ["warp"]:
         youtube_warp()
         small("warp-drive")
@@ -248,9 +259,7 @@ def main():
     youtube_spacelab()
     hero = Image.open(OUT / "thumbs" / "spacelab-hero.png").convert("RGB")
     portal(hero, (600, 40, 1320, 760), "SPACE LAB", ROOT / "spacelab" / "thumbnail.png", warm_vats, (255, 170, 60))
-    gate = frame(OUT / "stargate" / "stage1" / "journey.mov", 104.6, "stargate-gate.png")
-    portal(gate, (500, 20, 1100, 620), "STARGATE", ROOT / "stargate" / "thumbnail.png",
-           lambda r, g, b: b > 170 and b > r + 80, (40, 150, 255))
+    portal_stargate()
     portal_warp()
 
 

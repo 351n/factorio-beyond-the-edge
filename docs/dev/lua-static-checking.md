@@ -9,7 +9,7 @@ Install the LuaLS command line tool, Python 3.9 or later, and Node.js with npm. 
 The default game is `/Applications/factorio.app`. For Steam, [set the game paths](testing-and-probes.md#without-applicationsfactorioapp-steam-only-macos). On other installations set `FACTORIO_DOCS` to the directory containing `runtime-api.json` and `prototype-api.json`.
 
 ```sh
-./tests/check-lua.py                       # all mods, test helpers, and directors
+./tests/check-lua.py                       # all mods, test helpers, directors, and the screenshot mod
 ./tests/check-lua.py warp-drive stargate   # selected mods and their helpers
 ./tests/run-all-tests.sh                   # complete validation
 ```
@@ -20,7 +20,7 @@ The full suite runs LuaLS once, then the prototype, Warp Drive, Stargate, LTN, C
 
 ## Coverage
 
-[`tests/check-lua.py`](../../tests/check-lua.py) inventories tracked and non-ignored untracked Lua sources. It rejects unclassified files. Each Factorio mod, test helper, and video director has its own workspace for each load stage. This keeps `require("scripts.gui")` local to its mod. Runtime helpers that import a mod use a copy of its scripts under the published `__bte-…__` name.
+[`tests/check-lua.py`](../../tests/check-lua.py) inventories tracked and non-ignored untracked Lua sources. It rejects unclassified files. Each Factorio mod, test helper, video director, and screenshot mod has its own workspace for each load stage. This keeps `require("scripts.gui")` local to its mod. Runtime helpers that import a mod use a copy of its scripts under the published `__bte-…__` name.
 
 | Stage | Sources | Types |
 | --- | --- | --- |

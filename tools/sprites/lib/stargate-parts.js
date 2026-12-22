@@ -22,7 +22,7 @@
 // The finished model isolates these lamps as neutral masks for the cyan and red status tints.
 // The finished gate also holds the veil, the active portal's light (tag "veil", see veil() and drawVeil()).
 import * as THREE from "three";
-import { hasCapacitor, hasDrum, machinery, wreckage } from "./stargate-machines.js";
+import { BALL_HEIGHT, hasCapacitor, hasDrum, machinery, ROUND_DEPTH, wreckage } from "./stargate-machines.js";
 import { factorioTexture, textured } from "./textures.js";
 import { beam, faceted, part, tube } from "./geometry.js";
 
@@ -575,9 +575,9 @@ function flanks(root, m, spec) {
     fan(root, m, [cx, 3.49, RING_Z + 1.26], [0, 0.081, 1], 0.4);
     if (!hasDrum(side)) continue;
     // Frosted cryo expansion drum on the north half of the roof
-    part(root, new THREE.CylinderGeometry(0.28, 0.28, 0.62, 20), m.drum, [cx - side * 0.08, 4.62, RING_Z - 0.55]);
-    part(root, new THREE.SphereGeometry(0.28, 20, 10, 0, TAU, 0, Math.PI / 2), m.drum, [cx - side * 0.08, 4.93, RING_Z - 0.55]);
-    for (const h of [4.43, 4.82]) part(root, new THREE.CylinderGeometry(0.30, 0.30, 0.065, 20), m.plate, [cx - side * 0.08, h, RING_Z - 0.55]);
+    part(root, round(new THREE.CylinderGeometry(0.28, 0.28, 0.62, 32)), m.drum, [cx - side * 0.08, 4.62, RING_Z - 0.55]);
+    part(root, ball(new THREE.SphereGeometry(0.28, 32, 12, 0, TAU, 0, Math.PI / 2)), m.drum, [cx - side * 0.08, 4.93, RING_Z - 0.55]);
+    for (const h of [4.43, 4.82]) part(root, round(new THREE.CylinderGeometry(0.30, 0.30, 0.065, 32)), m.plate, [cx - side * 0.08, h, RING_Z - 0.55]);
   }
 }
 
@@ -773,10 +773,13 @@ function trench(root, m) {
   }
 }
 
+/** Squashes an upright round part front to back, so it reads as an oval (ROUND_DEPTH). */
+const round = (geometry) => geometry.scale(1, 1, ROUND_DEPTH);
+/** Flattens a ball or an upright dome so its outline is a circle (BALL_HEIGHT). */
+const ball = (geometry) => geometry.scale(1, BALL_HEIGHT, ROUND_DEPTH);
+
 function capacitorCan(parent, m, x, z, base, height) {
   const r = 0.30;
-  // Squash round cans slightly front-to-back (0.84) like Warp Drive so they don't stretch tall
-  const round = (g) => g.scale(1, 1, 0.84);
   part(parent, round(new THREE.CylinderGeometry(r + 0.05, r + 0.09, 0.18, 16)), m.castDark, [x, base + 0.09, z]);
   part(parent, round(new THREE.CylinderGeometry(r, r, height, 16)), m.enamel, [x, base + height / 2, z]);
   for (const f of [0.3, 0.55]) {
@@ -788,7 +791,7 @@ function capacitorCan(parent, m, x, z, base, height) {
   for (let i = 0; i < 3; i++) {
     part(parent, round(new THREE.CylinderGeometry(0.15, 0.17, 0.06, 12)), m.ceramic, [x, base + height + 0.12 + i * 0.09, z]);
   }
-  part(parent, new THREE.CylinderGeometry(0.08, 0.08, 0.12, 8), m.silver, [x, base + height + 0.38, z]);
+  part(parent, round(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 8)), m.silver, [x, base + height + 0.38, z]);
   return base + height + 0.42;
 }
 
@@ -821,9 +824,7 @@ function banksAndConsole(root, m, spec) {
 
     // Frosted coolant lines run from the north manifold to the tower.
     const cooler = [side * plinthX, -6.12];
-    part(bank, batteredBox(2.2, 0.82, 1.98, 0.68, 0.62), m.enamel, [cooler[0], GROUND + 0.31, cooler[1]]);
-    part(bank, new THREE.CylinderGeometry(0.32, 0.32, 0.06, 20).scale(1, 1, 0.82), m.grating, [cooler[0] - side * 0.42, GROUND + 0.64, cooler[1]]);
-    part(bank, new THREE.CylinderGeometry(0.26, 0.26, 0.42, 16).scale(1, 1, 0.82), m.drum, [cooler[0] + side * 0.52, GROUND + 0.78, cooler[1]]);
+    part(bank, batteredBox(2.2, 0.82, 1.98, 0.68, 0.62), m.enamel, [cooler[0], GROUND + 0.31, cooler[1]]).userData.device = true;
     for (const x of rows) {
       const lx = side * (x + (x === rows[0] ? 0.38 : -0.38));
       tube(bank, [[lx, GROUND + 0.46, cooler[1] + 0.35], [lx, GROUND + 0.46, zs[0]], [lx, GROUND + 0.46, zs[zs.length - 1]], [lx, GROUND + 0.9, towerNorth]], 0.07, m.coolant, 24);
@@ -860,14 +861,14 @@ function banksAndConsole(root, m, spec) {
   // Two breaker levers stand beside the screens.
   for (const [lx, mat] of [[0.46, m.plate], [0.58, m.glow]]) {
     part(root, new THREE.CylinderGeometry(0.022, 0.022, 0.22, 8), m.castDark, [cx + lx, GROUND + 1.28, cz + 0.08], [0.45, 0, 0]);
-    part(root, new THREE.SphereGeometry(0.042, 10, 8), mat, [cx + lx, GROUND + 1.38, cz + 0.13]);
+    part(root, ball(new THREE.SphereGeometry(0.042, 10, 8)), mat, [cx + lx, GROUND + 1.38, cz + 0.13]);
   }
   // Front grille + status strip + compact subspace antenna mast on back corner
   part(root, new THREE.BoxGeometry(0.96, 0.42, 0.05), m.grating, [cx, GROUND + 0.64, cz + 0.42]);
   screens.push(part(root, new THREE.BoxGeometry(0.68, 0.06, 0.05), m.glow, [cx, GROUND + 0.96, cz + 0.40]));
   for (const screen of screens) screen.userData.console = true;
   part(root, new THREE.CylinderGeometry(0.035, 0.05, 0.75, 8), m.steel, [cx - 0.56, GROUND + 1.48, cz - 0.34]);
-  part(root, new THREE.SphereGeometry(0.065, 12, 8), m.glow, [cx - 0.56, GROUND + 1.88, cz - 0.34]);
+  part(root, ball(new THREE.SphereGeometry(0.065, 12, 8)), m.glow, [cx - 0.56, GROUND + 1.88, cz - 0.34]);
   // Heavy cable tray + twin power hoses into the west flank cradle
   const trayLen = (cz - 0.5) - (RING_Z + 1.38);
   part(root, new THREE.BoxGeometry(0.46, 0.12, trayLen), m.castDark, [cx, GROUND + 0.06, (cz - 0.5 + RING_Z + 1.38) / 2]);

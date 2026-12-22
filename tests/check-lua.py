@@ -128,7 +128,7 @@ def inventory(selected):
         parts = path.parts
         if parts[:2] == ('tests', 'lua') and parts[2] in LIBRARIES:
             continue  # Checker declarations, never executable modules.
-        if parts[0] == 'media-posts' and parts[2:4] == ('video', 'director'):
+        if parts[0] == 'media-posts' and parts[2:4] in {('video', 'director'), ('mod-portal', 'screenshots')}:
             mod, root = parts[1], Path(*parts[:4])
         elif parts[0] in MODS:
             mod = parts[0]

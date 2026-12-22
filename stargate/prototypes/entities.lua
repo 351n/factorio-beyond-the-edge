@@ -262,8 +262,11 @@ data:extend({
 })
 
 -- Keep the existing ring anchor so all companion sheets use the same shift. Only the arch
--- draws above travellers; neither the body nor the veil sorts against them by position.
+-- draws above travellers; neither the body nor the veil sorts against them by position. The devices
+-- in the north corners do: they rise above the platform's edge, so they stand at their own place,
+-- DEVICES tiles north of the centre (the same number in scripts/gate.lua), hiding what is behind them.
 local BODY = 2
+local DEVICES = 6.5
 ---@param name string
 ---@param options Sprite?
 ---@return Sprite
@@ -314,7 +317,7 @@ end
 
 ---@param name string
 ---@param render_layer RenderLayer
----@param picture 'main'|'top'|'console'|'back'|'front'
+---@param picture 'main'|'top'|'devices'|'console'|'back'|'front'
 ---@return SimpleEntityWithOwnerPrototype
 local function companion(name, render_layer, picture)
   local entity = {
@@ -389,6 +392,22 @@ local function companion(name, render_layer, picture)
       if layout[2] then layers[#layers + 1] = part(layout[2]) end
       entity.pictures[#entity.pictures + 1] = {layers = layers}
     end
+  elseif picture == "devices" then
+    -- The same pixels as in the base below (tools/sprites/stargate-devices-bake.mjs), in the same
+    -- five states as the top.
+    ---@param name string
+    ---@param alarm boolean|'yellow'|nil
+    ---@return Sprite
+    local function device(name, alarm)
+      local layer = alarm == nil and part(name) or lamps(name, alarm)
+      layer.shift[2] = layer.shift[2] + BODY + DEVICES
+      return layer
+    end
+    entity.collision_box = {{-7, DEVICES - 7}, {7, DEVICES - 4}}
+    entity.drawing_box_vertical_extension = 2
+    entity.pictures = {{layers = {device("devices"), device("glow-lights-devices", false)}},
+      {layers = {device("devices"), device("glow-lights-devices", true)}}, {layers = {device("devices-frozen")}},
+      {layers = {device("devices")}}, {layers = {device("devices"), device("glow-lights-devices", "yellow")}}}
   elseif picture == "console" then
     -- The console's screens and status strip, white, over the lamps they cover. scripts/gate.lua
     -- places it only while the gate is linked and sets its colour (entity.color) by direction.
@@ -430,6 +449,7 @@ end
 data:extend({
   companion("bte-stargate-body", "floor-mechanics", "main"),
   companion("bte-stargate-console", "lower-object", "console"),
+  companion("bte-stargate-devices", "object", "devices"),
   companion("bte-stargate-top", "elevated-object", "top"),
   companion("bte-stargate-veil", "lower-object-above-shadow", "back"),
   companion("bte-stargate-veil-top", "elevated-higher-object", "front")

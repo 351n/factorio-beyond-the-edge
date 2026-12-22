@@ -225,18 +225,20 @@ def check_buildings(t):
     t.check("a gate stores 10 GJ, upkeep 1 GW, charges at 1 GW, refills at 200 MW",
             power and [power.get("data", {}).get(k) for k in ("capacity", "upkeep", "charge_rate", "refill")], [10e9, 1e9, 1e9, 200e6])
     # Opening and shutdown never swap walls. Every power/frost state keeps the selected base,
-    # below the back veil, with only the upper arch above travellers.
-    for label, layer in (("body", "floor-mechanics"), ("top", "elevated-object")):
+    # below the back veil, with only the upper arch above travellers. The north corners' devices sort
+    # with other entities, so what stands behind them is drawn behind them.
+    for label, layer in (("body", "floor-mechanics"), ("top", "elevated-object"), ("devices", "object")):
         companion = t.prototype("simple-entity-with-owner", f"bte-stargate-{label}")
         if not companion:
             continue
         t.check(f"{label} collides with nothing", companion.get("collision_mask", {}).get("layers"), {})
-        order = "inner walls stay under the back veil throughout shutdown" if label == "body" else "arch stays above travellers"
+        order = {"body": "inner walls stay under the back veil throughout shutdown", "top": "arch stays above travellers",
+                 "devices": "corner devices sort by position"}[label]
         t.check(order, companion.get("render_layer"), layer)
         t.check(f"{label} keeps its variation", companion.get("random_variation_on_create"), False)
         layouts = [("main", []), ("main-single", []), ("main-double", ["chevrons-right"]),
-                   ("main-double", ["chevrons-left"])] if label == "body" else [("top", [])]
-        glow = "glow-lights" if label == "body" else "glow-lights-high"
+                   ("main-double", ["chevrons-left"])] if label == "body" else [(label, [])]
+        glow = {"body": "glow-lights", "top": "glow-lights-high", "devices": "glow-lights-devices"}[label]
         variations = companion.get("pictures", [])
         # Three lit states per layout, then one unlit variation per layout (no power reaches the gate),
         # then one yellow starting-up variation per layout.
@@ -257,11 +259,11 @@ def check_buildings(t):
                 # The lamps every layout shows, the lamp pieces its tracks leave in view, then the locks.
                 pieces = {"": 3, "-single": 1, "-double": 1}[suffix] if label == "body" else 0
                 lights = glow if label == "body" else glow + suffix
-                parts = ground + [lights] + ["glow-lights-lanes"] * pieces + ["glow-locks" + ("" if label == "body" else "-high")]
+                parts = ground + [lights] + ["glow-lights-lanes"] * pieces + {"body": ["glow-locks"], "top": ["glow-locks-high"], "devices": []}[label]
             elif label == "body":
                 parts = ["frost"] + strips
             else:
-                parts = ["top-frozen"]
+                parts = [f"{label}-frozen"]
             t.check(f"{label} variation {n + 1} sheets", [s["filename"].rsplit("stargate-", 1)[-1] for s in sprites],
                     [f"{name}.png" for name in parts + arrows])
             if starting or (not unlit and n % 3 < 2):
@@ -287,7 +289,7 @@ def check_buildings(t):
                 crop = (sprite["height"] - png_size(t.mods["bte-stargate"] / "graphics/entity/stargate/stargate-glow-locks.png")[1]) / 2 / 64 \
                     if name == "stargate-glow-locks.png" else 0
                 t.check(f"{label} {name} shift puts the picture on the gate", [round(v, 4) for v in sprite["shift"]],
-                        [round(shift[0] + lane, 4), round(shift[1] - 2 + crop, 4)])
+                        [round(shift[0] + lane, 4), round(shift[1] + (6.5 if label == "devices" else -2) + crop, 4)])
     # Station mode (scripts/railway.lua): vanilla rails only the script places, on the rail layer alone so
     # they fit inside the gate yet still block and join player rails, and an invisible station.
     rail = t.prototype("straight-rail", "bte-stargate-rail")

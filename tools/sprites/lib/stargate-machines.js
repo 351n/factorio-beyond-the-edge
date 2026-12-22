@@ -1,11 +1,18 @@
-// The finer electrical machinery round the Stargate's ring: a field coil, a cryostat, windings,
-// cable trays, and leads among the larger parts of stargate-parts.js. Sizes follow vanilla's
+// The finer electrical machinery round the Stargate's ring: a field coil, a cryostat, a transformer,
+// an arc chamber, windings, cable trays, and leads among the larger parts of stargate-parts.js. Sizes follow vanilla's
 // sprites at 64 px a tile: a wire is 1.5 to 3 px thick, a bolt 2 px, a hose's rib 3 px.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { worldUV } from "./geometry.js";
 
 const TAU = Math.PI * 2, HALF_PI = Math.PI / 2;
+// Upright round parts are squashed front to back to this fraction, as in models/warp-drive.js: the
+// renderer keeps ground tiles square, which would draw a flat circle as a circle, and vanilla draws ovals.
+export const ROUND_DEPTH = 0.78;
+// The camera also draws a ball about 1.3 times as tall as it is wide. With ROUND_DEPTH front to back and
+// this height, its outline is a circle again. A lying vessel's ends are dished by END_DEPTH for the same reason.
+export const BALL_HEIGHT = 0.745;
+const END_DEPTH = 0.6;
 const vec = (p) => (p.isVector3 ? p : new THREE.Vector3(...p));
 
 function palette(m) {
@@ -13,7 +20,7 @@ function palette(m) {
   const paint = (color, metalness, roughness, wear = {}) => Object.assign(new THREE.MeshStandardMaterial({ color, metalness, roughness }),
     { userData: { wear: { grime: 0.55, edge: 0.45, bevel: 0.012, dust: 0.05, ...wear } } });
   const wire = (color, metalness = 0.1, roughness = 0.45) => paint(color, metalness, roughness, { edge: 0, grime: 0.5, bevel: 0.004 });
-  return { glow: m.glow, blue: m.enamel, shell: m.drum,
+  return { glow: m.glow, blue: m.enamel, shell: m.drum, ceramic: m.ceramic,
     dark: paint(0x2b2b2c, 0.55, 0.5), pit: paint(0x101011, 0.3, 0.8, { edge: 0 }), steel: paint(0x6d6b67, 0.75, 0.36), bright: paint(0xa19c93, 0.85, 0.28),
     brass: paint(0x7a6236, 0.75, 0.35),
     hose: wire(0x5a3f31, 0.2, 0.42), copper: wire(0x774529, 0.8, 0.3), copperDark: wire(0x583724, 0.7, 0.38),
@@ -34,8 +41,16 @@ class Rig {
     rig.matrix = this.matrix.clone().multiply(new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z));
     return rig;
   }
+  /** A frame at (x, y, z) for upright round parts, squashed by ROUND_DEPTH. */
+  round(x, y, z, turn = 0) {
+    const rig = Object.create(this);
+    rig.matrix = this.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)).scale(new THREE.Vector3(1, 1, ROUND_DEPTH)).multiply(new THREE.Matrix4().makeRotationY(turn));
+    return rig;
+  }
   /** The same frame, for parts that cast no shadow. */
   unshadowed() { return Object.assign(this.at(0, 0, 0), { quiet: true }); }
+  /** The same frame, for the corner devices the game sorts with other entities (stargate-devices-bake.mjs). */
+  devices() { return Object.assign(this.at(0, 0, 0), { device: true }); }
   add(material, geometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
     if (material.map) worldUV(geometry, material.userData.uvScale ?? 1);
     const flat = geometry.index ? geometry.toNonIndexed() : geometry;
@@ -43,15 +58,16 @@ class Rig {
     flat.applyMatrix4(this.matrix.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)));
     flat.computeBoundingBox();
     // Parts above and below the arch's cut stay apart, so the arch's layer can leave the lower ones out.
-    const key = this.quiet ? 2 : flat.boundingBox.max.y < 2.75 ? 0 : 1;
-    if (!this.parts.has(material)) this.parts.set(material, [[], [], []]);
+    const key = (this.quiet ? 2 : flat.boundingBox.max.y < 2.75 ? 0 : 1) + (this.device ? 3 : 0);
+    if (!this.parts.has(material)) this.parts.set(material, [[], [], [], [], [], []]);
     this.parts.get(material)[key].push(flat);
   }
   flush(root) {
     for (const [material, groups] of this.parts) groups.forEach((group, i) => {
       if (!group.length) return;
       const mesh = new THREE.Mesh(mergeGeometries(group), material);
-      if (i === 2) mesh.userData.noCastShadow = true;
+      if (i % 3 === 2) mesh.userData.noCastShadow = true;
+      if (i >= 3) mesh.userData.device = true;
       root.add(mesh);
     });
   }
@@ -165,12 +181,48 @@ class Rig {
   cryostat(length = 1.6, r = 0.17) {
     const { m } = this, y = 0.14 + r;
     this.block(m.dark, r * 2.2, 0.06, length, 0, 0, 0);
-    this.cyl(m.shell, r, r, length - 2 * r, 0, y, 0, HALF_PI, 0, 0, 24);
-    for (const e of [-1, 1]) { this.add(m.shell, new THREE.SphereGeometry(r, 20, 12), 0, y, e * (length / 2 - r)); this.cyl(m.steel, r + 0.02, r + 0.02, 0.035, 0, y, e * length * 0.33, HALF_PI, 0, 0, 24); this.box(m.dark, r * 1.5, 0.2, 0.06, 0, 0.13, e * length * 0.33); }
+    this.cyl(m.shell, r, r, length - 2 * r * END_DEPTH, 0, y, 0, HALF_PI, 0, 0, 32);
+    for (const e of [-1, 1]) { this.add(m.shell, new THREE.SphereGeometry(r, 32, 20).scale(1, 1, END_DEPTH), 0, y, e * (length / 2 - r * END_DEPTH)); this.cyl(m.steel, r + 0.02, r + 0.02, 0.035, 0, y, e * length * 0.33, HALF_PI, 0, 0, 24); this.box(m.dark, r * 1.5, 0.2, 0.06, 0, 0.13, e * length * 0.33); }
     for (let i = 0; i < 9; i++) this.bolt(0, y + r + 0.004, -length * 0.26 + i * length * 0.065);
-    this.block(m.dark, 0.14, 0.05, 0.16, 0, y + r - 0.01, 0.02); this.cyl(m.brass, 0.045, 0.05, 0.05, 0, y + r + 0.06, 0.02); this.torus(m.red, 0.055, 0.012, 0, y + r + 0.11, 0.02);
+    // The valve's handwheel spans 80% of the vessel's width.
+    const rim = 0.028, wheel = 0.8 * r - rim, high = 0.15, valve = this.round(0, y + r, 0.02);
+    valve.block(m.shell, 0.2, 0.05, 0.22, 0, -0.02, 0); valve.cyl(m.shell, 0.06, 0.08, 0.07, 0, 0.05, 0); valve.cyl(m.brass, 0.026, 0.026, 0.14, 0, 0.11, 0);
+    valve.torus(m.red, wheel, rim, 0, high, 0); valve.cyl(m.red, 0.05, 0.055, 0.05, 0, high, 0); valve.cyl(m.bright, 0.022, 0.022, 0.03, 0, high + 0.035, 0, 0, 0, 0, 6);
+    for (let i = 0; i < 5; i++) { const a = i * TAU / 5 + 0.3; valve.rod(m.red, [0, high, 0], [Math.cos(a) * wheel, high, Math.sin(a) * wheel], 0.018); }
     this.pipe(m.copper, [[r * 0.7, y + r * 0.8, -length * 0.4], [r * 1.25, y + r * 0.8, -length * 0.4], [r * 1.25, y + r * 0.3, -length * 0.4], [r * 1.25, y + r * 0.3, length * 0.42], [r * 1.25, 0.06, length * 0.42]], 0.02);
     this.led(0, y + r * 0.2, length / 2 + 0.002, 0.07, 0.03);
+  }
+
+  /** A ball or a lying ring whose outline stays round; call in a round() frame. */
+  ball(mat, r, x, y, z) { this.add(mat, new THREE.SphereGeometry(r, 32, 20).scale(1, BALL_HEIGHT, 1), x, y, z); }
+  ring(mat, R, r, x, y, z) { this.add(mat, new THREE.TorusGeometry(R, r, 18, 48).rotateX(HALF_PI).scale(1, BALL_HEIGHT, 1), x, y, z); }
+  /** A stack of ceramic sheds. */
+  insulator(r, h, n, x, y, z) {
+    this.cyl(this.m.ceramic, r * 0.55, r * 0.6, h, x, y + h / 2, z);
+    for (let i = 0; i < n; i++) { const k = 1 - 0.25 * i / n; this.cyl(this.m.ceramic, r * 0.62 * k, r * k, h / n * 0.62, x, y + (i + 0.45) * h / n, z, 0, 0, 0, 32); }
+  }
+  /** A finned transformer with three high-voltage bushings. */
+  transformer() {
+    const { m } = this;
+    this.block(m.dark, 1.85, 0.08, 1.05, 0, 0, 0, { cut: 0.1 }); this.block(m.shell, 1.45, 0.46, 0.62, 0, 0.08, 0, { cut: 0.08 });
+    for (let i = 0; i < 15; i++) this.box(m.steel, 0.03, 0.34, 0.14, -0.63 + i * 0.09, 0.28, 0.37);
+    for (const y of [0.15, 0.42]) this.rod(m.dark, [-0.7, y, 0.43], [0.7, y, 0.43], 0.025, 8);
+    this.block(m.steel, 1.52, 0.05, 0.7, 0, 0.54, 0, { cut: 0.08 });
+    for (const x of [-0.48, 0, 0.48]) {
+      this.cyl(m.copper, 0.17, 0.19, 0.06, x, 0.61, 0, 0, 0, 0, 32); this.insulator(0.17, 0.58, 6, x, 0.63, 0);
+      this.cyl(m.bright, 0.05, 0.07, 0.1, x, 1.25, 0); this.ball(m.bright, 0.09, x, 1.33, 0); this.torus(m.glow, 0.11, 0.02, x, 1.2, 0);
+    }
+    this.wire(m.copper, [[-0.48, 1.33, 0], [-0.24, 1.25, 0.05], [0, 1.33, 0], [0.24, 1.25, 0.05], [0.48, 1.33, 0]], 0.022, 40);
+  }
+  /** An arc chamber: a glowing column inside copper field rings. */
+  arcChamber() {
+    const { m } = this, h = 0.86;
+    this.cyl(m.dark, 0.62, 0.68, 0.1, 0, 0.05, 0, 0, TAU / 16, 0, 8); this.cyl(m.shell, 0.36, 0.48, 0.14, 0, 0.17, 0, 0, 0, 0, 32); this.torus(m.steel, 0.42, 0.025, 0, 0.21, 0);
+    this.cyl(m.glow, 0.2, 0.2, h, 0, 0.2 + h / 2, 0, 0, 0, 0, 32);
+    for (let i = 0; i < 4; i++) { this.ring(m.copper, 0.31, 0.05, 0, 0.33 + i * 0.2, 0); }
+    for (let i = 0; i < 4; i++) { const a = i * HALF_PI + 0.785, c = Math.cos(a) * 0.4, d = Math.sin(a) * 0.4; this.rod(m.bright, [c, 0.15, d], [c, 0.24 + h, d], 0.03, 10); this.block(m.blue, 0.16, 0.3, 0.16, c * 1.35, 0.08, d * 1.35, { cut: 0.03 }); }
+    this.cyl(m.shell, 0.4, 0.46, 0.12, 0, h + 0.24, 0, 0, 0, 0, 32); this.cyl(m.dark, 0.26, 0.3, 0.05, 0, h + 0.32, 0, 0, 0, 0, 32); this.torus(m.bright, 0.27, 0.025, 0, h + 0.35, 0); this.cyl(m.glow, 0.14, 0.14, 0.03, 0, h + 0.35, 0, 0, 0, 0, 24);
+    for (let i = 0; i < 8; i++) this.bolt(0.37 * Math.cos(i * TAU / 8), h + 0.31, 0.37 * Math.sin(i * TAU / 8));
   }
 
   /** A cable tray holding a dozen separate strands, tied down every half tile. */
@@ -209,25 +261,51 @@ export function machinery(root, m, spec, { ground, ringZ }) {
 function bank(rig, s, ground, top) {
   const p = rig.m, y = ground + 1.52, roof = ground + 0.62, zc = -6.12;
   const mirror = (points) => points.map(([x, a, b]) => [s * x, a, b]);
-  // The west cooler carries a heat sink, the east one a choke.
+  // Each north corner carries a device of its own, on the cabinet of banksAndConsole().
+  const devices = rig.devices(), corner = devices.round(s * 5.4, roof - 0.04, zc);
   if (s < 0) {
-    rig.block(p.dark, 0.62, 0.4, 0.62, -6.02, top, -4.5, { cut: 0.12 });
-    rig.at(-6.02, top + 0.36, -4.5).fieldCoil(0.6);
-    for (let i = 0; i < 8; i++) rig.box(p.bright, 0.016, 0.12, 0.42, -5.62 + i * 0.05, roof + 0.06, zc);
+    corner.transformer();
+    transformerLeads(devices, roof - 0.04);
+    rig.round(-6.02, top, -4.5).block(p.dark, 0.62, 0.4, 0.62, 0, 0, 0, { cut: 0.12 });
+    rig.round(-6.02, top + 0.36, -4.5).fieldCoil(0.6);
   } else {
+    corner.arcChamber();
+    chamberLeads(devices, roof - 0.04);
     rig.at(6.05, top, -4.45).cryostat(1.95, 0.27);
-    rig.toroid(p.copper, 0.13, 0.05, 24, 5.45, roof + 0.05, zc);
-    rig.cyl(p.shell, 0.05, 0.06, 0.14, 5.45, roof + 0.07, zc);
   }
   rig.tray([s * 6.78, 0.1, -5.5], [s * 6.78, 0.1, 0.45], 0.15, 6);
   // One slack lead across the aisle per row, and a drop from each terminal to the plinth. The west
   // bank's cast no shadow, like its busbars (banksAndConsole() in stargate-parts.js).
   const leads = s < 0 ? rig.unshadowed() : rig;
   [-5, -3.7, -2.4].forEach((z, i) => {
-    const far = s < 0 && i === 1 ? [5.72, top + 0.62, -4.12] : replaced(6.05, z) ? [5.86, top + 0.62, z + 0.3] : [5.92, y, z + 0.12];
+    const far = s < 0 && i === 1 ? [5.72, top + 0.62, -4.2] : replaced(6.05, z) ? [5.86, top + 0.62, z + 0.3] : [5.92, y, z + 0.12];
     leads.wire([p.yellow, p.red, p.copper][i], mirror([[4.9, y, z + 0.1], [5.12, y - 0.04, z + 0.14], [5.42, y - 0.46, z + 0.2], [5.7, (far[1] + y) / 2 - 0.2, (z + 0.2 + far[2]) / 2], far]), 0.02);
     leads.wire(p.black, mirror([[4.62, y, z + 0.1], [4.42, y - 0.12, z + 0.12], [4.36, 0.9, z + 0.12], [4.32, top + 0.02, z + 0.16]]), 0.02);
   });
+}
+
+/** Wires the transformer to its capacitors and field coil. High leads cast no shadow, like the busbars. */
+function transformerLeads(rig, roof) {
+  const p = rig.m, z = -6.12, high = rig.unshadowed(), top = roof + 1.29;
+  high.wire(p.black, [[-4.92, top, z], [-4.76, top - 0.1, z + 0.3], [-4.7, top - 0.12, z + 0.65], [-4.75, roof + 1.27, -5.12]], 0.03);
+  high.wire(p.yellow, [[-5.4, top, z + 0.03], [-5.2, top - 0.42, z + 0.42], [-4.92, top - 0.4, z + 0.75], [-4.78, roof + 1.24, -5.1]], 0.024);
+  high.wire(p.red, [[-5.88, top, z], [-6.2, top - 0.2, z + 0.16], [-6.42, roof + 0.55, z + 0.5], [-6.46, roof + 0.3, -5.2], [-6.32, roof + 0.36, -4.86]], 0.028);
+  high.wire(p.copper, [[-5.88, top - 0.05, z + 0.03], [-6.08, top - 0.45, z + 0.3], [-6.14, roof + 0.4, z + 0.72], [-6.05, roof + 0.36, -4.95]], 0.02);
+  rig.hose(p.hose, [[-6.1, roof + 0.3, z + 0.1], [-6.34, roof + 0.36, z + 0.14], [-6.44, roof + 0.16, z + 0.3], [-6.4, roof - 0.02, z + 0.42]], 0.048, 0.042);
+  rig.block(p.shell, 0.24, 0.2, 0.12, -5.62, roof + 0.02, z + 0.44, { cut: 0.03 }); rig.led(-5.62, roof + 0.13, z + 0.51, 0.12, 0.04);
+  rig.loom([p.black, p.yellow, p.red, p.copper], [[-5.66, roof + 0.06, z + 0.5], [-5.64, roof - 0.08, z + 0.6], [-5.72, 0.42, z + 0.72], [-5.8, 0.34, z + 1.05]], 6, 0.05, 0.015);
+}
+
+/** Feeds the arc chamber: power from the capacitors, coolant from the tank, and its field windings. */
+function chamberLeads(rig, roof) {
+  const p = rig.m, z = -6.12, cap = roof + 1.08;
+  rig.wire(p.red, [[5.02, cap, z + 0.1], [4.78, cap + 0.06, z + 0.3], [4.66, cap, z + 0.65], [4.72, roof + 1.27, -5.12]], 0.03);
+  rig.wire(p.black, [[5.08, cap - 0.04, z + 0.2], [4.94, cap - 0.24, z + 0.45], [4.84, cap - 0.18, z + 0.75], [4.78, roof + 1.24, -5.1]], 0.026);
+  rig.hose(p.hose, [[5.8, cap, z + 0.04], [6.1, cap + 0.08, z + 0.1], [6.34, cap - 0.3, z + 0.22], [6.38, roof + 0.3, z + 0.34], [6.32, roof, z + 0.4]], 0.055, 0.045);
+  rig.hose(p.hose, [[5.76, roof + 0.2, z + 0.3], [5.92, roof + 0.34, z + 0.42], [6.05, roof + 0.36, z + 0.62], [6.05, roof + 0.3, -5.2]], 0.048, 0.042);
+  for (const [i, mat] of [p.yellow, p.copper, p.cobalt].entries()) rig.wire(mat, [[5.02, roof + 0.3 - i * 0.05, z + 0.2 + i * 0.03], [4.76, roof + 0.32 - i * 0.05, z + 0.16 + i * 0.08], [4.56, roof + 0.1, z + 0.2 + i * 0.1], [4.5, roof - 0.02, z + 0.24 + i * 0.1]], 0.02);
+  rig.block(p.dark, 0.16, 0.08, 0.42, 4.5, roof - 0.02, z + 0.34, { cut: 0.03 });
+  rig.loom([p.black, p.red, p.yellow], [[5.3, roof + 0.04, z + 0.52], [5.26, roof - 0.08, z + 0.62], [5.2, 0.42, z + 0.74], [5.12, 0.34, z + 1.05]], 5, 0.045, 0.015);
 }
 
 /** Windings under the equator, risers on the outer corner, and a small loom to the junction box. */
@@ -251,10 +329,11 @@ function towerRoof(rig, s, ringZ) {
     }
     return;
   }
-  rig.solenoid(p.copper, 0.22, 0.6, 14, 6.2, y, z);
-  rig.cyl(p.shell, 0.17, 0.26, 0.1, 6.2, y + 0.68, z);
-  rig.torus(p.bright, 0.17, 0.032, 6.2, y + 0.74, z);
-  rig.cyl(p.glow, 0.11, 0.11, 0.02, 6.2, y + 0.75, z);
+  const coil = rig.round(6.2, y, z);
+  coil.solenoid(p.copper, 0.22, 0.6, 14, 0, 0, 0);
+  coil.cyl(p.shell, 0.17, 0.26, 0.1, 0, 0.68, 0);
+  coil.torus(p.bright, 0.17, 0.032, 0, 0.74, 0);
+  coil.cyl(p.glow, 0.11, 0.11, 0.02, 0, 0.75, 0);
   rig.wire(p.red, [[6.36, y + 0.62, z + 0.12], [6.62, y + 0.5, z + 0.3], [6.7, y + 0.12, z + 0.6], [6.68, y + 0.03, z + 1.4]], 0.02);
 }
 
@@ -284,10 +363,10 @@ export function wreckage(root, m, at) {
   for (const [name, color] of Object.entries({ copper: 0x3d2a20, copperDark: 0x2c211b, dark: 0x1c1b1a, shell: 0x4f4b44, steel: 0x45423e, bright: 0x55514b, black: 0x141313 })) {
     p[name] = Object.assign(p[name].clone(), { color: new THREE.Color(color) });
   }
-  rig.at(...at(-5.75, -2.7, 0.2), 0.5).toroid(p.copper, 0.34, 0.12, 40, 0, 0, 0, 0.45);
+  rig.round(...at(-5.75, -2.7, 0.2), 0.5).toroid(p.copper, 0.34, 0.12, 40, 0, 0, 0, 0.45);
   const tank = rig.at(...at(5.6, -3.3, 0.16), 0.55);
   tank.cyl(p.shell, 0.27, 0.27, 1.2, 0, 0, 0, HALF_PI, 0, 0, 24);
-  tank.add(p.shell, new THREE.SphereGeometry(0.27, 20, 12), 0, 0, 0.6);
+  tank.add(p.shell, new THREE.SphereGeometry(0.27, 20, 12).scale(1, 1, END_DEPTH), 0, 0, 0.6);
   tank.cyl(p.dark, 0.23, 0.23, 0.02, 0, 0, -0.605, HALF_PI, 0, 0, 24);
   for (const z of [-0.6, 0.35]) tank.cyl(p.steel, 0.29, 0.29, 0.04, 0, 0, z, HALF_PI, 0, 0, 24);
   for (const [x, z, a] of [[-5.3, -2.3, 0.3], [-5.9, -1.9, 1.4], [5.0, -2.6, 2.4], [5.7, 5.4, 0.9]]) {

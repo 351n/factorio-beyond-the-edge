@@ -88,7 +88,7 @@ A Factorio 2.1.25 headless probe compared the initial 0.2.0 circuit implementati
 
 ## Ground artwork and elevated arch
 
-The six-tile passage between the side barriers keeps ground travelers in the middle of the ring. The deck, machinery, inner walls, and ramp form one ground picture, and travelers always draw over it. Only the upper arch and the front veil draw above travelers. Every layout keeps this order during opening and shutdown.
+The six-tile passage between the side barriers keeps ground travelers in the middle of the ring. The deck, machinery, inner walls, and ramp form one ground picture, and travelers always draw over it. Only the upper arch and the front veil draw above travelers. The devices in the north corners rise above the platform's edge, so they are drawn once more in the layer where entities sort by position: a character, vehicle, or building north of the gate is drawn behind them. Every layout keeps this order during opening and shutdown.
 
 | Companion or layer | Render layer | Anchor position | Visual role |
 | --- | --- | --- | --- |
@@ -96,6 +96,7 @@ The six-tile passage between the side barriers keeps ground travelers in the mid
 | `bte-stargate-body` | `floor-mechanics` | Ring plane (`CENTER + (0, 2)`) | One base per layout (plain, single, double). Double layouts share a base and add direction arrows. Three variations each: cyan, red, or frozen. Variations 13 to 16 are the unlit base of each layout, with no light layers. Variations 17 to 20 are yellow lamps while starting up. |
 | `bte-stargate-console` | `lower-object` | Ring plane (`CENTER + (0, 2)`) | The control panel's two screens and status strip, white, with `apply_runtime_tint`. Placed only while the gate is linked (or a receiving veil outlasts its link). `entity.color` comes from `CONSOLE_TINTS` in `scripts/gate.lua`: green sending, red receiving, amber two-way. It covers the lamp color of the same screens below it. |
 | `bte-stargate-top` | `elevated-object` | Ring plane (`CENTER + (0, 2)`) | Upper arc and high lamps (`glow-lights-high`), drawn above `under-elevated` Spidertron bodies, as Space Age elevated rails are. |
+| `bte-stargate-devices` | `object` | `CENTER + (0, -6.5)`, inside the side barriers, so nothing can stand level with it | The transformer and the arc chamber with their cabinets and wires, in the same five variations as `top`. Same pixels as in the base, cut out by `tools/sprites/stargate-devices-bake.mjs`. Their lamps are only in this layer (`glow-lights-devices`). |
 | `bte-stargate-veil` and `-veil-top` | `lower-object-above-shadow` and `elevated-higher-object` | Ring plane (`CENTER + (0, 2)`) | Back part of the veil under every entity, front part over all of them, each whole. Each holds its cover and its `48`-frame (`192`-tick) light, plus a steady `rendering.draw_light` while open. The kawoosh opens the veil, and closing fades the same veil out (see [The veil](#the-veil)). |
 | `render_mode = "chart"` sprite | Map chart | `CENTER` | Shows `bte-stargate-map` (closed) or `bte-stargate-map-open` (active) in map view, where hidden companions are not drawn. |
 
@@ -141,7 +142,7 @@ Characters walk freely across the concrete basin but cannot pass through the sid
 
 ## 3D model notes
 
-All Stargate sprites (`construction-site`, `assembling-1..5`, `stargate`, `remnants`, icons, and map markers) come from `tools/sprites/lib/stargate-parts.js` and `models/stargate*.js`. Commands are in [`docs/dev/generated-assets.md`](../../docs/dev/generated-assets.md). The Stargate emulator, [`tools/html-emulator/stargate/`](../../tools/html-emulator/stargate/index.html), previews layers and audio.
+All Stargate sprites (`construction-site`, `assembling-1..5`, `stargate`, `remnants`, icons, and map markers) come from `tools/sprites/lib/stargate-parts.js` and `models/stargate*.js`. Commands are in [`docs/dev/generated-assets.md`](../../docs/dev/generated-assets.md). The rules for shapes, colors, wear, and contrast that all mods share are in [`docs/dev/sprite-modeling.md`](../../docs/dev/sprite-modeling.md). The Stargate emulator, [`tools/html-emulator/stargate/`](../../tools/html-emulator/stargate/index.html), previews layers and audio.
 
 - Vertical structures lean slightly inward (`lean()`) above `y = 0`, so side faces stay readable in orthographic projection.
 - Concrete basin tiles sample vanilla `refined-concrete.png` via `FACTORIO_DATA`.
@@ -171,7 +172,7 @@ The port must keep these fixes. Each one was found as an artifact in the sheets:
 - Edges come from a bevel normal, which also softens hard edges in the shading. Crevices come from ambient occlusion, and the rest from world-space noise. The geometry and the sprite outlines do not change.
 - Materials without `userData.wear` render as before, so the other mods' models are not affected. WebGL drafts show the colors without wear.
 - Rivets must be at least 3 px wide at 64 px per tile to show in game. The `studs` option of `lib/textures.js` draws them at that size.
-- `lib/stargate-machines.js` holds the finer machinery: the west field coil, the east tank and solenoid, windings, cable trays, leads, and the desk's keys. `machinery()` adds each part in the construction stage that builds its bank, tower, or front rack, and `wreckage()` leaves a burnt coil and tank in the ruin. Its parts merge into one mesh per material, split at the arch's cut so the `top` layer can leave out the lower ones.
+- `lib/stargate-machines.js` holds the finer machinery: the west transformer and field coil, the east arc chamber, tank, and solenoid, windings, cable trays, leads, and the desk's keys. The transformer and the arc chamber stand on the cabinets in the north corners and rise about a tile above the platform's north edge. `machinery()` adds each part in the construction stage that builds its bank, tower, or front rack, and `wreckage()` leaves a burnt coil and tank in the ruin. Its parts merge into one mesh per material, split at the arch's cut so the `top` layer can leave out the lower ones.
 - The lamps, veil, track, and shadow sheets do not depend on wear. To refresh only the lit pictures, use `--only=main,top,frost,top-frozen,chevrons-left,chevrons-right` for the gate, `--only=main,frozen` for the site and stages, and `--only=main` for the ruin.
 
 **Finish.** After Blender, `render.js` sharpens the lit sheets and deepens their shadows (`grade` in `models/stargate.js`):

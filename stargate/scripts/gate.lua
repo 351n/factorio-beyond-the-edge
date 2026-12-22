@@ -113,6 +113,7 @@ local Hazards = require("scripts.hazards")
 ---@field lights LuaEntity?
 ---@field lights_high LuaEntity?
 ---@field top LuaEntity?
+---@field devices LuaEntity?
 ---@field veil LuaEntity?
 ---@field veil_top LuaEntity?
 ---@field tracks LuaEntity?
@@ -191,6 +192,8 @@ local CONSOLE = "bte-stargate-console"
 local CONSOLE_TINTS = {sending = {0.25, 1, 0.3}, receiving = {1, 0.16, 0.1}, duplex = {1, 0.57, 0.22}}
 local CONSOLE_CODES = {sending = 1, receiving = 2, duplex = 3}
 local TOP = "bte-stargate-top"
+-- The devices in the north corners, sorted with other entities by position (prototypes/entities.lua).
+local DEVICES, DEVICES_Y = "bte-stargate-devices", -6.5
 -- The veil's back part, under every entity, and its front part over them all (prototypes/entities.lua).
 local VEIL = {veil = "bte-stargate-veil", veil_top = "bte-stargate-veil-top"}
 -- The open veil's loop (prototypes/entities.lua): VEIL_FRAMES frames every VEIL_TICKS ticks, one
@@ -526,13 +529,13 @@ local function remove_companions(record)
   stop_transition(record)
   end_fade(record.unit_number or (record.entity.valid and record.entity.unit_number))
   -- Render objects of earlier versions (lights_high) go too.
-  for _, key in pairs({"body", "top", "console", "veil", "veil_top", "veil_light", "lights", "lights_high", "map"}) do
+  for _, key in pairs({"body", "top", "devices", "console", "veil", "veil_top", "veil_light", "lights", "lights_high", "map"}) do
     if record[key] and record[key].valid then
       record[key].destroy()
     end
   end
   record.capacitor, record.capacitor_idle = nil, nil
-  record.body, record.lights, record.lights_high, record.lights_state, record.top = nil, nil, nil, nil, nil
+  record.body, record.lights, record.lights_high, record.lights_state, record.top, record.devices = nil, nil, nil, nil, nil, nil
   record.veil, record.veil_top, record.veil_light, record.map, record.console = nil, nil, nil, nil, nil
 end
 
@@ -861,8 +864,8 @@ function Gate.signals(record)
 end
 
 -- Ground layouts each have cyan, alarm and frozen variations, then one unlit variation per layout
--- and one yellow (starting up) variation per layout (prototypes/entities.lua). The top companion has
--- the same five states.
+-- and one yellow (starting up) variation per layout (prototypes/entities.lua). The top and
+-- the corner devices have the same five states.
 -- Open/close changes the veil alone; the wall under the fading surface never changes layer.
 local LAYOUT = {single = 1, right = 2, left = 3}
 ---@param record StargateRecord
@@ -873,7 +876,7 @@ local function show_body(record, red, dark, starting)
   local layout = LAYOUT[record.railway] or 0
   local state = record.frozen and 3 or dark and 4 or starting and 5 or red and 2 or 1
   local variation = state == 4 and 13 + layout or state == 5 and 17 + layout or 3 * layout + state
-  for key, name in pairs({body = BODY, top = TOP}) do
+  for key, name in pairs({body = BODY, top = TOP, devices = DEVICES}) do
     local entity = record[key]
     -- Earlier versions kept a render object under `top`.
     if entity and entity.valid and entity.object_name ~= "LuaEntity" then
@@ -891,7 +894,8 @@ local function show_body(record, red, dark, starting)
       local gate = record.entity
       local c = center(record)
       entity = gate.surface.create_entity({
-        name = name, position = {c.x, c.y + RING_Z}, force = gate.force, create_build_effect_smoke = false
+        name = name, position = {c.x, c.y + (key == "devices" and DEVICES_Y or RING_Z)}, force = gate.force,
+        create_build_effect_smoke = false
       })
       entity.destructible = false
       record[key] = entity
@@ -1982,11 +1986,11 @@ function Gate.update(enter)
   local readers = automate(gates)
   -- Same-version installs do not raise on_configuration_changed. Even an idle, disabled gate
   -- must select its new layout once; Factorio already removed the obsolete companion prototypes.
-  if not storage.flat_gate_art then
+  if not storage.sorted_gate_devices then
     for _, record in pairs(gates) do
       record.shown, record.tracks, record.frost = nil, nil, nil
     end
-    storage.flat_gate_art = true
+    storage.sorted_gate_devices = true
   end
   for _, record in pairs(gates) do
     -- A switched-off gate is looked at too when it freezes or thaws, or joins or leaves a network,

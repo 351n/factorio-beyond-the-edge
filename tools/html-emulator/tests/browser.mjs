@@ -178,7 +178,7 @@ try {
         /** @param {string} variant @param {number} f */
         function pixels(variant, f) {
           window.showFrame?.(variant, f);
-          ctx.drawImage(view, -250, -251);
+          ctx.drawImage(view, -250, -291);
           return ctx.getImageData(0, 0, copy.width, copy.height).data;
         }
         /** @param {string} state @param {number} f */

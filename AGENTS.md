@@ -14,7 +14,7 @@ This repository holds a family of Factorio: Space Age mods. Space Lab, Warp Driv
 - `tools/stargate-diagrams.py`: generates the blueprint-style SVG diagrams in `stargate/docs/`.
 - `tests/`: cross-mod prototype test runner (`run-prototype-tests.sh`, `prototype_checks.py`) and Factorio launcher (`factorio.sh`).
 - `tools/html-emulator/`: browser emulators that show each mod's building with the game's sprites and sounds ([`README.md`](tools/html-emulator/README.md), [`ARCHITECTURE.md`](tools/html-emulator/ARCHITECTURE.md)). Pure state models with Node unit tests, views rendered with Pixi (vendored), values generated from the mods into `<mod>/game-data.json` (`npm run game-data`), type-checked by TypeScript 7 in strict mode, and browser-tested with visual references (`npm test`); never packaged.
-- `tools/sprites/`: Three.js and Blender Cycles sprite, icon, and GIF renderer (`render.mjs`, `gif.mjs`); never packaged.
+- `tools/sprites/`: Three.js and Blender Cycles sprite, icon, and GIF renderer (`render.mjs`, `gif.mjs`), and a check of sprites against vanilla (`measure.py`); never packaged.
 - `tools/fulgoran-dictionary.py`: generates `homecoming-journey/docs/fulgoran-dictionary.md`; paired with `.opencode/skills/fulgoran/`.
 - `spacelab/`: Space Lab mod root (`bte-spacelab`). Technical reference: [`spacelab/docs/growth-facility.md`](spacelab/docs/growth-facility.md). Terminology and approved descriptions: [`spacelab/docs/glossary.md`](spacelab/docs/glossary.md). Unimplemented proposals: [`spacelab/PLAN.md`](spacelab/PLAN.md).
 - `warp-drive/`: Warp Drive mod root (`bte-warp-drive`). Technical references: [`architecture.md`](warp-drive/docs/architecture.md), [`audio.md`](warp-drive/docs/audio.md), [`testing.md`](warp-drive/docs/testing.md). Terminology and approved descriptions: [`glossary.md`](warp-drive/docs/glossary.md).
@@ -38,7 +38,8 @@ Reusable Factorio 2.1 rules, engine quirks, and tool workflows live in `docs/dev
 | [`docs/dev/factorio-runtime.md`](docs/dev/factorio-runtime.md) | Working on `control.lua`, tick timing, `LuaRendering`, space platforms, trains, inventories, or save upgrades. |
 | [`docs/dev/lua-static-checking.md`](docs/dev/lua-static-checking.md) | Annotating Lua, generating Factorio API types, running LuaLS, or expanding static checks across Space Lab, Warp Drive, and Stargate. |
 | [`docs/dev/testing-and-probes.md`](docs/dev/testing-and-probes.md) | Using `tests/factorio.sh`, taking `graphics` screenshots, filming the game, replaying player saves, using Steam-only macOS overrides, or checking local Factorio API docs. |
-| [`docs/dev/generated-assets.md`](docs/dev/generated-assets.md) | Regenerating sprites, icons, GIFs, audio, charts, or README icons (`ROUND_DEPTH`, Blender/WebGL, `npm` workaround). |
+| [`docs/dev/generated-assets.md`](docs/dev/generated-assets.md) | Regenerating sprites, icons, GIFs, audio, charts, or README icons (Blender/WebGL, `npm` workaround). |
+| [`docs/dev/sprite-modeling.md`](docs/dev/sprite-modeling.md) | Creating or changing a building's 3D model: round parts (`ROUND_DEPTH`), detail sizes, colors, wear, contrast (`grade`), and comparing with vanilla. |
 
 ## Documentation Rules
 

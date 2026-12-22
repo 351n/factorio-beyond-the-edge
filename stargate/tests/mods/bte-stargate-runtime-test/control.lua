@@ -743,6 +743,8 @@ local steps = {
     local body = surface().find_entities_filtered({name = "bte-stargate-body"})
     expect("each gate has a body on its ring's line", #body == 2 and body[1].position.y == 3, true)
     expect("each gate draws its upper arc over spidertrons", #surface().find_entities_filtered({name = "bte-stargate-top"}), 2)
+    local devices = surface().find_entities_filtered({name = "bte-stargate-devices"})
+    expect("each gate's corner devices stand at its north edge", #devices == 2 and devices[1].position.y == -5.5, true)
     ---@param x number
     ---@param y number?
     ---@return boolean
@@ -1256,7 +1258,7 @@ local steps = {
       if not glow then left[#left + 1] = object.type end
     end
     expect("gone gates leave no lights (" .. table.concat(left, " ") .. ")", #left, 0)
-    expect("gone gates leave no barriers", #surface().find_entities_filtered({name = {"bte-stargate-capacitor", "bte-stargate-body", "bte-stargate-top", "bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block", "bte-stargate-receive-block"}}), 0)
+    expect("gone gates leave no barriers", #surface().find_entities_filtered({name = {"bte-stargate-capacitor", "bte-stargate-body", "bte-stargate-top", "bte-stargate-devices", "bte-stargate-veil", "bte-stargate-veil-top", "bte-stargate-side-block", "bte-stargate-cabinet-block", "bte-stargate-rack-block", "bte-stargate-receive-block"}}), 0)
   end},
 
   -- Gates charging beside a factory share its spare power: SHARE gates on a SUPPLY network with a
@@ -2659,6 +2661,8 @@ local steps = {
     local top = f.fs.find_entities_filtered({name = "bte-stargate-top"})[1]
     expect("a frozen gate shows its frozen building", body and body.graphics_variation, 3)
     expect("a frozen gate shows its frozen arc", top and top.graphics_variation, 3)
+    local devices = f.fs.find_entities_filtered({name = "bte-stargate-devices"})[1]
+    expect("a frozen gate shows its frozen corner devices", devices and devices.graphics_variation, 3)
     expect("a cold site gets a thermometer", count("bte-stargate-thermometer"), 1)
     expect("a cold site shows its frozen picture", count("bte-stargate-site-frost"), 1)
     expect("a cold site still takes its materials",
