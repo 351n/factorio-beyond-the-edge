@@ -4,11 +4,13 @@
 //
 //   node render.mjs growth-facility           (the preview must exist first)
 //   node gif.mjs growth-facility --out=../../spacelab/docs
-//   node gif.mjs stargate --showcase=blender --variants=active --step=1 --scale=0.4 --out=../../stargate/docs
+//   node gif.mjs stargate --showcase=blender --variants=active --step=1 --scale=0.4 --palette=full --out=../../stargate/docs
 //     --showcase records tools/html-emulator/<name>/ instead, with ?out=<value>; its --server must be
 //     rooted at the repository, not at tools/sprites.
 //     [--scale=0.5] (of the high-resolution sprite size) [--step=2] (building frames per GIF
 //     frame; the GIF still plays at game speed) [--variants=a,b]
+//     [--palette=full] (choose the colors from the whole picture, not only its moving parts, for a
+//     building whose still parts have colors of their own)
 //
 // Writes <out>/<name>-<variant>.gif. Needs ffmpeg (palette and encoding) and gifsicle
 // (optimisation) on PATH.
@@ -33,6 +35,7 @@ if (!name || !opt.out) {
 const out = resolve(opt.out);
 const scale = Number(opt.scale ?? 0.5);
 const step = Number(opt.step ?? 2);
+const palette = opt.palette === "full" ? "max_colors=256:stats_mode=full" : "max_colors=192:stats_mode=diff";
 
 // The preview loads its sheets over file://, which Chrome treats as cross-origin and would refuse to
 // export from a canvas without this flag. Recent Chrome builds no longer honour it, and the preview
@@ -93,7 +96,7 @@ try {
     const gif = join(out, `${name}-${variant}.gif`);
     // One shared palette per GIF; only changed rectangles are re-encoded between frames.
     execFileSync("ffmpeg", ["-v", "error", "-y", "-framerate", `${fps}/${step}`, "-i", join(frames, "f%04d.png"),
-      "-vf", "split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
+      "-vf", `split[a][b];[a]palettegen=${palette}[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`,
       "-loop", "0", gif]);
     execFileSync("gifsicle", ["-b", "-O3", "--lossy=30", gif]);
     console.log(`${gif}: ${count} frames, ${(statSync(gif).size / 1e6).toFixed(1)} MB`);
