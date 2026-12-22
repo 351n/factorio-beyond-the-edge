@@ -2,8 +2,8 @@
 ---@type BteSpriteSheet
 local sheet = {
   width = 902,
-  height = 943,
-  shift = {0, -0.1484375},
+  height = 942,
+  shift = {0, -0.140625},
   line_length = 1,
 }
 return sheet
