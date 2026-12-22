@@ -174,6 +174,13 @@ The port must keep these fixes. Each one was found as an artifact in the sheets:
 - `lib/stargate-machines.js` holds the finer machinery: the west field coil, the east tank and solenoid, windings, cable trays, leads, and the desk's keys. `machinery()` adds each part in the construction stage that builds its bank, tower, or front rack, and `wreckage()` leaves a burnt coil and tank in the ruin. Its parts merge into one mesh per material, split at the arch's cut so the `top` layer can leave out the lower ones.
 - The lamps, veil, track, and shadow sheets do not depend on wear. To refresh only the lit pictures, use `--only=main,top,frost,top-frozen,chevrons-left,chevrons-right` for the gate, `--only=main,frozen` for the site and stages, and `--only=main` for the ruin.
 
+**Finish.** After Blender, `render.js` sharpens the lit sheets and deepens their shadows (`grade` in `models/stargate.js`):
+
+- The raw renders looked soft beside vanilla machines. The darkest 5% of the gate's pixels were at 11 to 18 of 255 on the machinery, against 2 to 5 on the rocket silo, nuclear reactor, and beacon. The detail finer than one pixel varied by 7 to 12 levels, against 11 to 15 on most vanilla machines. With the finish, the machinery measures 1 to 7 and 11 to 17.
+- The floor gets only a fifth of the effect, so it still matches vanilla concrete. The ruin is sharpened without darker shadows.
+- The upper arch and the picture under it get the same finish. They differ by 5.0 levels on average, against 4.4 before, and show no seam in game.
+- The finish needs no new Blender render. After changing `grade`, run the export command again: it uses the cached Blender images and takes under a minute.
+
 Blender's sky dome, camera fill, and their strengths are set at the top of `blender.py`. The inside of the ring's lower arc renders darker than in WebGL, because Blender shadows the ambient light that WebGL's environment adds everywhere.
 
 ## The veil

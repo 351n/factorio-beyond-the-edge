@@ -43,6 +43,8 @@
 //   opacity is stored under the tagged parts. The game draws the layer over the base, once or several times.
 //   `shadowOn: "<userData flag>"` keeps the shadow only on meshes with that flag, such as a floor,
 //   so a copy drawn elsewhere does not carry the darkening of walls it is no longer next to.
+// - `grade`: a finish for the lit sheets it names, after everything above: stronger detail and deeper
+//   shadows, sparing the meshes flagged `userData.floor` (see grade()).
 // options.only (render.mjs --only=a,b): render just `main` and these extra layers, for refreshing
 // one layer without rewriting the others.
 // - shadow: the sun shadow alone, from frame 0, for `draw_as_shadow`, with the model's
@@ -368,26 +370,28 @@ window.renderSprite = async function (name, options = {}) {
       layers[layer.name].push(image ? crop(image, W, H) : null);
     }
   }
+  /**
+   * Where the meshes flagged `on` are the visible surface: they white and unlit, every other part an
+   * occluder, those whose material is `hidden` left out. Geometry only, so WebGL also under --blender.
+   */
+  function surfaceOf(on, hidden) {
+    const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const saved = meshes.map((mesh) => [mesh, mesh.material, mesh.visible, mesh.renderOrder]);
+    for (const mesh of meshes) {
+      if (mesh.userData[on]) mesh.material = white;
+      else if (hidden(mesh.material) || mesh.material.transparent) mesh.visible = false;
+      else { mesh.material = occluderFor(mesh.material); mesh.renderOrder = -20; }
+    }
+    try { return read(0x000000); } finally {
+      for (const [mesh, material, visible, renderOrder] of saved) Object.assign(mesh, { material, visible, renderOrder });
+    }
+  }
   /** The shadow the active variant's parts cast on `base`, as black of matching opacity (see shadowOf). */
   function castShadow(base, on, own) {
     const lit_ = lit("alpha", captureAlpha);
     const out = new ImageData(W, H);
     if (!base) return out;
-    // Where the flagged meshes are the visible surface of the base: they white and unlit, every other
-    // part an occluder, the layer's own parts hidden. Geometry only, so WebGL also under --blender.
-    let surface = null;
-    if (on) {
-      const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const saved = meshes.map((mesh) => [mesh, mesh.material, mesh.visible, mesh.renderOrder]);
-      for (const mesh of meshes) {
-        if (mesh.userData[on]) mesh.material = white;
-        else if (own(mesh.material)) mesh.visible = false;
-        else { mesh.material = occluderFor(mesh.material); mesh.renderOrder = -20; }
-      }
-      try { surface = read(0x000000); } finally {
-        for (const [mesh, material, visible, renderOrder] of saved) Object.assign(mesh, { material, visible, renderOrder });
-      }
-    }
+    const surface = on ? surfaceOf(on, own) : null;
     const { x0, y0, image } = base;
     const luminance = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
     const dark = new Float32Array(W * H);
@@ -446,6 +450,11 @@ window.renderSprite = async function (name, options = {}) {
 
   function finish() {
     setVariant(null);
+    if (model.grade && !blender?.collecting) {
+      pose(0);
+      const floor = surfaceOf("floor", () => false);
+      for (const name of model.grade.layers) for (const part of layers[name] ?? []) if (part) grade(part, floor, W, model.grade);
+    }
     const sheets = {};
     for (const [layer, crops] of Object.entries(layers)) {
       const extra = (model.layers ?? []).find((l) => l.name === layer);
@@ -481,6 +490,51 @@ function mute(amount, image) {
     }
   }
   return image;
+}
+
+/**
+ * Finishes a cropped lit picture in place, towards the crisp, deep-shadowed look of vanilla's sprites
+ * (the model's `grade`): `fine` and `mid` strengthen the detail finer than about 1 and 4 pixels,
+ * `shadows` darkens what is already darker than about `toe` (0-255). `floor` marks the pixels showing
+ * the floor, which get only `floorShare` of it all, so a floor drawn like vanilla's tiles still matches them.
+ * Works on luminance, so colours keep their hue; alpha is unchanged.
+ */
+function grade({ x0, y0, image }, floor, W, { fine, mid, shadows, toe, floorShare }) {
+  const { width: w, height: h, data: d } = image, n = w * h;
+  const light = new Float32Array(n), alpha = new Float32Array(n), share = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i % w, y = (i - x) / w;
+    alpha[i] = d[4 * i + 3] / 255;
+    light[i] = 0.2126 * d[4 * i] + 0.7152 * d[4 * i + 1] + 0.0722 * d[4 * i + 2];
+    share[i] = 1 - (1 - floorShare) * floor[4 * ((y0 + y) * W + x0 + x)] / 255;
+  }
+  // Blurs weighted by alpha, so the empty surroundings do not darken the outline.
+  const blur = (sigma) => {
+    const reach = Math.ceil(sigma * 2.5), kernel = Array.from({ length: 2 * reach + 1 }, (_, k) => Math.exp(-((k - reach) ** 2) / (2 * sigma * sigma)));
+    const pass = (source, step, along, across) => {
+      const out = new Float32Array(n);
+      for (let b = 0; b < across; b++) for (let a = 0; a < along; a++) {
+        const at = step === 1 ? b * w + a : a * w + b;
+        let sum = 0;
+        for (let k = Math.max(-reach, -a); k <= Math.min(reach, along - 1 - a); k++) sum += kernel[k + reach] * source[at + k * step];
+        out[at] = sum;
+      }
+      return out;
+    };
+    const both = (source) => pass(pass(source, 1, w, h), w, h, w);
+    const total = both(alpha), value = both(light.map((v, i) => v * alpha[i]));
+    return value.map((v, i) => (total[i] > 1e-4 ? v / total[i] : light[i]));
+  };
+  const small = blur(0.8), large = blur(4), LIMIT = 45;
+  for (let i = 0; i < n; i++) {
+    if (!alpha[i]) continue;
+    const l = light[i], gain = fine * (l - small[i]) + mid * (small[i] - large[i]);
+    // Eased off towards LIMIT, so strong edges get no halo.
+    let to = Math.max(0, l + share[i] * LIMIT * Math.tanh(gain / LIMIT));
+    to *= 1 - share[i] * shadows * Math.exp(-to / toe);
+    const scale = to / Math.max(1, l);
+    for (let k = 0; k < 3; k++) d[4 * i + k] = Math.min(255, Math.round(d[4 * i + k] * scale));
+  }
 }
 
 /** Blurs an image by `blur` pixels, then scales its colour by `shade` and its opacity by `alpha`. */

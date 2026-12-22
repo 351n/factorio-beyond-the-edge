@@ -65,6 +65,9 @@ export default {
   height: 10,
   externalShadow: true,
   elevation: 50,
+  // Measured against vanilla's rocket silo, reactors, and beacon: without it the darkest areas and
+  // the finest detail are both weaker than theirs.
+  grade: { layers: ["main", "top", "frost", "top-frozen", "frozen"], fine: 0.5, mid: 0.35, shadows: 0.65, toe: 22, floorShare: 0.2 },
   frames: 1,
   loop: VEIL_FRAMES,
   fps: 15,

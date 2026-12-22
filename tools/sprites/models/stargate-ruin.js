@@ -12,6 +12,8 @@ export default {
   variants: [],
   sounds: null,
   loop: 1,
+  // The charred wreck is dark enough: sharpen it, but leave its shadows.
+  grade: { ...stargate.grade, shadows: 0 },
   setVariant() {},
   animate() {},
   export: "stargate/graphics/entity/remnants/remnants",
