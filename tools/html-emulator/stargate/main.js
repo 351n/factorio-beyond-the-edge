@@ -102,7 +102,7 @@ const GAME_SHEETS = {
   "stargate-stage4": ["assembling/assembling-4", ["main", "frozen", "shadow"]],
   "stargate-stage5": ["assembling/assembling-5", ["main", "frozen", "shadow"]],
   "stargate-ruin": ["remnants/remnants", ["main", "shadow"]],
-  stargate: ["stargate/stargate", ["main", "glow-lights", "top", "glow-lights-high", "glow-locks", "glow-locks-high", "console",
+  stargate: ["stargate/stargate", ["main", "glow-lights", "glow-lights-devices", "top", "glow-lights-high", "glow-locks", "glow-locks-high", "console",
     "chevrons-left", "chevrons-right", "track", "frost", "top-frozen", "shadow",
     "cover-veil-back", "glow-veil-back", "cover-veil-front", "glow-veil-front", "glow-splash"]]
 };
@@ -292,7 +292,10 @@ function drawScene(painter) {
   };
   // As the game: the lamps every layout shows, the pieces its tracks leave in view, and the locks,
   // the lower pair hidden under two tracks (loadLamps).
-  lamps(["glow-lights", ...LANE_PIECES[rails || "off"].map((piece) => `lamps-${piece}`)], rails === "double" ? "locks-upper" : "glow-locks");
+  // The corner devices' lamps have their own sheet in the game (stargate-devices-bake.mjs), not in a
+  // render under ?out=. Nothing here passes behind the devices, so the base's picture of them is enough.
+  const devices = models.stargate.sheets["glow-lights-devices"] ? ["glow-lights-devices"] : [];
+  lamps(["glow-lights", ...devices, ...LANE_PIECES[rails || "off"].map((piece) => `lamps-${piece}`)], rails === "double" ? "locks-upper" : "glow-locks");
   // As the game: while linked, the console's screens show the gate's direction over their lamps.
   const direction = consoleState(state);
   if (direction) sheet(painter, model, "console", 0, { tint: CONSOLE[direction] });

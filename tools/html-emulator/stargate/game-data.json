@@ -427,6 +427,24 @@
     0.25
    ]
   },
+  "stargate-devices": {
+   "frame_count": 1,
+   "scale": 0.5,
+   "blend": "normal",
+   "glow": false,
+   "shadow": false,
+   "tints": [],
+   "animation_speeds": []
+  },
+  "stargate-devices-frozen": {
+   "frame_count": 1,
+   "scale": 0.5,
+   "blend": "normal",
+   "glow": false,
+   "shadow": false,
+   "tints": [],
+   "animation_speeds": []
+  },
   "stargate-frost": {
    "frame_count": 1,
    "scale": 0.5,
@@ -437,6 +455,31 @@
    "animation_speeds": []
   },
   "stargate-glow-lights": {
+   "frame_count": 1,
+   "scale": 0.5,
+   "blend": "add",
+   "glow": true,
+   "shadow": false,
+   "tints": [
+    [
+     0.1843,
+     0.8235,
+     1
+    ],
+    [
+     1,
+     0.1647,
+     0.102
+    ],
+    [
+     1,
+     0.7686,
+     0.1255
+    ]
+   ],
+   "animation_speeds": []
+  },
+  "stargate-glow-lights-devices": {
    "frame_count": 1,
    "scale": 0.5,
    "blend": "add",
