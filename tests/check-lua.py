@@ -95,8 +95,8 @@ def compatible_library(source):
           (r'(?<=LuaControl.html#position\)\n)---@field position MapPosition', '---@field position MapPosition.struct'))
     adapt('runtime-api/LuaSpacePlatform.lua', (r'@field space_location\? SpaceLocationID',
                                               '@field space_location? LuaSpaceLocationPrototype'))
-    adapt('runtime-api/LuaEntity.lua', (r'---@param or_create boolean If true and connector',
-          '---@overload fun(id:defines.wire_connector_id, or_create:true):LuaWireConnector\n---@param or_create boolean If true and connector'))
+    adapt('runtime-api/LuaEntity.lua', (r'(?=---@param or_create\?? boolean If `?true`? and connector)',
+          '---@overload fun(id:defines.wire_connector_id, or_create:true):LuaWireConnector\n'))
     # These returned records are valid inputs. LuaLS treats unrelated named
     # classes nominally even when all the required fields match.
     adapt('runtime-api/concepts.lua', *[(rf'(?<=@class \(exact\) ){child}\n', f'{child}:{parent}\n') for child, parent in (

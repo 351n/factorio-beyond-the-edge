@@ -7,7 +7,7 @@
   stargate/docs/portal-transit.svg      a character's jump as a timeline (portal-transit.md)
   stargate/docs/multi-hop-routing.svg   a dispatcher route through two gate pairs (logistic-trains.md)
 
-Geometry comes from stargate/scripts/railway.lua and gate.lua (tile offsets from the gate's centre,
+Geometry comes from stargate/scripts/railway.lua and gate.lua (tile offsets from the gate's center,
 south positive). Standard library only; a rerun over unchanged code writes identical files.
 Run from the repository root: python3 tools/stargate-diagrams.py
 """
@@ -108,7 +108,7 @@ def station_layout():
     """A `right` station gate: departures on the east lane (x +2), arrivals on the west (x -2)."""
     T = 34  # pixels a tile
     W, H = 1180, 860
-    ox, oy = W / 2, 360  # the gate's centre (CENTER), in pixels
+    ox, oy = W / 2, 360  # the gate's center (CENTER), in pixels
 
     def px(x, y):
         return ox + x * T, oy + y * T
@@ -118,7 +118,7 @@ def station_layout():
               "visible and hidden rails, the hidden train stop, entry and exit signals, the entry "
               "control combinator, the portal zone, barriers, and the capture edge.")
     svg.text(30, 40, "Station gate, right-hand double track (top-down, north up)", "title")
-    svg.text(30, 62, "Tile offsets from the gate's centre (entity.position + (1, 1)); one grid cell is "
+    svg.text(30, 62, "Tile offsets from the gate's center (entity.position + (1, 1)); one grid cell is "
                      "half a tile. Source: scripts/railway.lua, scripts/gate.lua.", "sub")
 
     # Footprint, 14x14.
@@ -138,7 +138,7 @@ def station_layout():
     a, ey = px(-7, 7)
     svg.line(a - 30, ey, a + 14 * T + 30, ey, RED, 2, dash="8 5")
 
-    # Rails: visible pieces y 1..7 (centres 2, 4, 6), hidden pieces y -7..1 (centres -6..0).
+    # Rails: visible pieces y 1..7 (centers 2, 4, 6), hidden pieces y -7..1 (centers -6..0).
     for lane, color in ((2, DEPART), (-2, ARRIVE)):
         for side in (-0.75, 0.75):
             a, b = px(lane + side, 1)
@@ -169,11 +169,11 @@ def station_layout():
     svg.rect(ex + 12, ey2 - 6, 12, 12, HIDDEN, BG, 1.6)
     xx, xy = px(-3.5, 6.5)
     svg.circle(xx, xy, 8, HIDDEN, BG, 2.2)
-    # Arrival spot: 0.5 tiles south of the ring, inside the portal (centre median on a double-track gate).
+    # Arrival spot: 0.5 tiles south of the ring, inside the portal (center median on a double-track gate).
     a, b = px(0, 2.5)
     svg.circle(a, b, 5, CYAN, CYAN, 1)
 
-    # Callouts: (anchor point, label x, label y, side, title, note lines, colour).
+    # Callouts: (anchor point, label x, label y, side, title, note lines, color).
     right = W - 330
     left = 30
     callouts = [
@@ -195,11 +195,11 @@ def station_layout():
         (px(7.6, 7), right, 535, "Capture edge (EDGE = y +7)",
          ["A train is taken when its front crosses it."], RED),
         (px(-5, -2), left, 120, "Side machinery (barrier blocks)",
-         ["Capacitors, towers, and cabinets beyond", "|x| = 3. Only these block travellers."], DIM),
+         ["Capacitors, towers, and cabinets beyond", "|x| = 3. Only these block travelers."], DIM),
         (px(-2, -5), left, 200, "Arrival pocket end (y -5)",
          ["Arriving carriages are created behind", "the veil and roll out southbound."], ARRIVE),
         (px(0, 2.5), left, 285, "Arrival spot (y +2.5)",
-         ["Travellers appear inside the veil", "and walk 6.5 tiles south."], CYAN),
+         ["Travelers appear inside the veil", "and walk 6.5 tiles south."], CYAN),
         (px(-2, 9), left, 360, "Arrival lane (x -2, southbound)", [], ARRIVE),
         (px(-3.5, 6.5), left, 410, "Exit signal (hidden, faces north)",
          ["Reports whether the block beyond", "this gate's exit is clear. The partner's",

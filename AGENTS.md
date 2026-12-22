@@ -48,16 +48,19 @@ Reusable Factorio 2.1 rules, engine quirks, and tool workflows live in `docs/dev
 - In mod READMEs, precede every ingredient, product, building, and technology science pack with its shared icon (`<img src="../docs/icons/<prototype-name>.png" width="24" height="24" alt="">`; technology icons at `48` px under `../docs/icons/technology/`). Regenerate icons with `python3 tools/readme-icons.py`.
 - GitHub's README math renderer rejects `\operatorname`; use `\mathrm{...}`.
 - **Scope of text edits:** Change only the documentation, locale strings, and tooltips that describe the behavior being changed. Leave other wording as it is, even if it could be phrased better, unless the user asks for a full review. Do not add edge cases that players are unlikely to meet or can work out themselves.
+- **Special cases and basics:** Describe a condition that applies to only one planet or situation once, in its own section. For example, mention heating and freezing only in the Aquilo section. Do not explain basic Factorio mechanics, such as how trains turn around.
 - **Writing style (all documentation, including `VISION.md` and `PLAN.md`):**
   - Write short, plain sentences, one idea each. Split long chains of clauses into separate sentences.
   - Avoid em dashes (`—`) in prose; use a full stop, comma, or parentheses instead (keep them only in existing titles such as `Mechanoids — Guardians of the Ruins`).
   - Avoid stacked hyphenated modifiers, slash lists, shorthand (`1st`, `1-way`, `8/8`, `&`, `~` without a unit), slang, and buzzwords.
-  - Describe what the mod actually adds. Vary verbs, keep precise game terms, and use one name per concept everywhere (including diagrams).
-  - Aim for the tone of the official Factorio Wiki and Friday Facts: plain, factual, and concise. Cut marketing, poetic phrasing, and repetition, but keep every fact and number.
+  - Describe what the mod actually adds. Keep precise game terms, and use one name per concept everywhere (including diagrams).
+  - Use direct, literal verbs, as in technical documentation. Do not use figurative verbs such as "carry" or "hold" for things that contain, allow, or transport something. For example, write "Players can build only one gate per surface", not "Each surface can hold only one gate", and "The kit contains the electronics", not "The kit carries the electronics".
+  - In manuals, explain how to use a building as steps: what to select, what to press, and what to check if it does not work.
+  - Aim for the tone of the official Factorio Wiki and Friday Facts: plain, factual, and concise. Cut marketing, poetic phrasing, and repetition. In player manuals and in-game text, also leave out details that players can see in the game or easily work out. Keep the numbers and rules they need for planning. Technical docs keep every fact and number.
   - Prefer short bullet lists over long paragraphs when listing features. Give concrete figures with a worked example (such as `Warp-5 at 250 km/s: 12,500 km/s`) instead of vague claims.
   - Use the serial comma, and capitalize game names as Factorio does (Mod Portal, Spidertron, Shattered Planet).
 - **Root `README.md` mod sections** follow one pattern: a status line (`✅ Latest version: <version> (<date>).`, linking the version to the mod's Mod Portal page, or `🚧 In development`), one lead sentence, a bullet list of what the mod adds, the media table, at most one short paragraph on what the mod makes possible, and a single link line to the mod manual. Keep details and formulas in the mod manual.
-- Keep unresolved proposals in `VISION.md` and `PLAN.md` clearly marked; move shipped behavior into each mod's `README.md` and tests. Do not add extra speculative design documents.
+- Keep unresolved proposals in `VISION.md` and `PLAN.md` clearly marked; move shipped behavior into each mod's `README.md` and tests, and delete it from the plan. Do not add extra speculative design documents.
 
 ## Naming
 

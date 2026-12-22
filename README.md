@@ -60,12 +60,13 @@ Full mechanics, formulas, and circuit controls: [Warp Drive manual](warp-drive/R
 
 ✅ Latest version: [0.1.2](https://mods.factorio.com/mod/bte-stargate) (2026-12-12). Works with or without Space Age.
 
-Adds Stargates that open wormholes between planets, for one-way travel or two-way travel after research. Gates carry:
-- Characters on foot.
-- Any vehicle: cars, tanks, and **Spidertrons**.
-- **Trains** with any type of wagon.
+Adds Stargates that open wormholes between planets, for one-way travel or two-way travel after research.
 
-Vehicles and wagons keep their crews, equipment, and cargo. Train gates use either one shared two-way track or separate arrival and departure tracks. The popular train logistics mods **LTN** and **Cybersyn 2** are supported, including automated routes through **multiple gate pairs**.
+- **Characters and vehicles:** Characters walk or drive through a gate to another planet. Cars, tanks, and **Spidertrons** keep their crew, equipment, and cargo.
+- **Trains:** Whole trains with any type of wagon pass through without stopping. A gate has either a single track or separate arrival and departure tracks.
+- **Train logistics mods:** **LTN** and **Cybersyn 2** are supported. Their trains can cross several gates on the way to a station.
+- **Energy demand:** A gate needs a charge of 10 GJ to open and 1 GW while it is open.
+- **Upgrades:** Research adds longer connections, two-way travel, circuit control, and more than one gate per planet.
 
 <table>
   <tr><th width="50%">Active Stargate</th>
@@ -76,7 +77,7 @@ Vehicles and wagons keep their crews, equipment, and cargo. Train gates use eith
   </tr>
 </table>
 
-Stargates turn interplanetary logistics into an ordinary rail network. Resource throughput between planets is limited only by the trains, which opens the way to megabases on a new scale.
+Stargates turn interplanetary logistics into an ordinary rail network. Throughput between planets is limited only by the trains.
 
 Full mechanics, energy requirements, and railway rules: [Stargate manual](stargate/README.md).
 

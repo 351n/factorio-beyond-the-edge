@@ -61,10 +61,10 @@ The Stargate suites run [LuaLS](../../docs/dev/lua-static-checking.md) before st
 **Travel** ([portal-transit.md](portal-transit.md))
 - A character at the front of the portal near the eastern tower enters limbo. A character just outside the portal stays on the apron. The first character casts a tall light at the partner and runs out of the ring. The test uses bare character entities, since headless runs have no player. The spectator view is untested.
 - The character keeps partial health, armor equipment shield and battery charge, rare quality items, spoilage, item tags, partial ammo magazines, and tool durability.
-- Deleting an origin surface while a traveller is in limbo recovers cleanly onto a valid surface.
-- The first traveller expands an old `512 × 512` limbo to `2048 × 2048`. The surface stays hidden for existing forces and a force created during the trip.
+- Deleting an origin surface while a traveler is in limbo recovers cleanly onto a valid surface.
+- The first traveler expands an old `512 × 512` limbo to `2048 × 2048`. The surface stays hidden for existing forces and a force created during the trip.
 - A completely blocked partner arrival falls back to the sending gate. It never forces placement onto water or obstacles.
-- A car, a biter, and a pentapod strafer travel A to B and are inactive in limbo. The car triggers by its centre, even when hugging the side barrier. A car whose centre sits just outside stays. The car arrives facing south with its fuel and drives out.
+- A car, a biter, and a pentapod strafer travel A to B and are inactive in limbo. The car triggers by its center, even when hugging the side barrier. A car whose center sits just outside stays. The car arrives facing south with its fuel and drives out.
 - A crewed tank and a piloted Spidertron cross to another surface with everyone seated. Each vehicle casts one round flash on arrival. The Spidertron walks out.
 - The character's flash and light line up inside the curved rim near a side tower. The last draw of each character, vehicle, and train splash lands on its final frame. See [render animation timing](../../docs/dev/factorio-runtime.md#tick-order-and-rendering).
 - An arriving Spidertron and tank cannot immediately re-enter their arrival gate. The Spidertron can enter another gate, and another Spidertron can enter the arrival gate. A later step checks that the hold expires.
@@ -72,7 +72,7 @@ The Stargate suites run [LuaLS](../../docs/dev/lua-static-checking.md) before st
 - Gates off the grid, or on a network with no generation, stand unlit (body variations 13 to 16). Once power arrives the gate charges with red lights. Lamps are yellow while the gate discharges and while the veil forms, and aqua once it settles. The discharge takes 60 ticks: about half the ignition cost is spent after 30 ticks.
 - New gates are named after their planet with distinct numbers (`Nauvis gate N`). The graphics test checks the gate ID label, the busy marker on other reserved pairs, and the disabled station selector on the receiver.
 - Reject station changes at either active end and while the receiving veil lingers after shutdown. Allow changes when the veil clears, including during cooldown if the tracks are empty.
-- Characters and vehicles still travel through station-mode gates, even with wagons on the rails. On a single-track gate they step out beside the rail. On a double-track gate they walk down the clear centre strip between the rails.
+- Characters and vehicles still travel through station-mode gates, even with wagons on the rails. On a single-track gate they step out beside the rail. On a double-track gate they walk down the clear center strip between the rails.
 - Construction sites cannot be placed by hand on a zero-gravity surface. A scripted zero-gravity gate refuses a car.
 
 **Trains** ([railway.md](railway.md))
@@ -130,7 +130,7 @@ Ordinary trains with permanent and temporary gate stops take the open two-way co
 - With red and green wired, the gate reads its own published signals once. A reading keeps the quality chosen for its signal. A 0.1 condition on `signal-anything` is not migrated.
 - A dialer that leaves a double-track destination returns to one-way, and pairing never turns on two-way travel that the map settings forbid.
 - The review lists an unpaired two-way gate as a change, and one gate per planet removes extra construction sites. A single-world force without research cannot place a second gate.
-- A cloned gate leaves no stray console. For an unselected station, the dispatcher graph picks the lowest-ID two-way station gate that selected it, ignoring foot gates and one-way stations. A construction site's ghost on an occupied planet is removed when placed.
+- A cloned gate leaves no stray control panel lights. For an unselected station, the dispatcher graph picks the lowest-ID two-way station gate that selected it, ignoring foot gates and one-way stations. A construction site's ghost on an occupied planet is removed when placed.
 - A manual locomotive stops before a closed gate without damage. At a single-track receiver another locomotive stops before the ring during transit. The barrier lifts at tick 312. The arriving locomotive emerges with its driver seated, hits the obstruction, and is wrecked in the ring. The collision leaves no transfer pending.
 - An automatic train pushed by a rear locomotive also emerges on time. Its leading wagon stays separate from the obstructing train. No tug remains after impact.
 - A disconnected sender needs every sending bank full. Two connected gates can wait for either grid to recover. A receiver with `keep_charged` sleeps without power and resumes charging when generation returns.
@@ -220,7 +220,7 @@ The prototype suite checks the named sounds and all 18 clips in `resources/audio
 Run `npm --prefix tools/html-emulator test` for event timing, replay, and train speed checks. To listen, run `npm --prefix tools/html-emulator run serve` and open the [Stargate emulator](http://127.0.0.1:8791/tools/html-emulator/stargate/). Keep **Speed** at 1× and **Volume** fixed. Use **Train speed** to change carriage spacing in time without changing pitch.
 
 1. Press **Activate**. Listen for a steady hum under the arcs, the blast, the rush, and the settling echo. Opening the gate for travel must not replay the blast. Press **Activate** again to check that replay adds neither a second hum nor a shutdown sound.
-2. After the echo fades, try **Walk** and **Drive** separately. Each crossing has a splash and a short whoosh. The second pair should coincide with the traveller's appearance, 5.2 s after departure in the emulator.
+2. After the echo fades, try **Walk** and **Drive** separately. Each crossing has a splash and a short whoosh. The second pair should coincide with the traveler's appearance, 5.2 s after departure in the emulator.
 3. Select **One track** and 12 carriages. Try **Train outgoing** and **Train incoming** at 18 and 60 tiles/s. Listen for one whoosh per carriage and continuous bubbling without a jump in volume after the first second. Check the [speed adjustment](railway.md#crossing-sounds) in both directions.
 4. Press **Shut down**. The hum stops at once. The hiss ends with the veil after 1 s. The quiet echo lasts another second.
 
@@ -233,12 +233,12 @@ Positions logged by script can be right while the picture is wrong (the drawing 
 1. Write a probe mod, its directory named after its `info.json` name. It builds the scene in `on_init` on a lab-tile surface, as `tests/mods/bte-stargate-runtime-test` does. To use the gate's test remote interface, name the probe `bte-stargate-runtime-test` and copy that mod's `info.json` and `data-final-fixes.lua` (the test power source). In `on_tick`, around the moment of interest, call `game.take_screenshot({surface = s, position = p, resolution = {w, h}, zoom = 0.5, path = "dir/<tick>.png", show_entity_info = false, daytime = 0})`. Use `helpers.write_file` for the positions it should match. Take one screenshot of the empty track before anything moves, as a reference.
 2. Run `./tests/factorio.sh graphics TICKS <stargate directory or ZIP> <probe directory>`. A window opens and closes by itself; leave it alone. Output goes to `~/Library/Caches/bte-factorio/write-data/script-output`, which is cleared at each graphics run. For a player's save, copy it over `base.zip` as in [Replaying a Player Save](../../docs/dev/testing-and-probes.md#replaying-a-player-save), and restore it afterwards.
 3. Measure rather than eyeball. At zoom 0.5 a tile is 16 px: `px = resolution / 2 + (world - position) * 16`.
-   - Convert frames to raw grey (`ffmpeg -i f.png -vf format=gray -f rawvideo -`).
+   - Convert frames to raw gray (`ffmpeg -i f.png -vf format=gray -f rawvideo -`).
    - Subtract the reference frame, since static rails otherwise dominate.
    - Sum a narrow column along the track into a profile per frame.
    - Find the shift that best matches consecutive profiles. A train at 0.34 tiles a tick moves 5 to 6 px, so any other value marks a glitch.
    - To compare one frame with logged positions, draw lines at the logged edges (`ffmpeg ... drawbox`) and look.
-4. To try a change, copy the mod to a temporary directory and edit and run the copy. The repository and the installed mod stay untouched. A vanilla version of the scene, without this mod, separates the engine's behaviour from the mod's.
+4. To try a change, copy the mod to a temporary directory and edit and run the copy. The repository and the installed mod stay untouched. A vanilla version of the scene, without this mod, separates the engine's behavior from the mod's.
 
 ### Train rider controller test
 

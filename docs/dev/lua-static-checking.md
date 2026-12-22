@@ -4,7 +4,7 @@ The Factorio test runners check Lua before launching the game. [Lua Language Ser
 
 ## Setup
 
-Install the LuaLS command line tool, Python 3.9 or later, and Node.js with npm. On macOS, `brew install lua-language-server` installs the checker. The check was tested with LuaLS 3.19.2, Factorio Modding Tool Kit (FMTK) 2.1.9, and Factorio 2.1.25.
+Install the LuaLS command line tool, Python 3.9 or later, and Node.js with npm. On macOS, `brew install lua-language-server` installs the checker. The check was tested with LuaLS 3.19.2, Factorio Modding Tool Kit (FMTK) 2.1.9, and Factorio 2.1.28.
 
 The default game is `/Applications/factorio.app`. For Steam, [set the game paths](testing-and-probes.md#without-applicationsfactorioapp-steam-only-macos). On other installations set `FACTORIO_DOCS` to the directory containing `runtime-api.json` and `prototype-api.json`.
 
@@ -54,6 +54,7 @@ The checker fails on warnings and errors. It checks table shapes, nil, every mem
 - A LuaLS 3.19.4 probe reported success when `--check` pointed at a file with a deliberate type error. Checking its directory detected it. Excluding `/data*.lua` also hid a library declaration in a settings probe. The runner copies exactly one stage into a temporary directory and verifies LuaLS's checked count against the inventory.
 - The stock 3.19.2 CLI did not resolve FMTK's conditional `keyof`, `Parameters`, and `ReturnType` for `remote.call`. The initial scan rejected valid dispatcher names. The runner uses overloads instead. A disposable runtime probe rejected a boolean delivery ID with the dispatcher signatures alone. Including the test catch-all hid that error.
 - The stock CLI resolves `RecipePrototype`, not `data.RecipePrototype`. Some FMTK core helpers still use the latter namespace. The runner adapts a temporary copy of the generated library. It also models the types read from `LuaControl.force`, `LuaControl.position`, and `LuaSpacePlatform.space_location`. Their assignment forms are broader. The CLI otherwise inferred a string or number where the game returns an object.
+- The runner matches FMTK's generated text, so an API documentation change can stop it with `FMTK declaration changed`. Factorio 2.1.28 marked the `or_create` parameter of `LuaEntity.get_wire_connector` as optional and put `true` in backticks. The runner now accepts both forms. To fix a similar error, compare the pattern in `compatible_library` with the file under `tmp/luals/factorio/library/`.
 - Disposable probes rejected a string setting default, a numeric `RecipePrototype.enabled`, a string `LuaEntity.health`, and a sprite with a missing `line_length` and string width. A data script referencing `game` failed with `undefined-global`. Repeat these probes when updating the checker or generator.
 
 Static checks cannot verify event ordering, migrations, network behaviour, rail movement, or rendering. Keep the corresponding Factorio tests.

@@ -69,7 +69,7 @@ With ample surplus power, charging an empty bank from 0% to 100% takes $\frac{1}
 
 ![Stargate power cycle](power/stargate-cycle.svg)
 
-*Stargate power cycle: the gate holds full at 50 MW until engagement at 15 s. Discharge ends at 16 s with about 2 GJ left. The portal opens for traffic at 18 s. The gate draws up to 1.25 GW while refilling and settles to 1.05 GW once full.*
+*Stargate power cycle: the gate holds full at 50 MW until engagement at 15 s. Discharge ends at 16 s with about 2 GJ left. The gate opens for traffic at 19.2 s. The gate draws up to 1.25 GW while refilling and settles to 1.05 GW once full.*
 
 ![Warp Drive power cycle](power/warp-drive-cycle.svg)
 

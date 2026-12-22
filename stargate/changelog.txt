@@ -2,47 +2,37 @@
 Version: 0.2.0
 Date: 2026-12-16
   Features:
-    - Discover Stargates at 10,000 scrap mined on Fulgora, including earlier production. The base game keeps its science route. Gates can be paired immediately. Unpaired gates no longer open.
-    - Each surface starts with one shared gate slot. A second gate requires Multiple gates per surface, including in the base game. A construction site's ghost on an occupied planet is refused when placed, so no kit is shipped for it.
-    - Activate one-way connections for up to five minutes. Research longer operation, unlimited time, circuits, duplex travel, multiple gates, rail transit, and double tracks. Upgrades come in three tiers of science packs: Vulcanus and Fulgora first, then every planet, and promethium for unlimited operation and multiple gates. The "Cheat: easy research for gate features" map setting makes every upgrade cost only tier 1 packs, 1000 units each or 2000 in the final tier, and can change at any time without losing research or progress.
-    - Both ends show the same connection, stable gate IDs, operating time, and local and remote energy. Circuit signal G selects a destination. Separate conditions activate and deactivate the pair. Read E, A, T, R, I, L, and D (destination gate ID) independently.
-    - Saves from 0.1 keep the research their gates already use. Existing enable wires keep their original purpose. Address selection and readouts start off on migrated gates.
-    - Map settings allow two-way travel, double tracks, multiple gates per planet, and unlimited operation. Turning one off hides its research, and one gate per planet also removes extra construction sites. A settings review window explains each setting and previews the effect on existing gates. Only the settings list scrolls; the introduction, the preview, and the Cancel and Apply buttons stay in view. Cancel keeps the values last applied. A change made under Mod settings that would alter gates waits for confirmation there.
-    - A one-way connection opens both ends together. The receiving gate works without power or heat. It blocks departures and draws no power unless Keep buffer charged is on. Only the sending gate can close the connection. Trips still in transit at shutdown keep the receiving gate open until 3 s after the last arrival.
-    - A sending gate without an electric network can activate only when all sending gates are fully charged. The window shows the charging rate, estimated time to full charge when available, and reasons for stalled charging.
-    - Closed station gates stop manual trains before the ring. On a single track, the barrier lifts when the first carriage is due. An arriving train can hit a train blocking the exit.
-    - Each gate selects its own destination. A busy gate can be selected, and activation waits until it is free. Selecting a double-track gate turns on two-way travel when it is researched and allowed. Changing destinations turns automatic two-way travel off only when neither gate needs it.
-    - Gate window: names show in cyan bold, and the gate ID has its own column in the header and beside the destination list. It shows incoming and outgoing trips while a connection is open, and No power when no electric pole reaches a gate that must charge. The deadly opening burst warning shows only when that setting is on.
-    - Gates no longer show the frozen or no-power icons. The frost, the unlit lamps, and the gate window show these states.
-    - Circuit network: every signal can be chosen, as on a roboport, including its quality, and each picker shows its current value. Set destination by signal, Read stargate signals, Activate if, and Deactivate if each have a checkbox; new gates start with the conditions unticked. With both red and green wires attached, the gate reads its own signals once.
-    - The control console beside the ring shows the gate's role while linked: green on the sending gate, red on the receiving gate, and amber on both ends of a two-way connection.
+    - The Stargates technology now unlocks at 10,000 scrap mined on Fulgora, including scrap mined earlier. Without Space Age it still costs science packs. Gates can be paired at once, and gates without a destination no longer open.
+    - Connections are now one-way and stay open for up to 5 minutes. New upgrades in three science tiers add longer or unlimited operating time, circuit control, two-way travel, train stations, double tracks, and more than one gate per surface.
+    - A receiving gate needs no power. Only the sending gate can close a one-way connection. If something is still in transit, the receiving gate closes 3 s after the last arrival.
+    - Each gate has its own destination. A busy gate can be selected, but activation is only possible once its connection has closed.
+    - Players can build only one gate per surface until Multiple gates per surface is researched.
+    - Circuit control: select a destination by gate ID, activate and deactivate the gate by separate conditions, and read its charge, timers, traffic, and destination. Every signal can be changed.
+    - New map settings: Deadly opening burst, two-way travel, double tracks, multiple gates per planet, unlimited operation, and Cheat: easy research for gate features. A review window previews how a change affects existing gates.
+    - Deadly opening burst (off by default): each opening kills characters, biters, and other creatures, and destroys vehicles, trains, and most buildings on the gate and up to 6 tiles in front of it.
+    - The gate window shows the state of the connection, charging rate, time to full charge, incoming and outgoing trips, and why the last connection closed.
+    - The "Keep charged when deactivated" option is now "Keep buffer charged". It also works while a gate is receiving.
+    - The control panel shows the gate's role: green for sending, red for receiving, and amber for two-way.
   Changes:
     - With Space Age, the construction kit takes 50 processing units instead of 16 quantum processors, so it no longer needs research from Aquilo. Without Quality, it takes Speed Module 3 instead of Efficiency Module 3, so it no longer needs research from Gleba.
-    - The settings review shows one short description per setting. Mod settings show the same descriptions.
-    - If a gate switches from Vulcanus to Gleba before a train enters, the train goes to Gleba and looks for its next stop there. This also applies to LTN and Cybersyn 2 deliveries.
-    - Changing station layout keeps custom circuit signals. Removing a mod clears signals that no longer exist and disables their conditions.
-    - The settings review asks again if the gates or sites due for removal change before confirmation.
-    - Sending gates cool down for 10% of their active time, up to one minute. Duplex travel requires both ends to sustain the connection. Double tracks require duplex mode.
-    - Each traveller and carriage spends at least 5.2 seconds in transit. Skipping a cutscene no longer shortens the trip.
-    - With the Deadly opening burst map setting on (off by default), each burst destroys everything on the platform and in an 8-tile-wide plume up to 6 tiles out of the front, less its two far corner tiles. Only the rear two rows are safe. Tiles, rails, signals, belts, pipes, lamps, combinators, and other low objects survive. Trains waiting at the entry signal are caught. The column strikes when it reaches full length, about 1 s after ignition; characters caught at ignition are held and die then, with the gate as the cause. A connection closed before the strike cancels it.
-    - A destroyed gate, open or closed, sets off explosions of mixed sizes across its footprint and leaves flames of mixed sizes, including gates removed by the settings review.
-    - A reserved signal no longer guarantees passage. Accepted trains finish on normal shutdown. On power failure a carriage spanning the sender's veil explodes, and the rear stops. Carriages already through still arrive.
-    - If the receiver or both gates are destroyed, train riders still in transit land together on a visited world.
-    - Characters approaching from the front jump about one tile into the visible veil. Vehicles jump when their center reaches the ring.
-    - Travellers appear half a tile in front of an open ring or just outside a receiving veil, then walk or drive 6.5 tiles clear. The gate they came out of does not send them back until they have left its portal.
+    - Sending gates cool down for 10% of the time they were open, up to 60 s.
+    - Two-way travel requires power at both gates. Double tracks require two-way mode.
+    - Each crossing takes at least 5.2 s.
+    - Trains go wherever the gate is connected when they enter. This also applies to LTN and Cybersyn 2 deliveries.
+    - Trains that have started to cross finish after a normal shutdown. If the power fails, the carriage halfway through the sending gate is destroyed.
+    - If the receiving gate is destroyed, train drivers in transit land together on a visited planet.
+    - Closed station gates stop manually driven trains before the ring.
+    - Gates no longer show the frozen and no-power icons. The gate's lights and window show these states.
+    - Saves from 0.1 keep the research their gates already use, and existing circuit conditions keep working.
   Graphics:
-    - New gate opening: a white crest draws mist in from the rim. A column of water (the kawoosh) surges out, pulls back, and settles into the rippling veil. Veil formation now takes 3.2 s instead of 2 s.
-    - A closing gate's veil now dissolves over 1 s, still rippling, instead of shrinking back.
-    - A soft cyan halo marks each crossing instead of ripples across the whole veil. It forms a tall oval around a character and a larger circle around a vehicle.
-    - The halo follows the curve of the ring when a character enters near either side. Character, vehicle, and train splashes fade without a second flash.
+    - New opening animation: the kawoosh bursts out of the ring, pulls back, and settles into the open wormhole. It takes 3.2 s instead of 2 s.
+    - The wormhole now fades out over 1 s when the gate closes.
+    - A soft cyan halo marks each crossing.
+    - Destroyed gates explode and burn.
   Sounds:
-    - The gate now starts humming as it charges and keeps the same volume until shutdown.
-    - A short blast accompanies ignition. The whoosh follows the column out and back, then echoes as the veil settles.
-    - On shutdown, a low rush rises to a hiss and cuts off as the veil disappears. A soft echo replaces the final thump.
-    - Each character, vehicle, and train carriage plays one of six short whooshes on entry and exit. Characters and vehicles also make a splash. The whooshes start more sharply and play at a more consistent volume.
-    - Above 108 km/h, the volume of each carriage's whoosh decreases as more carriages pass per second.
-    - The arrival sound plays as the traveller appears, not when the camera reaches the gate.
-    - A train's bubbling now continues while carriages are passing and fades after the last one. Previously it played for a fixed 6 s.
+    - New opening and closing sounds. The gate hums from charging until shutdown.
+    - New, quieter crossing sounds with six variations. They get quieter still when a train passes at more than 108 km/h.
+    - The train sound now lasts as long as carriages are passing.
 ---------------------------------------------------------------------------------------------------
 Version: 0.1.2
 Date: 2026-12-12

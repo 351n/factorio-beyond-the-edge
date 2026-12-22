@@ -1,34 +1,22 @@
 # Beyond the Edge: Stargate — Backlog and Future Scope
 
-The [manual](README.md) and [technical references](docs/) describe the current mod. This plan tracks the remaining proposals and the requests addressed in 0.2.0.
+The [manual](README.md) and [technical references](docs/) describe the current mod. This plan lists only proposals that are not implemented.
 
 ## 1. Player backlog
 
-**Asked** counts requests after the 0.1 launch on YouTube, the Mod Portal, and Reddit through 2026-12-12. About 15 players raised balance concerns. Several suggested delaying gates until promethium science or the Shattered Planet. One wanted an earlier unlock near Fulgora.
-
-The 0.2.0 release incorporates requests for one-way travel (9), one active gate per planet (8), a 38-minute limit (8), and circuit dialling (7). The initial gate limit now applies to construction. A gate ID replaces the earlier idea of a signal sequence as an address. Requiring every science pack for the late upgrades remains a balance option.
-
-### Sound
-
-- **Quieter travel sounds** (4). **Done in 0.2.0:** The [crossing sounds](docs/portal-transit.md#crossing-sounds) use a quieter whoosh. Reconsider a separate travel volume setting only if more requests come in after the new sounds.
-- **Sound pack** (1). **Done in 0.2.0:** The mod includes [gate sounds](docs/architecture.md#gate-sounds) reconstructed from film and series references.
-
-### Opening and destruction feedback
-
-The [opening animation and sound](docs/kawoosh.md) followed 8 requests, including the top Reddit comment with 146 upvotes. Version 0.2.0 also adds an optional deadly opening burst (3) and explosions when a gate is destroyed (1).
+**Asked** counts requests after the 0.1 launch on YouTube, the Mod Portal, and Reddit through 2026-12-12.
 
 ### Later proposals
 
-- **Travel energy cost** (7). Revisit separately after the 0.2.0 gate changes. Opening cost could scale with distance, and travel cost with the mass of travellers, vehicles, wagons, and cargo. Destination and estimated cost signals could help sort trains. One player suggested 10 GW upkeep instead of 1 GW.
+- **Travel energy cost** (7). Revisit separately after the 0.2.0 gate changes. Opening cost could scale with distance, and travel cost with the mass of travelers, vehicles, wagons, and cargo. Destination and estimated cost signals could help sort trains. One player suggested 10 GW upkeep instead of 1 GW.
+- **Travel volume setting.** Consider a separate setting only if more requests come in after the quieter crossing sounds of 0.2.0.
 - **Optional auto-sleep** (1). Consider a built-in idle timer as a convenience. Leave it off by default. The `L` signal already covers circuit-controlled shutdown.
-- **Hardcore lore.** Consider a map setting that groups optional restrictions, with a separate switch for each.
-- **Easy research** (1). **Done in 0.2.0:** the [Cheat: easy research for gate features](README.md#map-settings) map setting.
 
-### Dialling visuals (deferred)
+### Dialing visuals (deferred)
 
 | # | Item | Asked | Notes |
 | --- | --- | --- | --- |
-| 1 | **Turning inner ring and chevrons** | 10 | The ring turns and the chevrons lock one by one while dialling. Many upvotes on Reddit. Fits circuit dialling and the ancient gates of Homecoming Journey best. One player prefers the current look, without the show's symbols. |
+| 1 | **Turning inner ring and chevrons** | 10 | The ring turns and the chevrons lock one by one while dialing. Many upvotes on Reddit. Fits circuit dialing and the ancient gates of Homecoming Journey best. One player prefers the current look, without the show's symbols. |
 | 2 | **Rougher look** | 1 | The ring looks too clean for an engineer working from scraps. |
 | 3 | **Entry ramp** | 1 | A ramp in front of the ring, so cars do not drive over the lip. |
 | 4 | **Other orientations** | 3 | Entry from the sides or the top. The current angle relies on the ring hiding wagons while they pass, so other angles do not look right. Low priority. |
@@ -46,9 +34,7 @@ The [opening animation and sound](docs/kawoosh.md) followed 8 requests, includin
 
 Mentioned by players, not yet decided. Ordered by demand.
 
-- **Incoming visitors** (3): gates nobody dialled open from outside and bring hostile forces.
-- **Hardcore trains** (2): no automatic choice of exit track, trains keep their side, a double-track gate cannot send to a single-track gate, and a bad layout derails the train. Alternatively, allow only one centred track.
-- **Whole train arrives at once** (1): carriages appear only after the whole train has entered.
+- **Incoming visitors** (3): gates nobody dialed open from outside and bring hostile forces.
 - **Gates on space platforms** (1): a setting that ignores the gravity limit. Trains on platforms would need another mod.
 - **Interactive client spot checks** in a live client window:
   - Cutscene skipping with several riders.
@@ -76,7 +62,7 @@ This work is owned jointly with [Homecoming Journey](../homecoming-journey/PLAN.
     - Keep enforcing energy, collision, and train transfer safety checks.
   - Support campaign technology gating hooks:
     - Unlock the Stargate upgrade researches after the first completed return trip between restored ancient gates, without waiting for `bte-stargate-experimental-gates`.
-    - Hold `bte-stargate-experimental-gates` (craftable player gates) and `bte-stargate-multiple-gates` until all five ancient gates are restored.
+    - Keep `bte-stargate-experimental-gates` (craftable player gates) and `bte-stargate-multiple-gates` locked until all five ancient gates are restored.
   - Handle a campaign gate collapsing back to ruin while trains are active. This can happen during a Mechanoid reclamation raid. Any train in transit must finish or reroute without orphaned carriages or broken station state, and a clear alert fires.
   - Emit events and query hooks for completed construction, player transfer, and train transfer.
 - **Ancient gate art (`tools/sprites/`):**

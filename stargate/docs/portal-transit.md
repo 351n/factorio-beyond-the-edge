@@ -23,9 +23,9 @@ Factorio handles players, vehicles, and AI units differently when they move betw
   - The clone goes into limbo (`disabled_by_script`) and the original is destroyed at the origin.
   - After the transit delay, the unit is cloned to the partner gate and given a southbound `go_to_location` command.
 
-Before any transfer, `Transfer` checks that the traveller's prototype meets the destination surface's `surface_conditions`. For example, it refuses a combustion car into zero pressure.
+Before any transfer, `Transfer` checks that the traveler's prototype meets the destination surface's `surface_conditions`. For example, it refuses a combustion car into zero pressure.
 
-Travellers appear inside an already open portal or just south of a [receiving veil](architecture.md#receiving-veil). `Transfer.mark_arrived` records the gate and traveller in `storage.arrived` to prevent an immediate return. Each scan that finds the traveller in that portal renews the hold for `60` ticks (`1 s`). This also covers a Spidertron whose body settles back inside the ring. The hold applies only to that traveller at that gate.
+Travelers appear inside an already open portal or just south of a [receiving veil](architecture.md#receiving-veil). `Transfer.mark_arrived` records the gate and traveler in `storage.arrived` to prevent an immediate return. Each scan that finds the traveler in that portal renews the hold for `60` ticks (`1 s`). This also covers a Spidertron whose body settles back inside the ring. The hold applies only to that traveler at that gate.
 
 ### Remote-controlled vehicles
 
@@ -39,7 +39,7 @@ Under Space Age remote driving, `vehicle.get_driver()` returns a `LuaPlayer` ins
 
 ![A 312-tick trip with two camera shots, then the walk out](portal-transit.svg)
 
-`Gate.TRAVEL_TICKS` adds two seconds to the `192`-tick formation. `Gate.enter` chooses the camera cut for each traveller or carriage. A one-way receiver forms its veil on the same tick as its sender (`engage_receiver`), so travellers normally find it open and cut at tick `156`. Only a trip admitted before shutdown that reaches a receiver whose veil has already closed ignites it on demand; that first trip cuts at tick `54`, six ticks before the ignition at tick `60`.
+`Gate.TRAVEL_TICKS` adds two seconds to the `192`-tick formation. `Gate.enter` chooses the camera cut for each traveler or carriage. A one-way receiver forms its veil on the same tick as its sender (`engage_receiver`), so travelers normally find it open and cut at tick `156`. Only a trip admitted before shutdown that reaches a receiver whose veil has already closed ignites it on demand; that first trip cuts at tick `54`, six ticks before the ignition at tick `60`.
 
 1. **Departure (`156` or `54` ticks):**
    - The character moves to `bte-stargate-limbo`.
@@ -48,8 +48,8 @@ Under Space Age remote driving, `vehicle.get_driver()` returns a `LuaPlayer` ins
 2. **Arrival (`156` or `258` ticks):**
    - A cutscene camera cannot move to another surface directly. The character is briefly teleported to the destination surface, and a second `cutscene` controller starts on the arrival gate (or the raw landing coordinates).
    - The character returns to limbo in the same tick.
-   - The same glow shines on the exit spot, then fades on the traveller as it steps out.
-   - The landing glow starts at tick `252`. The [crossing sounds](#crossing-sounds) play when the traveller appears at tick `312`.
+   - The same glow shines on the exit spot, then fades on the traveler as it steps out.
+   - The landing glow starts at tick `252`. The [crossing sounds](#crossing-sounds) play when the traveler appears at tick `312`.
 3. **Run-out (`6.5` tiles south):**
    - The character appears on the south side of the veil. That gate does not send it back until it has been out of the portal for `60` ticks.
    - It walks south through per-tick `walking_state` updates under a tracking cutscene, so held movement keys cannot cut the walk short.
@@ -60,28 +60,28 @@ The entry trigger is straight across the gate. The lower edge of the veil curves
 
 `graphics/glow/generate.py` draws the light masks and a separate radial flash. The flash adds light over the veil even in daylight. It starts at full strength and fades over `12` frames of `6` ticks each. The square frames have no offset, so scaling only the width produces a centered oval. The train splash has its own sheet shaped to the ring.
 
-`glow_shape` sizes both effects from the traveller's selection box. The character's `bte-stargate-traveller-tall` light spans about `3.2` by `6.4` tiles. Its flash is `25%` wider and taller to allow for the soft border. Vehicles use `bte-stargate-traveller-round` and scale both axes equally. The flash stays at the crossing point while the light follows the traveller out.
+`glow_shape` sizes both effects from the traveler's selection box. The character's `bte-stargate-traveller-tall` light spans about `3.2` by `6.4` tiles. Its flash is `25%` wider and taller to allow for the soft border. Vehicles use `bte-stargate-traveller-round` and scale both axes equally. The flash stays at the crossing point while the light follows the traveler out.
 
-Both `transfer.lua` and `railway.lua` start their animations [half a tick early](../../docs/dev/factorio-runtime.md#tick-order-and-rendering). Factorio advances the animation before it draws the first frame. The offset keeps the last draw on the dim final frame. Without it, the first frame flashes again after `72` ticks for travellers or `64` ticks for train carriages.
+Both `transfer.lua` and `railway.lua` start their animations [half a tick early](../../docs/dev/factorio-runtime.md#tick-order-and-rendering). Factorio advances the animation before it draws the first frame. The offset keeps the last draw on the dim final frame. Without it, the first frame flashes again after `72` ticks for travelers or `64` ticks for train carriages.
 
 ### Crossing sounds
 
-`play_crossing` in `scripts/transfer.lua` selects two layers from the traveller's type at each end of the trip. Characters use a random `bte-stargate-person` splash. Vehicles and units use `bte-stargate-vehicle`. Both add the same `bte-stargate-wagon` whoosh as a [train carriage](railway.md#crossing-sounds). Factorio picks a fresh variation at each end. See [gate sounds](architecture.md#gate-sounds) for the mix.
+`play_crossing` in `scripts/transfer.lua` selects two layers from the traveler's type at each end of the trip. Characters use a random `bte-stargate-person` splash. Vehicles and units use `bte-stargate-vehicle`. Both add the same `bte-stargate-wagon` whoosh as a [train carriage](railway.md#crossing-sounds). Factorio picks a fresh variation at each end. See [gate sounds](architecture.md#gate-sounds) for the mix.
 
-Departure plays at the sending gate. On arrival, `sound_arrival` plays both layers directly to the travellers so camera distance does not reduce their volume. Other players on the destination surface hear them at the landing point. A trip already in progress in an older save uses the same mix. Only the pending arrival's surface and position need to be saved for playback.
+Departure plays at the sending gate. On arrival, `sound_arrival` plays both layers directly to the travelers so camera distance does not reduce their volume. Other players on the destination surface hear them at the landing point. A trip already in progress in an older save uses the same mix. Only the pending arrival's surface and position need to be saved for playback.
 
 ### Cutscene safety invariants
 
-- **Skipping cutscenes:** `on_cutscene_cancelled` and `on_cutscene_finished` move a viewer to the arrival shot or end the walk out. Only the saved deadline releases the traveller from limbo.
+- **Skipping cutscenes:** `on_cutscene_cancelled` and `on_cutscene_finished` move a viewer to the arrival shot or end the walk out. Only the saved deadline releases the traveler from limbo.
 - **Cross-surface controller restoration:** Calling `exit_cutscene()` right after a cross-surface jump would leave a bodiless camera on the old surface. Every cutscene exit first teleports the bodiless `LuaPlayer` to the character's target surface, then calls `set_controller({type = defines.controllers.character, character = ...})`.
 - **Re-entrancy guard:** `exit_cutscene()` fires `on_cutscene_cancelled` synchronously inside the call. Scripted transitions set `storage.leaving_cutscene` so the cancellation handler ignores internal phase switches.
 - **Blocked or deleted surfaces:**
-  - If a paired gate's exit apron has no valid placement position within `24` tiles, the traveller lands at the sending gate.
-  - If either surface is deleted while a traveller is in limbo, the traveller lands on another valid surface.
+  - If a paired gate's exit apron has no valid placement position within `24` tiles, the traveler lands at the sending gate.
+  - If either surface is deleted while a traveler is in limbo, the traveler lands on another valid surface.
 
 ## Emergency landings
 
-An unpaired gate cannot open. When a receiving station is destroyed, `scripts/destinations.lua` picks one target for its train's riders. A non-train traveller instead tries the sender, the original entry point, and finally a surviving spawn.
+An unpaired gate cannot open. When a receiving station is destroyed, `scripts/destinations.lua` picks one target for its train's riders. A non-train traveler instead tries the sender, the original entry point, and finally a surviving spawn.
 
 1. **Visited surfaces:**
    - Any surface qualifies, not only planets, so worlds made by other mods without planet prototypes work without integration. Space platforms (`surface.platform`) and the transit limbo are excluded.
@@ -100,4 +100,4 @@ Repeated landing searches cache exhausted surfaces:
 | Cached result | Lifetime |
 | --- | --- |
 | Surfaces with no uncharted chunk left | `600` ticks (the farthest charted chunk is still used) |
-| Surfaces with nowhere to land for that traveller | `60` ticks |
+| Surfaces with nowhere to land for that traveler | `60` ticks |

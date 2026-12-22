@@ -52,7 +52,7 @@ Use one name for each concept everywhere, including diagrams and GUI text.
 | The link between two open gates | **wormhole** in descriptions; **connection** for its gameplay state (timer, operating time, cooldown) | portal, tunnel, bridge | "The connection closes after 5 minutes", not "the wormhole closes". |
 | The open gate | **open gate**, **ring** (where travelers enter), **wormhole** (what forms when the gate opens) | veil, event horizon, puddle, portal surface | Players walk or drive "into the open gate" or "into the ring". For the look, say "rippling blue surface" or "rippling blue light". "Veil" stays an internal name in code and technical docs only. |
 | The dangerous opening effect | **opening burst** | kawoosh (in rules and settings), explosion | The setting is **Deadly opening burst**. |
-| The opening vortex | **kawoosh**, **unstable vortex** | water column, column of water | It looks like water, but it is a surge of raw energy. Use "kawoosh" only to describe the opening itself, as in the manual's opening paragraph and [`kawoosh.md`](kawoosh.md). |
+| The opening vortex | **kawoosh**, **unstable vortex** | water column, column of water | It looks like water, but it is a surge of raw energy. Use "kawoosh" only to describe the opening itself, as in the manual's activation section and [`kawoosh.md`](kawoosh.md). |
 | Roles in a connection | **sending gate** (sender), **receiving gate** (receiver) | origin gate, outgoing gate, incoming gate | |
 | Travel direction | **one-way**, **two-way** | duplex (except in the technology name), bidirectional | **Stargate duplex mode** is the technology name only. |
 | Passing through a gate | **cross**, **pass through**, **crossing** (noun), **in transit** | teleport, warp, jump (in descriptions), step through (for trains or vehicles) | Characters walk, vehicles drive, and trains pass through. "Step" applies only to characters. |
@@ -61,8 +61,9 @@ Use one name for each concept everywhere, including diagrams and GUI text.
 | Time limit | **operating time** | duration, uptime | Matches the technology names. |
 | Rest after shutdown | **cooldown** | recharge time | |
 | Rail feature | **train station mode**, **station gate**, **single track**, **double track** | rail gate, train gate | |
+| The panel in the bottom left corner of the gate | **control panel** | console, west tower | It shows the gate's role. Circuit wires connect next to it. |
 | Building process | **Stargate construction kit** (item), **Stargate construction site**, **Assembling Stargate** | blueprint, ghost | The manual capitalizes these names in bold prose. The locale uses Factorio's sentence case. |
-| Where gates stand | **planet** | planetary surface, world | Use **surface** only where it matters: space platforms, or surfaces added by other mods. |
+| Where gates are built | **planet** | planetary surface, world | Use **surface** only where it matters: space platforms, or surfaces added by other mods. |
 
 ## Describing what the mod does
 
@@ -79,7 +80,8 @@ Write what players do and see, in the order they do it. Read each sentence aloud
 - **Say what really happens.** A construction site does not "collect" materials. It needs them, and it turns into a gate once they are delivered. Travel does not last 5 minutes. The connection stays open for 5 minutes.
 - **Name the subject.** Prefer "the sending gate charges" to "charging occurs". Avoid noun stacks such as "the local receiving veil clears" or "outstanding transfers clear". Write "the gate is no longer receiving" or "the last crossing finishes".
 - **Explain the whole action.** Do not leave a step implied. For a return trip, say that the connection must close first (by deactivation at the sending gate or at the time limit), and that the other gate then activates.
-- **State requirements where they apply.** A setup step that activates a gate also gives its power needs: a full 10 GJ charge from spare power at up to 1 GW, then 1 GW while open, and 1 MW of heat on Aquilo.
+- **State requirements where they apply.** A setup step that activates a gate also gives its power needs: a full 10 GJ charge from spare power at up to 1 GW, then 1 GW while open.
+- **Mention heat only in the Aquilo section.** Heating and freezing matter on one planet. Do not repeat them in other sections, summaries, tooltips, or technology descriptions. The status messages of a frozen gate are the only exception.
 - **Keep conditions honest.** If a rule depends on a map setting, name the setting in the same sentence. For example, the opening burst is only dangerous with **Deadly opening burst** on.
 - **Keep engine words out.** Write "players", not "the force", outside multiplayer rules. Write "planet", not "surface", unless the difference matters. Write "the same moment", not "the same tick".
 - **Split long lists of conditions.** When a rule has several outcomes (destroyed, killed, spared), use a short bullet list.

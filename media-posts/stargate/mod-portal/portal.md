@@ -31,17 +31,25 @@ Build Stargates on your planets and open a wormhole between paired gates. Charac
 
 ### How it works
 
-The concept is simple: research 3 technologies, build the gate and power it with lots of energy (about 1 GW while open), and link it to a similar gate in another location. Optionally, select the type of train tracks you want: single track, or right-hand or left-hand double track.
+Research Stargates, build a gate on each planet, and power the sending gate. It needs a lot of energy: a 10 GJ charge to open, then about 1 GW while open. Choose the other gate as the destination and activate it.
 
-This is a late-game mod: the gate needs most of the science packs for its research and advanced materials for construction.
+At first, you can build one gate per planet. Travel is one-way, and a connection stays open for up to 5 minutes. Research unlocks:
 
-The gate has an internal energy buffer (a capacitor), which is needed to establish the portal in one massive discharge. Later, the same buffer helps the gate deal with energy instabilities and brownouts in your factory, so the gate doesn't keep blinking closed and open again.
+- Longer connections, up to unlimited time.
+- Two-way travel.
+- Train stations with single or double tracks.
+- Circuit control.
+- More than one gate per planet.
 
-Stargate integrates with the LTN and Cybersyn 2 train scheduler mods. It supports multi-hop train routes: when there is no direct connection, the route goes through intermediate gates.
+This is a late-game mod. With Space Age, Stargates unlock after you mine 10,000 scrap on Fulgora, and construction needs advanced materials.
+
+Each gate stores energy in its own capacitors. They provide the discharge that opens the wormhole, and they keep the gate open through short power shortages.
+
+Station gates work with the LTN and Cybersyn 2 train logistics mods. When there is no direct connection, trains take a route through several gates.
 
 ### Full manual
 
-Recipes, costs, and all the details are in the manual on GitHub:
+Recipes, costs, and detailed rules are in the manual on GitHub:
 https://github.com/megaboich/factorio-beyond-the-edge/tree/main/stargate
 
 ### Compatibility

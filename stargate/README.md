@@ -11,16 +11,16 @@ The mod adds:
 
 1. Research **Stargates** and craft one **Stargate Construction Kit** for each gate. If both gates are on the same surface, **Multiple gates per surface** is also required.
 2. Place the kit on a planet to create a **Construction Site**, then deliver the bulk materials to it. The gate assembles itself in 60 s.
-3. In the gate window, select the other gate under **Destination**, then select **Activate**. The sending gate first charges its capacitors to the full **10 GJ** from spare network power, at up to **1 GW**. While the connection is open, it needs another **1 GW**. The receiving gate needs no power. On Aquilo, the sending gate also needs **1 MW** of heat.
+3. In the gate window, select the other gate under **Destination**, then select **Activate**. The sending gate first charges its capacitors to the full **10 GJ** from spare network power, at up to **1 GW**. While the connection is open, it needs another **1 GW**. The receiving gate needs no power.
 4. With the **Deadly opening burst** map setting on, keep both gates and the area in front of them clear while the wormhole forms.
-5. Walk or drive into the open gate. The first connection stays open for up to 5 minutes. Travel is one-way, from the sending gate to the receiving gate. To return, wait until the connection closes, either by deactivation at the sending gate or at the time limit. Then activate the other gate.
+5. Walk or drive into the open gate. The connection stays open for up to 5 minutes. To return, wait until it closes, either by deactivation at the sending gate or at the time limit. Then activate the other gate.
 6. After **Stargate rail transit** research, a gate can become a train station that sends whole trains to its partner.
 
 ## Technologies
 
 With Space Age, the **Stargates** technology unlocks once **10,000 <img src="../docs/icons/scrap.png" width="24" height="24" alt=""> scrap** has been mined on Fulgora. Scrap mined before the mod was installed also counts. The technology unlocks only the kit recipe. Its ingredients still need their own research.
 
-The upgrades come in three tiers. Each tier adds science packs to the cost, so the strongest upgrades come last.
+The upgrades come in three tiers. Each tier adds science packs to the cost.
 
 | Tier | Science packs with Space Age | Science packs without Space Age |
 | --- | --- | --- |
@@ -47,9 +47,11 @@ Each upgrade requires **Stargates** and the technologies that unlock its tier's 
 
 ## Construction
 
-A gate is built in two steps. The kit carries the precision electronics and fits in one rocket. The heavy plates are delivered to the site on the ground.
+A gate is built in two steps. The kit contains the advanced components and fits in one rocket. The bulk materials are delivered to the construction site separately.
 
-At first, each surface can hold only **one gate**. A construction site takes that place from the moment it is placed, and a finished gate gives it up only when destroyed. A second gate on the same surface requires **Multiple gates per surface**. In multiplayer, the limit counts the gates of all forces together. The force placing the second gate needs the research itself, even if the owner of the first gate already has it.
+Players can build only **one gate** per surface until **Multiple gates per surface** is researched. A construction site counts as a gate. In multiplayer, the limit applies to all forces together, and the force that builds the second gate needs the research.
+
+A gate occupies **14×14** tiles and has **20,000** health. It can be built on planets with a gravity of at least 0.1 m/s², but not on space platforms.
 
 ### Stargate Construction Kit
 
@@ -67,7 +69,7 @@ Crafting a <img src="../docs/icons/bte-stargate-construction-kit.png" width="24"
 
 ### Site delivery and assembly
 
-Placing the kit creates a **Stargate Construction Site**. With Space Age, it can be placed on any planet with gravity of at least 0.1 m/s², but not on a space platform. The site is a container and needs no power. It has **11 slots** with Space Age and **13 slots** without. Each slot accepts one material, up to exactly one stack, so the site never takes more than the gate needs. Materials can be delivered by hand, by inserter, or by robot.
+Placing the kit creates a **Stargate Construction Site**. Materials can be delivered by hand, by inserter, or by robot. Each slot accepts one material, so the site never takes more than the gate needs.
 
 | With Space Age | Amount | Slots | Without Space Age | Amount | Slots |
 | --- | --- | --- | --- | --- | --- |
@@ -77,197 +79,167 @@ Placing the kit creates a **Stargate Construction Site**. With Space Age, it can
 | <img src="../docs/icons/supercapacitor.png" width="24" height="24" alt=""> Supercapacitor | 200 | 2 | <img src="../docs/icons/accumulator.png" width="24" height="24" alt=""> Accumulator | 100 | 2 |
 | **Total** | | **11** | **Total** | | **13** |
 
-When every slot is full, the site uses up the materials and becomes an **Assembling Stargate**. After **60 s** of assembly, the finished **Stargate** replaces it.
+Once all materials are delivered, the site becomes an **Assembling Stargate**. The finished **Stargate** replaces it after **60 s**.
 
-**Note:** Mining a Construction Site returns the kit and all delivered materials. Once assembly starts, the gate is permanent. Neither an assembling nor a finished gate can be mined or deconstructed. Destroying the site or gate at any stage refunds nothing and leaves scorched remnants, which fade after 15 minutes.
-
-### Specifications
-
-| Property | <img src="../docs/icons/bte-stargate-construction-kit.png" width="48" height="48" alt=""><br>Construction Site | Assembling Stargate | Finished Stargate |
-| --- | --- | --- | --- |
-| **Dimensions** | 14×14 (2×2 rail grid) | 14×14 (2×2 rail grid) | 14×14 (2×2 rail grid) |
-| **Health** | 3,000 | 5,000 | 20,000 |
-| **Resistances** | 100% impact, 80% fire, 50% acid | 100% impact, 80% fire, 50% acid | 100% impact, 80% fire, 50% acid |
-| **Placement** | Planetary surfaces (gravity ≥ 0.1 m/s²) | Automatic (60 s assembly) | Permanent (not minable or blueprintable) |
-| **Aquilo heating** | Accepts materials while cold | Continues assembly while cold | Requires 1 MW from adjacent heat pipes |
-| **Power bank** | None | None | 10 GJ capacitor bank (1 GW upkeep while open) |
-| **Minable** | Refunds kit and all delivered items | No | No |
+**Note:** Mining a Construction Site returns the kit and all delivered materials. Once assembly starts, the gate is permanent. It cannot be mined, only destroyed. Destroying a site or a gate refunds nothing.
 
 ## Operation and travel
 
-Selecting a destination and then **Activate** reserves both gates. The sending gate then charges its capacitors, unless they are already full.
+### Activating a gate
 
-A fully charged gate takes **4.2 s** to open. In the first second, it spends **8 GJ** while electric arcs strike across the ring.
+1. Select a finished gate to open its window.
+2. Under **Destination**, select the gate to connect to.
+3. After **Stargate duplex mode** research, select **One-way** or **Two-way** under **Direction**.
+4. Press **Activate**.
 
-The wormhole then forms over **3.2 s**. A ring of light closes inwards from the rim, and an unstable vortex, the **kawoosh**, bursts out of the gate. It looks like water, but it is a surge of raw energy. The vortex pulls back into the ring, which settles into a rippling blue surface. When the gate closes, the surface fades away over **1 s**.
+The gate first charges its capacitors to the full **10 GJ**. This takes about 10 s with enough spare power. The gate then opens in **4.2 s**. An unstable vortex, the **kawoosh**, bursts out of the ring during this time. When the window shows **Active**, characters and vehicles can enter the gate. Trains need a [station gate](#train-station-mode).
 
-**Opening hazard:** With the **Deadly opening burst** map setting on (it is off by default), every opening is dangerous at both gates. The burst strikes when the vortex reaches full length, about 1 s after the wormhole ignites. It covers the whole gate except its two back (north) rows, plus a strip 8 tiles wide and 6 tiles long in front of the gate (south). The strip's two far corner tiles are safe.
-- **Destroyed:** vehicles, trains waiting at the entry signal, buildings, and trees.
-- **Killed:** characters in the zone. They are held in place from ignition and die when the vortex strikes. The death screen names the Stargate as the cause.
-- **Spared:** flooring, rails, rail signals, chain signals, and low objects such as belts, splitters, pipes, heat pipes, lamps, combinators, display panels, power switches, and land mines. Their wires survive too.
-- **Ghosts:** the burst also removes construction ghosts in the zone, including those of the buildings it destroys, so robots do not rebuild them in its path.
+If the **Activate** button is disabled, the status text in the window shows the reason. The most common reasons are:
 
-Destroying a gate, open or closed, sets off explosions of different sizes across it and leaves its wreckage burning. This also happens to gates removed when a settings change allows only one gate per planet.
+- No destination is selected, or the destination is busy with another connection.
+- A sending gate is not connected to an electric network.
+- A sending gate is still cooling down after the last connection.
+- The **Deactivate if** circuit condition is true.
+- A gate has double tracks, but the direction is **One-way**.
+
+If the gate stays at **Charging**, **No surplus power**, or **Charging stalled**, the electric network needs more spare power.
+
+To close the connection, press **Deactivate**. In one-way mode, this is only possible at the sending gate. Unused charge stays in the capacitors.
+
+### Opening hazard
+
+With the **Deadly opening burst** map setting on (it is off by default), every opening is dangerous at both gates. The burst covers the gate, except its two back (north) rows, and an area 8 tiles wide and 6 tiles long in front of it (south).
+- **Killed:** characters, biters, and other creatures.
+- **Destroyed:** vehicles, trains, buildings, construction ghosts, and trees.
+- **Spared:** flooring, rails, rail signals, and low objects such as belts, pipes, lamps, and combinators.
 
 ![An open Stargate: aqua ripples cross the ring above the concrete approach](docs/stargate-active.gif)
 
 ### Gate window
 
-Selecting a finished gate opens its window. The title shows the gate's name, and its ID appears beside the name field. The header shows a live view of the gate, the current operation, and the connection timer. **Last shutdown** shows why the previous connection ended and how long it lasted. A gate keeps this record when it is paired with a different gate.
+Selecting a finished gate opens its window. It shows what the gate is doing and why the last connection ended.
 
-- **Name:** A new gate gets the next free name on its planet, such as *Nauvis gate 1*. Its **ID** is a separate number that no other gate in the game shares. Renaming a gate keeps its ID, and the ID of a destroyed gate is never reused.
-- **Destination:** Chooses another gate by name. In multiplayer, the list shows only gates of the same force. The chosen gate's ID shows to the right of the list. Each gate keeps its own destination, so choosing one never changes another gate's choice, and several gates can share a destination.
-  - Gates in another connection are marked **Busy**. A busy gate can still be chosen, and the window explains what it is doing. Activation then waits until that connection closes and all its crossings finish.
-  - A gate cannot change its destination while it is connected or while crossings are still in transit.
-  - A gate without a destination cannot open. When a gate is destroyed, every gate that had chosen it loses its destination.
-- **Direction:** In **One-way** mode, only the gate that activates can send. In **Two-way** mode, both gates must be warm and fully charged before either one discharges. Each gate pays its own upkeep. If either gate freezes or runs out of power, both shut down.
-- **Activate** connects the gate to its destination and locks the direction at both ends. While connected, the receiving gate shows which gate is sending to it, whatever destination it has chosen itself. **Deactivate** cancels activation or closes the connection. In one-way mode, only the sending gate can deactivate, and the receiving gate's button stays disabled. In two-way mode, either gate can. Unused charge stays in the capacitors. Both gates stay locked until every accepted crossing finishes.
-- **Stored energy:** Shows this gate's charge in MJ. In two-way mode, where both gates send, it also shows the partner's charge. Hovering over a bar shows its power draw for upkeep, charging, and leakage. **Keep buffer charged**, below the bars, keeps the capacitors full with a steady **50 MW**, even while receiving a one-way connection. Without it, a one-way receiver draws no power.
-- **Train station:** The bottom section chooses the track layout and shows a plan of it.
-- **Header bar:** Shows the progress of the current phase: charging, the opening burst, the remaining operating time, or the cooldown.
+- **Name:** A new gate gets a name such as *Nauvis gate 1*. Its **ID** is a separate number for circuit control. It stays the same when the gate is renamed and is never reused.
+- **Destination:** Chooses the gate to connect to. Each gate keeps its own destination, and several gates can share one. A gate in another connection is marked **Busy**. It can be chosen, but activation is only possible once that connection has closed. In multiplayer, the list shows only gates of the same force.
+- **Direction:** In **One-way** mode, only the gate that activates can send. In **Two-way** mode, both gates send, so both need power. If either gate runs out of power, the connection closes.
+- **Stored energy:** Shows this gate's charge and, in two-way mode, the partner's. **Keep buffer charged** keeps this gate's capacitors full, so it can open without waiting. This takes a steady **50 MW**.
+- **Train station:** Chooses the track layout. See [Train station mode](#train-station-mode).
 
 ### Operating time and cooldown
 
-The operating time starts once the connection accepts departures. It counts game time, regardless of the planet's day and night, and traffic does not reset it. After shutdown, each sending gate cools down for 10% of the time it was open, up to 60 s. For example, a 90 s connection gives 9 s of cooldown, a 5-minute one gives 30 s, and a 38-minute one gives 60 s. Cancelling before the gate opens gives no cooldown.
+The operating time starts once the wormhole has formed. After shutdown, each sending gate cools down for 10% of the time it was open, up to 60 s. For example, a 5-minute connection gives 30 s of cooldown.
 
 The receiving gate of a one-way connection has no cooldown. It can start a return trip as soon as the last crossing finishes.
 
 ### Receiving only
 
-In one-way mode, only the **sending** gate needs power and heat. Both ends of the wormhole open together. The receiving gate works even when frozen or off the grid. It draws **0 W** unless **Keep buffer charged** is on. With this option on, the receiving gate keeps its capacitors full during the connection.
+The receiving gate of a one-way connection needs no power. It works even without a connection to an electric network.
 
-- **Opening:** Both gates start their kawoosh at the same moment, after the sending gate's 1 s discharge. Both bursts are equally dangerous. Both gates settle 3.2 s later.
-- **Receiving:** The open receiving gate blocks the passage between its towers from both sides. Travelers come out on its south side. Incoming trains pass through, but nothing can depart.
-- **No cancelling:** The receiving gate stays open for the whole connection, even between arrivals. It cannot close the connection, by hand or by circuit. Only the sending gate, the time limit, or a power failure at the sending gate can close it.
-- **Closing:** Both gates fade out together over **1 s**. A trip still in transit keeps the receiving gate open. It then closes **3 s** after the last traveler arrives or the last carriage clears the ring. Until it closes, nothing can depart from it.
+- Nothing can enter the receiving gate. Travelers and trains come out on its south side.
+- It stays open until the sending gate is deactivated or runs out of power, or the time limit is reached.
+- If something is still in transit at that moment, the receiving gate closes 3 s after the last arrival.
 
-For example, if the sending gate opens at 0 s and closes after 5 minutes, the receiving gate stays open for the whole 5 minutes, even if nobody crosses. If a car is still in transit when the sending gate closes, the receiving gate stays open until the car arrives, and then 3 s more.
+### Status lights and control panel
 
-### Control console
+| Status lights | Meaning |
+| --- | --- |
+| Cyan | Idle or open |
+| Yellow | Opening |
+| Red | Charging, or open with less power than it needs |
+| Dark | Closed without power |
 
-The console at the front west corner of the gate shows the gate's role from activation to shutdown:
+During a connection, the control panel in the bottom left corner of the gate shows the gate's role:
 
-| Console | Meaning |
+| Control panel | Meaning |
 | --- | --- |
 | Green | Sending gate of a one-way connection |
-| Red | Receiving gate of a one-way connection, including while it fades out after shutdown |
+| Red | Receiving gate of a one-way connection |
 | Amber | Either gate of a two-way connection |
-
-Without a connection, the console shows the same color as the status lights. The chevrons stay amber in every state.
 
 ### Circuit network
 
-After **Stargate circuit control** research, red and green wires connect to the west tower. As on a roboport, every signal in the circuit section can be changed, and each signal picker shows its current value in its corner.
+After **Stargate circuit control** research, red and green wires connect to the gate next to the control panel in the bottom left corner. Every signal below can be changed in the gate window.
 
-With **Set destination by signal** ticked, the destination signal (`G` by default) chooses a gate by ID without opening it. For example, `G=3` chooses gate ID 3. A missing or zero signal keeps the destination chosen by hand. A new value takes effect once the gate is no longer connected. The box starts unticked on a new gate.
-
-**Activate if** and **Deactivate if** each compare a signal with a number. Each condition applies only while its box is ticked, and both start unticked on a new gate. Unticking a box keeps its signal, comparison, and number for later. For example, `X>0` activates the gate and `Y>0` closes the connection. Deactivation takes priority. Removing `X` does not close an open connection. While `X` stays on and `Y` is absent, the gate reopens after each cooldown.
-
-With **Read stargate signals** ticked (the default), the gate outputs these values on the chosen signals:
+- **Set destination by signal:** The destination signal (`G` by default) chooses a gate by ID. For example, `G=3` chooses the gate with ID 3. It does not open the gate. Without a signal, the gate keeps the destination chosen by hand. A new value takes effect once the gate is no longer connected.
+- **Activate if** and **Deactivate if:** Each compares a signal with a number. For example, `X>0` activates the gate and `Y>0` closes the connection. Deactivation takes priority. An open connection stays open when `X` disappears. While `X` stays on, the gate reopens after each cooldown.
+- **Read stargate signals:** The gate outputs these values:
 
 | Default signal | Value |
 | --- | --- |
-| `E` | This gate's charge in whole MJ. Full capacitors give 10,000. |
-| `A` | 1 on both gates while active, otherwise 0. |
-| `T` | Whole seconds since the connection opened. |
+| `E` | Charge of this gate in MJ. Full capacitors give 10,000. |
+| `A` | 1 while the connection is open, otherwise 0. |
+| `T` | Seconds since the connection opened. |
 | `R` | Seconds remaining, or −1 for unlimited operation. |
-| `I` | Incoming travelers and carriages still in transit. A vehicle counts once, together with its crew. Each carriage counts separately. |
-| `L` | Seconds since the last crossing at this gate in either direction. Before the first crossing, seconds since opening. |
-| `D` | Gate ID of the chosen destination, or zero with no destination. |
+| `I` | Incoming travelers and carriages still in transit. A vehicle and its crew count as one. |
+| `L` | Seconds since the last crossing in either direction, or since opening if there was none. |
+| `D` | Gate ID of the destination, or 0 without one. |
 
-Clearing a signal turns that reading off. Two readings on the same signal add up. Both gates of a connection report the same `A`, `T`, and `R`. While the gate is inactive, `T`, `R`, and `L` are zero, but `I` keeps counting arrivals. By default, an open gate stays open without traffic. **Deactivate if** `L>60` closes it after more than a minute without a crossing.
+**Tip:** An open gate stays open without traffic. Set **Deactivate if** to `L>60` to close it after a minute without a crossing.
 
 ### Characters, vehicles, and wildlife
 
-When the gate is closed, characters, cars, tanks, Spidertrons, and ground units can move freely across its floor and through the ring. Only the capacitor banks at the sides, the towers, and the corner cabinets block them.
+Characters and vehicles can move freely through the ring of a closed gate. Only the machinery at its sides blocks them.
 
-A cyan halo marks each entry and exit: a tall oval around a character, and a circle around a vehicle. After arriving, a traveler must stay out of the ring for **1 s** before going back through the same gate. This delay applies only to that traveler at that gate.
+Each crossing takes **5.2 s**. Travelers come out facing south and move 6.5 tiles clear of the gate. They must stay out of the ring for 1 s before going back through the same gate.
 
-Each crossing takes **5.2 s**. The camera shows each gate for 2.6 s. Skipping the cutscene moves the view but does not shorten the crossing. If both gates are destroyed during a crossing, characters and vehicles that are not on a train return near the gate they entered.
-
-- **On foot:** A character walking in from the front crosses about one tile into the ring. The character steps out of the partner gate and walks 6.5 tiles south, clear of it.
-- **Vehicles:** Cars, tanks, and Spidertrons cross once their center enters the ring, whether driven, carrying passengers, empty, or driven remotely. Crew, cargo, fuel, ammunition, and equipment grids travel with the vehicle.
-  - A remote driver's view returns to the starting surface when the vehicle enters the gate.
-  - Arriving vehicles face south and drive 6.5 tiles clear of the gate. Spidertrons lose their autopilot queue.
-  - A vehicle that cannot exist on the destination surface stays at the starting gate.
-- **Hostile wildlife:** Biters, spitters, and pentapods that wander into an open gate also cross to the partner gate. They come out south of it. Gates near active nests need defenses.
+- **Vehicles:** Cars, tanks, and Spidertrons cross with their crew, cargo, fuel, ammunition, and equipment. They can be driven, driven remotely, or empty.
+  - Remote driving ends when the vehicle enters the gate.
+  - Spidertrons lose their autopilot queue.
+  - A vehicle that cannot exist on the destination surface does not cross.
+- **Hostile wildlife:** Biters, spitters, and pentapods that wander into an open gate also cross. Gates near active nests need defenses.
 
 ### Freezing on Aquilo
 
-On planets that require heating, such as Aquilo, a finished gate needs **1 MW of heat** from adjacent heat pipes. For comparison, an assembling machine needs 100 kW and a Rocket Silo needs 300 kW.
+On planets that require heating, such as Aquilo, a finished gate needs **1 MW of heat** from adjacent heat pipes. For comparison, a Rocket Silo needs 300 kW.
 
-Without heat, the gate freezes:
-- Ice covers the gate and its status lights go dark.
-- Charging stops, and the stored charge leaks away.
-- The gate cannot open to send.
-
-A frozen gate still **receives** travelers and trains from a warm partner. Construction Sites and Assembling Stargates keep accepting materials and assembling in the cold. They show frost while unheated, so the heat pipes can be checked before the gate is finished.
+A frozen gate cannot charge or send, its stored charge leaks away, and its lights go dark. It can still **receive** travelers and trains through a one-way connection. Construction and assembly continue in the cold.
 
 ### Map settings
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| **Deadly opening burst** | Off | The opening burst kills characters and destroys vehicles, trains, buildings, and trees on the gate and up to 6 tiles in front of it. |
+| **Deadly opening burst** | Off | On the gate and up to 6 tiles in front of it, the opening burst kills characters, biters, and other creatures, and destroys vehicles, trains, buildings, and trees. |
 | **Allow two-way travel** | On | Paired gates can send in both directions. |
 | **Allow double tracks** | On | Two-way station gates can use separate arrival and departure tracks. |
-| **Allow multiple gates per planet** | On | A planet can hold more than one gate. Turning it off destroys every gate except the oldest on each planet. |
+| **Allow multiple gates per planet** | On | Players can build more than one gate per planet. Turning it off destroys every gate except the oldest on each planet. |
 | **Allow unlimited operation** | On | Connections can stay open with no time limit. Otherwise, they close after 38 minutes at most. |
 | **Cheat: easy research for gate features** | Off | Every upgrade costs only tier 1 science packs. |
 
-Each "Allow" setting also shows or hides the matching research. Turning one off takes that feature away from existing gates. Two-way pairs switch to one-way, double-track stations switch to single track once their tracks are clear, and every gate except the oldest on each planet is destroyed, whoever owns it. Research already completed works again when the setting is turned back on. Turning off only double tracks keeps two-way travel available.
+Turning off an "Allow" setting hides its research and takes the feature away from existing gates. Completed research works again when the setting is turned back on.
 
-With **Cheat: easy research for gate features** on, every upgrade costs only tier 1 science packs: 1,000 × 60 s, or 2,000 × 60 s for tier 3 upgrades. For example, Multiple gates per surface drops from 10,000 units with Promethium science to 2,000 units without it. In the research tree, their names end in **(Easy mode)**. The setting can be changed at any time. Completed upgrades stay completed either way. Research in progress keeps its share of the work, so an upgrade half done at 10,000 units is still half done at 2,000.
+With **Cheat: easy research for gate features** on, each upgrade costs 1,000 × 60 s, or 2,000 × 60 s in tier 3. The setting can be changed at any time without losing research or progress.
 
-The **settings review** window lists each setting with its short description. Below the list, it previews what the chosen values would change in the current game, such as hidden research, destroyed gates, or stations switched to single track. If nothing existing would change, it says so. The window opens:
-- For every player, when an update adds new settings. Saves from 0.1 keep the research their gates already use.
-- For an admin who changes a setting under Mod settings, if the change would affect existing gates. The change then waits until the admin selects **Apply** in the review. Other setting changes take effect at once.
-
-If the gates or sites due for removal change while the window is open, **Apply** first refreshes the preview. The admin must then confirm the new selection before anything is destroyed.
+The **settings review** window previews how a change would affect the current game. It opens when an update adds new settings, or when an admin changes a setting that affects existing gates. The change then waits until the admin selects **Apply**.
 
 ## Power consumption
 
-Instead of drawing a fixed amount of power, each gate has its own **10 GJ superconducting capacitor bank**. The bank powers only its own gate. It never feeds power back into the grid and does not count as accumulator capacity.
+Each gate has its own **10 GJ capacitor bank**. The bank powers only its own gate and never feeds power back into the grid.
 
-| Gate state | Capacitor behavior | Network power draw |
+| Gate state | What happens | Network power draw |
 | --- | --- | --- |
-| **Idle** | Loses 0.5% of its charge per second (50 MW when full), falling to 37% in 200 s | 0 W (50 MW with **Keep buffer charged**) |
-| **Receiving only** | No activation cost or upkeep. **Keep buffer charged** keeps the capacitors full. | 0 W by default. With the option on, up to 1.05 GW while charging and 50 MW when full. |
-| **Charging (closed)** | Fills from 0 to 10 GJ in about 10 s with plenty of spare power | Up to 1.05 GW (1 GW charge + 50 MW leak) |
-| **Opening** | Full capacitors spend 8 GJ in 1 s (8 GW), then the wormhole forms over 3.2 s | About 2 GJ remains, less normal leakage |
-| **Open (refilling)** | Covers the 1 GW upkeep while refilling 8 GJ in about 37 s | Up to 1.25 GW (1 GW upkeep + 50 MW leak + 200 MW refill) |
-| **Open (full)** | Holds 10 GJ steady | 1.05 GW (1 GW upkeep + 50 MW leak) |
+| **Idle** | Loses 0.5% of its charge per second (50 MW when full). After 200 s, 37% is left. | 0 W, or 50 MW with **Keep buffer charged** |
+| **Charging** | Fills from 0 to 10 GJ in about 10 s with enough spare power. | Up to 1.05 GW |
+| **Opening** | Spends 8 GJ in 1 s. About 2 GJ remains. | Up to 50 MW |
+| **Open, refilling** | Refills the 8 GJ in about 37 s. | Up to 1.25 GW |
+| **Open, full** | Stays at 10 GJ. | 1.05 GW |
+| **Receiving only** | No activation cost or upkeep. | 0 W, or the same as charging with **Keep buffer charged** |
 
-In two-way mode, both banks charge at the same time. The first to fill keeps drawing enough power to replace leakage while the other charges.
+In two-way mode, these figures apply to each gate.
 
-The window estimates the time to full charge at the current power supply. Leakage rises with the charge. For example, a steady **10 MW** can charge an empty bank but can only sustain **2 GJ**. The window omits the estimate when the supply cannot cover **50 MW** of leakage at full charge or when the estimate exceeds one hour.
+The bank charges only from spare power, so it does not slow down the factory. Several gates on one grid share the spare power. Leakage rises with the charge, so a weak supply never fills the bank. For example, a steady **10 MW** can only sustain **2 GJ**. A full charge needs more than **50 MW**.
 
-The bank protects factory production:
-- It raises its demand gradually while the grid is **100%** satisfied.
-- It backs off at once when generation falls short.
-- Several gates on one grid share the spare power automatically.
-
-If generators fall behind, accumulators on the grid still discharge into an open gate. If the bank drains to **0 J**, the gate closes. It must recharge to the full **10 GJ** before it can open again.
-
-The status lights are cyan in normal operation. They turn yellow while the gate activates and the wormhole forms, and return to cyan once the gate is open. They turn red while charging, or when an open gate gets less than **1 GW**. A closed gate without power (off the grid, or on a network without generation) stays dark. A receiving gate lights up when it opens, even without power. Gates show no frozen or no-power icons. Instead, the frost, the dark lamps, and the gate window show these states. The [control console](#control-console) shows the gate's role in a connection.
+If generation falls short while the gate is open, the bank covers the difference. The connection closes when the bank is empty. The gate must then recharge to the full **10 GJ** before it can open again. Accumulators on the grid also discharge into an open gate.
 
 Formulas, decay curves, and sharing charts: [Power bank mechanics](../docs/power.md).
 
 ## Train station mode
 
-**Stargate rail transit** research enables the **Train station** selector in the gate window. Each layout lays ramped tracks through the gate. It also adds a hidden train stop named after the gate. Trains drive towards this stop but never stop at it.
+After **Stargate rail transit** research, the **Train station** selector in the gate window turns a gate into a station gate. It lays tracks through the gate and adds a train stop named after the gate. Trains pass this stop without stopping. Both gates of a pair need a station.
 
-Both gates of a pair need a station. A single track serves each direction in turn. Double tracks require **Double track Stargates** research and **Two-way** mode. Choosing a destination with double tracks switches the sending gate to two-way mode, if two-way travel is available. Changing the destination keeps two-way mode if the sending gate itself has double tracks. To select **One-way**, both stations must first return to single track or be switched off.
+- **Single track:** One central track serves both directions in turn. Two trains waiting nose to nose at paired gates block each other, so two-way traffic needs passing sidings outside the gates.
+- **Double track, right-hand or left-hand running:** Separate departure and arrival tracks, 4 tiles apart. Trains can cross in both directions at the same time. This requires **Double track Stargates** research and **Two-way** mode.
 
-The station layout locks when the gate activates. It can change again once the connection has closed, all crossings have finished, and the gate is no longer receiving. The tracks must also be empty.
-
-Across its 14-tile width, the gate has a 4-tile side platform, a 2-tile rail lane, a 2-tile center median, a second 2-tile rail lane, and another 4-tile side platform. Every construction stage snaps to the 2×2 rail grid, so rails built by players line up with the gate's tracks at its south edge.
-
-- **Single track:** One central lane carries departures (northbound) and arrivals (southbound) in turn. A train cannot enter while another train is on the partner gate's track. Two trains waiting nose to nose at paired single-track gates deadlock unless there are passing sidings outside the gates.
-- **Double track, right-hand or left-hand running:** Separate departure and arrival lanes, each 2 tiles from the center line and 4 tiles apart. Trains can run in both directions at the same time.
-
-Clicking a station gate, or its station on the map, opens the gate window. Renaming the gate also renames its station.
-
-Characters, vehicles, and wildlife can still use a station gate. They come out along the center median of a double-track gate, or beside the rail of a single-track gate.
+The layout can be changed only while the gate is closed and its tracks are empty. Characters, vehicles, and wildlife can still use a station gate.
 
 ### Cross-planet train schedules
 
@@ -276,7 +248,7 @@ Trains can only find paths on the planet they are on. For a trip to another plan
 The schedule window lists only stations on the train's current planet, but it keeps stops that were added on another planet. A route between two planets is therefore set up in two steps:
 
 1. On the first planet, add the local stations, then the gate leading to the second planet.
-2. Send the train through the gate, automatically or by driving it. On the second planet, add the stations there, then the gate leading back.
+2. Send the train through the gate. On the second planet, add the stations there, then the gate leading back.
 
 For example, an iron plate train uses a two-way connection between **Nauvis Gate** and **Vulcanus Gate**:
 
@@ -287,83 +259,61 @@ For example, an iron plate train uses a two-way connection between **Nauvis Gate
 | Iron Plate Drop | Vulcanus | Unload iron plates. |
 | Vulcanus Gate | Vulcanus | Pass through to Nauvis. |
 
-If **Nauvis Gate** is open to Gleba instead, the train crosses to Gleba and looks for **Iron Plate Drop** there. If it cannot reach a stop with that name, Factorio reports "No path".
-
-**Tip:** A train sent to a station on another planet reports "No path" if its schedule has no gate stop before that station. Driving the train through the gate by hand gets it moving again, but the schedule still needs the gate stop for the next trip.
+A train goes wherever the gate is connected when it enters. If **Nauvis Gate** is open to Gleba instead, the train looks for **Iron Plate Drop** there and reports "No path" if there is none.
 
 ### Signaling and transit rules
 
-1. **Built-in entry signal:** Each gate has its own rail signal at the start of the departure lane. It follows the partner gate and shows whether the arrival side is free. It turns green only when all of these are true:
-   - The gate is open.
-   - The partner gate is a station, and no other train is coming out of it.
-   - The rail block just past the partner gate's south exit is clear.
-   - There is room in transit for the whole train. If the train does not fit, the signal stays red until it does. All gates together can hold 12,656 carriages in transit, including reserved places.
+- **Entry signal:** Each station gate has a built-in rail signal. It turns green when the gate is open and the arrival track at the partner gate is clear. Automatic trains wait at a red signal. No other signals are needed near the gate.
+- **Manual trains:** Manually driven trains ignore the signal, but a closed gate stops them before the ring. On a single track, the gate also stops them while another train is arriving. The arriving train can still hit a train that waits in its path.
+- **Crossing:** Trains enter at full speed, one carriage at a time. They keep their cargo, fuel, equipment, drivers, train group, and schedule. An automatic train heads for its next stop as soon as its first carriage is out.
+- **Long trains:** A train can be longer than the track between two gates and pass through several gates at once.
+- **Blocked exits:** If an arriving train stops before its last carriage is out, the gate pushes it forward. If the train cannot move, the carriages still crossing are destroyed with their cargo.
+- **Shutdown:** A train that has started to cross finishes its crossing. If the sending gate runs out of power instead, the carriage halfway through the ring is destroyed. The carriages behind it stop at the gate, and those already through still arrive.
+- **Gate destruction:** If the sending gate is destroyed, carriages in transit still arrive. If the receiving gate is destroyed, they are lost with their cargo. Their drivers land together at a random place on a planet they have visited.
 
-   Otherwise the signal is red, and automatic trains wait at it as usual, without "No path" alerts. Players cannot place signals inside the gate, and none are needed near it.
-2. **Entering:** Trains drive towards the gate's hidden stop behind the ring. The gate takes a train at full speed once its front crosses the gate's south edge. A green signal reserved for the train does not guarantee entry on its own. A closed gate holds automatic trains. Manually driven trains ignore red signals, but a closed gate stops them before the ring.
-   - On a single track, a barrier stops manual trains before the ring while a train is in transit. The barrier lifts when the first carriage is due. The arriving train emerges at speed even if another train is in its path.
-3. **Transfer and arrival:** Locomotives and wagons enter the ring one at a time. Each carriage spends at least 5.2 seconds in transit. It comes out heading south as soon as there is room to couple to the carriage ahead.
-   - The train keeps its cargo, fluid temperature, fuel, equipment grid, quality, health, color, train group, interrupts, and seated drivers.
-   - A driver on board sees the departure gate and then the arrival gate. Skipping the cutscene moves the view to the arrival gate. The driver is back in the seat when the carriage comes out. Remote driving ends, as with vehicles.
-   - An automatic train heads for its next stop as soon as its first carriage is out. It takes junctions normally while the rest of the train comes out, even when a rear locomotive pushes the wagons out first. Logistic train dispatchers still count a train in transit as on its delivery.
-4. **Chained gates:** A train can be longer than the track between two station gates. Its front can enter a second gate while its rear is still coming out of the first. This works across any number of gates, as long as each gate along the way accepts the train.
-5. **Blocked exits and collisions:** If an arriving train slows or stops before its last carriage clears the ring (at a red signal, a parked train, a station, or a dead end), the gate pushes it straight forward until every carriage is clear. If the front hits something that cannot move, carriages still in the ring or still in transit collide and are destroyed with their cargo. Drivers on board are thrown clear onto the platform.
-6. **Shutdown:** When the time runs out, or the gate is deactivated by hand or by circuit, trains already accepted finish crossing. If the power fails instead, the carriage halfway through the sending gate explodes with its cargo. If the cut falls in a gap between carriages, no carriage is lost. The rest of the train stops at the sending gate, and carriages already through finish crossing. In two-way mode, this applies in both directions.
-7. **Gate destruction:** Carriages on the destroyed gate's tracks are wrecked. Carriages outside the gates keep their schedules. If only the departure gate is destroyed, carriages already in transit still arrive. If the receiving gate or both gates are destroyed, all drivers still in transit on that train land together on foot at a random place on a surface they have visited. Their locomotives, wagons, and cargo are lost. Burning wreckage lands around the survivors, but its flames cannot spread or hurt them.
-
-For example, if the receiving gate is destroyed while a locomotive and two wagons are in transit, three wrecks land together. A driver in the locomotive and another in the second wagon arrive at the same place. A fourth carriage still outside the departure gate stays behind.
-
-**Tip:** On the arrival side, place the first rail signal at least the length of the longest train past the gate. The track before that signal then always has room for an arriving train. Place junctions and stations after it.
+**Tip:** On the arrival side, place the first rail signal, junction, or station at least the length of your longest train past the gate.
 
 The video below shows an arrival with too little free track. The wagons still in the gate when the train stops are destroyed.
 
 https://github.com/user-attachments/assets/327e9706-8cbd-4cf7-bd67-c6efa6742ae1
 
-
-
 ## Logistic train networks
 
-Station gates work with LTN and Cybersyn 2 automatically. For regular deliveries, use a fixed two-way connection, or separate one-way connections for outbound and return traffic.
+Station gates work with LTN and Cybersyn 2 automatically. Deliveries need a route in both directions. This can be one two-way connection, or two one-way connections between separate pairs of gates.
 
 ### Shared routing rules
 
-Both supported dispatchers route trains across planets in the same way:
-
-- **Multi-hop networks:** Planets joined by paired station gates form one rail network, either directly or through other planets (such as Nauvis ↔ Fulgora ↔ Aquilo). Dispatchers route trains through every gate on the way to providers and requesters, and back to their depots.
-- **Route choice:** The route with the **fewest gate hops** always wins. Among routes with equal hops, Factorio's train pathfinder picks the one with the lowest track penalty. Unreachable rail islands are skipped in favor of longer reachable routes.
-- **Gate state is ignored:** For routing, a gate pair always counts as a connection, whether its gates are open, closed, unpowered, or frozen. A dispatched train waits at a closed gate's red entry signal until the gate opens.
-- **Destination changes:** Like any other train, a dispatched train goes wherever the gate is connected when it enters. Changing a gate's destination does not rewrite the train's schedule. If the next stop is then unreachable, the train can stop on the arrival track with "No path" and block the trains behind it.
-- **Unique station names:** Each station gate needs a name that no other train stop on its planet uses. A gate with a duplicate name is left out of automated routing until it is renamed.
-- **Reachable tracks:** Single-headed trains must be able to drive forward out of each arrival gate to their target stop or depot. Where tracks end in dead-end bays, use locomotives at both ends.
+- **Routes through several gates:** Trains can cross several planets on the way, such as Nauvis ↔ Fulgora ↔ Aquilo.
+- **Route choice:** Trains take the route with the **fewest gates**. Among equal routes, Factorio's train pathfinder chooses the cheapest track. Routes without a usable track are skipped.
+- **Closed gates:** Routes also use gates that are closed or have no power. The train waits at the red entry signal until the gate opens.
+- ⚠️ **Destination changes:** Changing a gate's destination, manually or by a circuit signal, does not reroute trains already on their way. A train that ends up on the wrong planet can stop on the arrival track with "No path" and block the trains behind it.
+- **Unique names:** A station gate that shares its name with another train stop on its planet is left out of automatic routes.
 
 ### LTN – Logistic Train Network
 
 With [LTN – Logistic Train Network](https://mods.factorio.com/mod/LogisticTrainNetwork) (2.7.1 or newer) installed:
 
-- Deliveries need a route in both directions. For example, one gate pair can send trains from Nauvis to Vulcanus and another can bring them back.
-- Gate pairs serve all LTN networks at once. LTN Encoded Network IDs on depots, providers, and requesters still decide which stops serve each other.
+- Gates serve all LTN networks. Network IDs on depots, providers, and requesters work as usual.
 - For a depot on one planet to send empty trains to a provider on another, enable LTN's **Advanced cross-surface delivery** map setting.
 
 ### Cybersyn 2
 
 With [Cybersyn 2](https://mods.factorio.com/mod/cybersyn2) (0.6.1 or newer) installed:
 
-- Connected planets share one Cybersyn 2 surface topology. Network masks work normally. Leave manual topology signals unset on train groups and stations that should use gates, because a custom topology overrides the shared one.
-- While it passes through gates, a dispatched train temporarily leaves its Cybersyn 2 train group. Its schedule then shows the gate hops and the target stop. It rejoins its group after the last gate.
-- The original Project Cybersyn is not supported. It has no cross-surface API for other mods.
+- Connected planets share one Cybersyn 2 topology, and network masks work as usual. Train groups and stations that use gates must not have a custom topology signal.
+- The original Project Cybersyn is not supported.
 
 ## Compatibility and technical details
 
-- **Dependencies:** `base >= 2.1.0`. Space Age (`space-age >= 2.1.0`) is optional. With it, gates use Space Age materials and science, freeze on Aquilo, and cannot be built without gravity. Optional integrations turn on automatically with `LogisticTrainNetwork >= 2.7.1` or `cybersyn2 >= 0.6.1`.
+- **Dependencies:** `base >= 2.1.0`. Optional: `space-age >= 2.1.0`, `LogisticTrainNetwork >= 2.7.1`, and `cybersyn2 >= 0.6.1`.
 - **Other mods:** Overhaul mods can replace the construction materials, kit recipe, and research costs. Site deliveries are rounded up to whole stacks.
-- **Existing saves:** Gate pairings and station tracks from earlier versions are kept. A circuit condition from 0.1 still controls activation. Destination selection by signal and readouts start turned off on those gates, so existing wires keep their original purpose. Removing a mod clears the signals it provided and turns off conditions that used them.
+- **Saves from 0.1:** Gate pairings, station tracks, and circuit conditions are kept, together with the research the gates already use.
 - **Technical references:**
-  - [Stargate architecture and grid geometry](docs/architecture.md): in-game appearance, rail grid alignment, exact-stack construction slots, ground artwork and elevated arch, collision barriers, and Aquilo frost.
-  - [Kawoosh animation](docs/kawoosh.md): how the mist forms, obscures the tracks, and settles into the open wormhole.
-  - [Gate sounds](docs/architecture.md#gate-sounds): playback levels, timing, and how the sounds overlap.
-  - [Portal transit and emergency landings](docs/portal-transit.md): cross-surface cutscenes, vehicle and unit transfer, and choosing solid ground in uncharted areas.
-  - [Stargate railway mechanics](docs/railway.md): stop braking geometry, carriage cloning, coupling guards at high speed, chaining several gates, curved-approach rendering quirks, and a comparison with RiftRail and the Space Exploration space elevator.
-  - [Logistic train dispatcher integration](docs/logistic-trains.md): connected surface graphs, multi-hop pathfinding, LTN schedule injection, and the Cybersyn 2 plugin.
-  - [Power bank mechanics](../docs/power.md): shared capacitor model, self-discharge, and surplus sharing.
-  - [Remaining plan](PLAN.md): planned Homecoming Journey hooks and future evaluations.
+  - [Architecture](docs/architecture.md): entities, layers, collision, power, and [sounds](docs/architecture.md#gate-sounds).
+  - [Kawoosh animation](docs/kawoosh.md): how the opening is designed and rendered.
+  - [Portal transit](docs/portal-transit.md): how travelers cross, and emergency landings.
+  - [Railway mechanics](docs/railway.md): how trains cross, and a comparison with RiftRail and the Space Exploration space elevator.
+  - [Logistic train integration](docs/logistic-trains.md): routing, LTN, and Cybersyn 2.
+  - [Power bank mechanics](../docs/power.md): the shared capacitor model.
+  - [Remaining plan](PLAN.md): proposals that are not implemented yet.
 - **Asset attribution:** Scripts in this repository generate the construction stages, ring and track sprites, remnants, map markers, GUI track diagrams, icons, and gate sounds. The crossing sounds use two CC0 recordings from Freesound: [Underwater Movement](https://freesound.org/people/Tim_Verberne/sounds/484187/) by Tim_Verberne and [Underwater Submerge Transition](https://freesound.org/people/KolbyRFX/sounds/852167/) by KolbyRFX. The electric arcs use the Tesla turret beam graphics from Space Age, or the Destroyer's electric beam from the base game without it. Each bolt plays the base game's accumulator window closing sound.

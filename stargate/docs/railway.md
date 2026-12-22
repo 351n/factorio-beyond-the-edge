@@ -18,14 +18,14 @@ Stargates never rotate, so internal rail lanes always run north to south. Depart
    - The ground picture (`bte-stargate-body`, `floor-mechanics`) draws the riveted steel ramp and ties, plus small directional chevrons on each double-track layout.
 2. **Recessed train stop (`bte-stargate-station`):**
    - The stop is named after the gate and stands beside the northernmost departure rail.
-   - Its centre is `6` tiles north of `CENTER`, one tile inside the footprint. The rail ends `7` tiles north.
+   - Its center is `6` tiles north of `CENTER`, one tile inside the footprint. The rail ends `7` tiles north.
    - Automatic trains therefore get the full building length as braking distance beyond the entrance. In the 370-tile approach test, the train crosses the south edge at `0.314` tiles/tick.
    - The arrival pocket stays behind the veil. Its northernmost rail also provides clearance for an arrival facing an obstruction.
    - The station's train stop window is never shown. Trains never stop at the station, so its limits and signals have no use. `Gui.on_opened` answers an opened `bte-stargate-station` (from the gate, the map, or a schedule) by opening the Stargate window instead.
 3. **Entry and exit block signals:**
    - `bte-stargate-entry-signal` sits on the east side of the departure lane at the south edge, facing south, with visible standard signal sprites. It is wired through `defines.wire_origin.script` to a hidden `bte-stargate-entry-control` constant combinator. The combinator outputs `signal-red = 1` whenever the gate cannot accept a train. On `single` bidirectional layouts, both signals at the edge also keep the lane two-way for Factorio's pathfinder.
    - `bte-stargate-exit-signal` sits invisibly on the west side of the arrival lane at the south edge, facing north. It reports whether the rail block just beyond the partner's exit is clear and unreserved.
-   - `bte-stargate-train-block` sits invisibly on the departure lane at `BARRIER_Y = 2.5` (spanning `2.0..3.0` relative to centre, flush with the veil plane) whenever the gate cannot accept a train. It uses the `bte-stargate-train-barrier` collision layer, added only to rolling stock in `data-final-fixes.lua` (excluding `bte-stargate-tug`). Manual and remotely driven trains stop in front of the veil with no damage, while automatic pathfinding, rail signals, characters, vehicles, and units are unaffected.
+   - `bte-stargate-train-block` sits invisibly on the departure lane at `BARRIER_Y = 2.5` (spanning `2.0..3.0` relative to center, flush with the veil plane) whenever the gate cannot accept a train. It uses the `bte-stargate-train-barrier` collision layer, added only to rolling stock in `data-final-fixes.lua` (excluding `bte-stargate-tug`). Manual and remotely driven trains stop in front of the veil with no damage, while automatic pathfinding, rail signals, characters, vehicles, and units are unaffected.
 
 On a single track, an incoming reservation closes departures. The barrier stays in place throughout the first carriage's wait in limbo. `release()` removes it just before cloning the carriage. `occupied_lanes()` indexes active departures and single-track arrivals once per check. The barrier stays down while carriages pass, including during shutdown. It cannot return while stock overlaps its position or stands north of it.
 
@@ -78,7 +78,7 @@ Rolling stock cannot exist off a rail: a headless probe found that `clone` onto 
 
 - Slots lie east of the spots that vehicles and units wait on. The grid starts at `x = 113` and fills the east part of the `2048`-tile limbo surface, `8` tiles in from its edges: `226` lanes `4` tiles apart and `56` rows `36` tiles apart, `12,656` slots in all. Rails sit on odd coordinates (measured: a rail placed on an even one moves by a tile).
 - Each slot holds `32` tiles of rail, enough for carriages up to `30` tiles long, with a gap to the next slot so parked carriages never couple.
-- Reservation requests the chunks under new slots while the train approaches. A slot spans at most two chunks. Rails are laid on first use and kept. Only a cold miss forces synchronous generation. The central parking area is generated separately when a non-rail traveller needs it.
+- Reservation requests the chunks under new slots while the train approaches. A slot spans at most two chunks. Rails are laid on first use and kept. Only a cold miss forces synchronous generation. The central parking area is generated separately when a non-rail traveler needs it.
 - A manual clone can coast to the end of its track. Parking sets its speed to zero. `Transfer.limbo_surface()` enlarges older surfaces from `32` or `512` tiles and hides the surface for every force. Newly created forces get the same visibility setting.
 
 ### Slot reservation
@@ -110,11 +110,11 @@ On a fresh surface, synchronous generation originally took `33.45 ms` on the fir
 
 ### Drivers in transit
 
-A seated character waits beside the parked carriage. The camera cuts to the partner gate at `entry.switch`, using the [same timing as for travellers](portal-transit.md#character-cutscene-choreography). When the carriage is released, the character is seated in the clone and the cutscene ends.
+A seated character waits beside the parked carriage. The camera cuts to the partner gate at `entry.switch`, using the [same timing as for travelers](portal-transit.md#character-cutscene-choreography). When the carriage is released, the character is seated in the clone and the cutscene ends.
 
 - **Skipping:** `Riders.reshow` shows the arrival gate until release. `storage.rail_riders` indexes characters, including those already in remote view on entry. `storage.rail_viewers` indexes active viewers. Returning to the character can therefore start a cutscene without taking over an active remote view. `storage.rail_showing` suppresses synchronous controller events from the surface hop.
 - **Leaving the game:** `Riders.disconnect` ends the camera before logout. The character keeps its place in the queue. Rejoining before release restores the arrival view. Otherwise the character is seated when its carriage emerges.
-- **Lost carriages:** A wreck at the partner throws its driver onto the apron. If the parking clone alone disappears, `Riders.recover` marks its driver as arrived at the receiver to prevent an immediate return trip. Loss of the whole receiver follows the uncontrolled jump rule below.
+- **Lost carriages:** A wreck at the partner throws its driver onto the apron. If the parking clone alone disappears, `Riders.recover` marks its driver as arrived at the receiver to prevent an immediate return trip. Loss of the whole receiver follows the emergency landing rule below.
 
 ### Crossing sounds
 
@@ -163,7 +163,7 @@ Tests cover a `31`-carriage train across `4` gate pairs, `8`-carriage logistic t
 Once accepted at `EDGE`, a train cannot back out.
 
 - If the emerged front consist is fully blocked for `STUCK_TICKS` with no room for the next clone, `crash()` destroys every carriage still inside the ring (`EMERGED_SLACK`), then each remaining incoming carriage as it falls due. It spawns explosions and remnants at the partner gate. `wreck()` ejects seated drivers safely onto the central apron.
-- Destroying the partner wrecks stock on its internal rails. `collapse()` selects one uncontrolled landing for the entire pending queue, excluding a surface being deleted. Surviving drivers land within three tiles of the same point. The carriages and cargo are destroyed. Each wreck gets an explosion, remnants, and a temporary flame animation and light for `300` to `540` ticks. These effects deal no damage. Connected consists outside both gates keep their schedules.
+- Destroying the partner wrecks stock on its internal rails. `collapse()` selects one emergency landing for the entire pending queue, excluding a surface being deleted. Surviving drivers land within three tiles of the same point. The carriages and cargo are destroyed. Each wreck gets an explosion, remnants, and a temporary flame animation and light for `300` to `540` ticks. These effects deal no damage. Connected consists outside both gates keep their schedules.
 - Destroying the departure gate wrecks the carriages on its internal rails and restores the schedule of the carriages left outside it. `end_departure()` releases unused capacity. Parked carriages still come out at the partner. The transfer finishes only after the queue empties and the last carriage clears the ring, is handed on, or is wrecked.
 
 ## Curved-approach rendering quirk
@@ -183,7 +183,7 @@ Both other columns come from reading each mod's source (see [Provenance](#proven
 | Aspect | RiftRail | Space Exploration space elevator | Beyond the Edge: Stargate |
 | --- | --- | --- | --- |
 | **What it links** | Any two portals the player builds | A planet or moon surface and its own orbit | Any two paired gates, on the same or different planets |
-| **Game scope** | Standalone mod for Factorio 2.1 | Part of the Space Exploration overhaul (0.7.x for Factorio 2.0) | Standalone mod for Factorio 2.1 with Space Age |
+| **Game scope** | Standalone mod for Factorio 2.1 | Part of the Space Exploration overhaul (0.7.x for Factorio 2.0) | Standalone mod for Factorio 2.1, with or without Space Age |
 | **Entry trigger** | Train destroys a `1 HP` collider entity on the portal rail | Train destroys a collider entity (`se-space-elevator-train-collider`); `on_entity_died` starts the transfer | `3`-tick block check detects front stock crossing `EDGE`; no damage or death events |
 | **Waiting behavior** | Train parks at the portal stop; dispatcher scripts inject circuit wait conditions | If the elevator is unbuilt, short of power, the exit area is occupied, or the train carries banned items, a temporary record with a 9,999,999 s wait holds the train at the elevator's rail. A retry runs every `4` ticks | Train waits in `automatic` mode before a script-wired vanilla `rail-signal` |
 | **Exit blockage** | Transfer stalls indefinitely across both surfaces | The exit area must be clear before the first carriage. Mid-transfer, the rear is paused while the front waits at a signal. If a clone fails, or the elevator loses power or cable parts, the train is split and both halves go to manual mode | Partner exit block verified before the green signal; carriages not yet out are wrecked if the exit is blocked mid-transfer |
@@ -197,4 +197,4 @@ Both other columns come from reading each mod's source (see [Provenance](#proven
 
 - **Upstream reference:** [RiftRail](https://github.com/VariousTrick/RiftRail) ([Mod Portal](https://mods.factorio.com/mod/RiftRail)), MIT License, copyright 2026 VariousTrick. Studied at version `0.14.3` for Factorio 2.1, commits `f9cc5effbf14d426baeff45a741019c36721690c` and `6f8279fada47eba8bf5f9b33d9749f24d753726a`, across `teleport.lua`, `teleport_factory.lua`, `teleport_math.lua`, `schedule.lua`, and `compat/`.
 - **Code ownership:** Studied only for the cross-surface carriage-cloning sequence and engine edge cases. No RiftRail code is copied. Any future borrowed code must keep its MIT notice here.
-- **Space Exploration:** [Space Exploration](https://mods.factorio.com/mod/space-exploration) by Earendel ([wiki](https://spaceexploration.miraheze.org)), Limited Distribution Only Licence. `scripts/space-elevator.lua` was read at version `0.7.64` for the comparison above. The tug copies the idea and prototype values of its `se-space-elevator-tug`. No code is copied: its licence does not allow redistribution.
+- **Space Exploration:** [Space Exploration](https://mods.factorio.com/mod/space-exploration) by Earendel ([wiki](https://spaceexploration.miraheze.org)), Limited Distribution Only Licence. `scripts/space-elevator.lua` was read at version `0.7.64` for the comparison above. The tug copies the idea and prototype values of its `se-space-elevator-tug`. No code is copied: its license does not allow redistribution.
