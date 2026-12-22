@@ -102,7 +102,7 @@ If the **Activate** button is disabled, the status text in the window shows the 
 - The **Deactivate if** circuit condition is true.
 - A gate has double tracks, but the direction is **One-way**.
 
-If the gate stays at **Charging**, **No surplus power**, or **Charging stalled**, the electric network needs more spare power.
+If the gate stays at **Charging**, **No spare power**, or **Charging stalled**, the electric network needs more spare power.
 
 To close the connection, press **Deactivate**. In one-way mode, this is only possible at the sending gate. Unused charge stays in the capacitors.
 

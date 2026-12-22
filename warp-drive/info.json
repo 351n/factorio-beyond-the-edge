@@ -9,5 +9,5 @@
     "space-age >= 2.1.0",
     "? bte-spacelab >= 0.1.0"
   ],
-  "description": "Adds an experimental Warp Drive for tachyon-assisted deep-space research and accelerated space-platform travel."
+  "description": "Adds the Warp Drive, a space platform building that lets the platform enter subspace and travel at 10 or more times its thruster speed. It also speeds up research with deep-space tachyons."
 }

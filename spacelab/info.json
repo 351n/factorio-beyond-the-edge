@@ -8,5 +8,5 @@
     "base >= 2.1.0",
     "space-age >= 2.1.0"
   ],
-  "description": "Adds asteroid byproduct processing, Flurolite, and a Growth Facility for self-sufficient orbital biotechnology and science production."
+  "description": "Adds asteroid recipes, the mineral Flurolite, and the Growth Facility, so that space platforms can produce all 12 science packs without supplies from planets."
 }

@@ -24,7 +24,7 @@ Each folder keeps the YouTube title and description (`youtube-description.txt`) 
 - Full-screen 2560x1440 capture with ffmpeg reached only about 11 fps on this ship; the 1920x1080 window with `screencapture` gives about 57 fps.
 - `screencapture` records at about 23 Mbit/s with the hardware encoder, which softens fine detail; the 1440p lanczos upscale still improves the YouTube result.
 - `game.take_screenshot` taller than 1080 px renders in tiles that repeat the same picture; take 1920x1080 shots and crop.
-- Building windows cover 22-78% of a 1080p frame, so the director frames the chosen building 736 px left of centre, which is also where the fake pointer clicks.
+- Building windows cover 22-78% of a 1080p frame, so the director frames the chosen building 736 px left of center, which is also where the fake pointer clicks.
 - YouTube drops all chapters if any chapter is shorter than 10 s.
 - Separate takes from the same save stay in sync tick for tick, so a departure and an arrival filmed apart can be cut together or shown side by side. Anything the director changes (a vehicle removed, wagons emptied, another train sent) moves later events, so run `./record.sh plan` again after such changes.
 - Time clips by logged game events, not by seconds of recording: the game loads at a different speed each time.
@@ -35,7 +35,7 @@ Each folder keeps the YouTube title and description (`youtube-description.txt`) 
 - Mod buttons (Helmod, LTN Manager) are in `player.gui.top` and `gui.left`, outside `game_view_settings`; hide their children. LTN delivery messages appear in chat; `player.clear_console()` every tick keeps them off.
 - `show_entity_info` (alt mode) draws item icons over the wagons; leave it off for trains.
 - Holding the camera on a gate for 3 s before and after a train passes gives the veil's animations time to settle and the viewer time to see where they are; then glide onto the train over 2 s rather than snapping.
-- In a split screen, centre each panel on its subject (shift the source by half the divider position) rather than squeezing it. Factorio's top-down view crops well.
+- In a split screen, center each panel on its subject (shift the source by half the divider position) rather than squeezing it. Factorio's top-down view crops well.
 - This ffmpeg build has no `drawtext` or `subtitles` filter (no freetype or libass). Draw text as PNGs and place them with `overlay`, whose `x` and `y` are evaluated every frame (`eval=frame`), so the same filter slides captions in and scrolls credits.
 - ffmpeg's `drawbox` works out its position once, so a moving divider line must be an overlay (overlay `x` is evaluated every frame). `crop` `x` is also evaluated every frame, but its width is fixed; pad the source so the crop never runs off it. `geq` masks work but are about seven times slower.
 - A large working factory is hard to read in a demo. Explain each recipe first on a small isolated scene (infinity chests and pipes in, full output belts out), then show the real build in short glances (Space Lab v3, after feedback on v2).

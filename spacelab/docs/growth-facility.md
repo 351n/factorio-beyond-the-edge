@@ -4,9 +4,9 @@ Technical reference for the <img src="../../docs/icons/bte-growth-facility.png" 
 
 ## Single-machine multi-specimen rendering
 
-In Factorio, an `assembling-machine` displays one shared `graphics_set` regardless of which recipe is selected, yet the Growth Facility visually grows four distinct biological species inside its nineteen transparent cloning vats—complete with recipe-specific nutrient broth colors, subsurface vat illumination, and `32`-frame organism growth cycles.
+In Factorio, an `assembling-machine` displays one shared `graphics_set` regardless of which recipe is selected. The Growth Facility still shows a different species in its nineteen vats for each of its four recipes, with its own fluid color, vat light, and `32`-frame growth cycle.
 
-To achieve this natively in the C++ renderer with zero runtime Lua overhead (`Space Lab` has no `control.lua`), each recipe claims one of Factorio's four `crafting_machine_tint` channels (`primary`, `secondary`, `tertiary`, and `quaternary`), setting its own channel to opaque white (`alpha = 1`) and the other three channels to fully transparent (`alpha = 0`):
+This needs no runtime Lua (Space Lab has no `control.lua`). Each recipe uses one of Factorio's four `crafting_machine_tint` channels (`primary`, `secondary`, `tertiary`, and `quaternary`), setting its own channel to opaque white (`alpha = 1`) and the other three channels to fully transparent (`alpha = 0`):
 
 | Recipe | Tint channel | Fluid tint `(R, G, B)` | Ambient light `(R, G, B)` | Specimen sheet |
 | --- | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Both `default_recipe_tint` and `recipe_not_set_tint` set all four channels to ze
 
 Both plants begin with the same seed profile. Yumako sends out seven fine rootlets in sequence before the trunk grows. The `32`-frame specimen cycle reserves `24` poses for growth and `8` for harvest. Fruit and pods detach before the stems withdraw; carapace plates or folded limbs separate before the animal is collected. The remaining seed or egg matches the first pose.
 
-`working_visualisations` in `spacelab/prototypes/entities.lua` stacks four layer groups in strict back-to-front order so vat illumination backlights the growing organisms as crisp silhouettes rather than washing them out:
+`working_visualisations` in `spacelab/prototypes/entities.lua` adds layers over the hull. From back to front, the order is as follows. The vat light is drawn behind the specimens, so they appear as clear silhouettes:
 
 1. **Base hull, shadow and fans:** The hull and shadow each store one frame, repeated for the `16`-frame machine clock. Two small opaque overlays show the fans against their grilles, cropped from the lit scene to retain local shadows and reflections. Each fan has four identical blades: ten evenly spaced poses cover 90°, and playback repeats the sheet three times per mechanical loop. Lamp highlights animate separately over the unlit lamp housings.
 2. **Nutrient fluid (`fluid.png` × 4 channels):** `16`-frame liquid surface animation tinted by each recipe's broth color (`always_draw = true` so idle vats retain their contents, paused when not crafting).
@@ -36,13 +36,13 @@ Because all four `crafting_machine_tint` slots are occupied, adding a fifth dist
 
 ## Fluid pass-throughs and prototype conventions
 
-- **Three pass-through fluid lanes:** Three `1,000`-unit `input` fluid boxes span west-to-east at tile offsets `y = -2`, `0`, and `+2` (`x = ±4`) with `input-output` flow connections, allowing rows of Growth Facilities to share continuous Water, Steam, and Ammonia manifolds without external underground pipe weaving.
+- **Three pass-through fluid lanes:** Three `1,000`-unit `input` fluid boxes span west to east in the default orientation (the building can be rotated) at tile offsets `y = -2`, `0`, and `+2` (`x = ±4`) with `input-output` flow connections, allowing rows of Growth Facilities to share continuous Water, Steam, and Ammonia manifolds without external underground pipe weaving.
 - **Spoilage preservation:** Every `bte-spacelab-growth` recipe sets `preserve_products_in_machine_output = true`, pausing freshness decay on harvested Yumako, Jellynut, Biter Eggs, and Pentapod Eggs until an inserter extracts them.
 - **Vanilla subgroup integration:** Space Lab defines no custom crafting tab; items and recipes slot directly into Space Age's `agriculture`, `agriculture-processes`, `space-material`, and `space-crushing` subgroups, and planetary science overrides mutate `data.raw.recipe[...].surface_conditions = nil` in `data-final-fixes.lua` after all other mods load.
 
 ## 3D model and isometric projection
 
-Blender Cycles renders the hull, glazing and ground shadow. The roof and walls have low opacity because the view into a vat also crosses its cylindrical glass. The fluid and specimen passes stay in WebGL: the fluid uses a bottom-lit shader with scrolling cloud maps, and the specimens use recipe-coloured underlights and animated shell opacity. Both renderers use the same parent transforms to place the vats in five staggered rows (3–4–5–4–3).
+Blender Cycles renders the hull, glazing and ground shadow. The roof and walls have low opacity because the view into a vat also crosses its cylindrical glass. The fluid and specimen passes stay in WebGL: the fluid uses a bottom-lit shader with scrolling cloud maps, and the specimens use recipe-colored underlights and animated shell opacity. Both renderers use the same parent transforms to place the vats in five staggered rows (3–4–5–4–3).
 
 The six glass walls lean inward by 11° from the deck to the eaves, so the roof is smaller than the floor of the hall. At the deck, each wall stands one inter-vat gap plus a small margin (0.15 tiles on the flat walls) from the nearest outer vat flange, measured perpendicular to the pane. This margin keeps the leaning glass and corner ribs clear of the outer vats and overhead pipe drops. The outline follows the five vat rows rather than a scaled copy of the plinth. The plinth is a sloped hexagonal footing with six corner buttresses, not a square plate, and it keeps its full depth for the fluid connections. The roof peak clears the vat hubs by 0.6 tiles. The ceiling fog is clipped to the smaller outline at the eaves. The controller stands on the exposed south ledge; its red (east) and green (west) terminals are part of the hull. The assembling machine's four `circuit_connector` entries in `prototypes/entities.lua` use the same wire and shadow points because rotating the machine does not rotate its artwork. Reproject those points if the controller moves: at the 50° camera elevation, a tip at `(x, height, z)` draws at `(x, z − height × cot(50°))` in tile units.
 

@@ -13,7 +13,7 @@ Homecoming Journey takes a modular, vanilla-first approach. The campaign builds 
 Homecoming Journey requires all four sibling mods:
 
 - **[Space Lab](../spacelab/README.md)** lets space platforms extract every remaining resource from asteroids, which opens up full production in deep space. Platforms can then manufacture all 12 science packs and late-game products such as cryogenic coolant and fusion fuel.
-- **[Warp Drive](../warp-drive/README.md)** detects tachyon signals and moves space platforms through subspace at warp speed. Its tachyon readings greatly accelerate research, and its speed makes the full 4,000,000 km trip to the Shattered Planet practical.
+- **[Warp Drive](../warp-drive/README.md)** detects tachyon signals and lets space platforms enter subspace and travel at warp speed. Its tachyon readings greatly accelerate research, and its speed makes the full 4,000,000 km trip to the Shattered Planet practical.
 - **[Mechanoids — Guardians of the Ruins](../mechanoids/VISION.md)** introduces the Fulgoran security machines that guard the ruins. Each site starts with a fixed garrison, and cleared sites face raids about every 30 minutes.
 - **[Stargate](../stargate/README.md)** provides direct subspace travel between planet surfaces, circuit-controlled gate dialling, and automated rail transit between planets.
 
@@ -82,4 +82,4 @@ Two sets of Stargate logistics upgrades remain **optional**. Players who rely on
 - **Precursor mystery, Fulgoran engineering:** Unknown builders left one gate per world. The Fulgorans reverse-engineered those rings, guarded them with Mechanoids, and left behind the script, astrogation data, and orbital hardware the engineer uses to get home.
 - **One gate per planet, open order:** Fulgora reveals Vulcanus, Gleba, and Aquilo at once, and any restored gate can dial any discovered world. Players choose the order of expeditions while raids keep cleared outposts under pressure.
 - **Optional logistics:** Circuit dialling, rail transit, and player-crafted Stargates reward players who build interplanetary train networks. Players who prefer space platforms never depend on them.
-- **A finale for all four mods:** The player assembles the orbital gate in space, flies it to the Shattered Planet, finishes the databank research under Warp Drive boost on the way, charges the gate from spare fusion power, and dials home.
+- **A finale for all four mods:** The player assembles the orbital gate in space, takes it to the Shattered Planet, finishes the databank research under Warp Drive boost on the way, charges the gate from spare fusion power, and dials home.

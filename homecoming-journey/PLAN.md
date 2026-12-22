@@ -19,7 +19,7 @@ The planned mod is `bte-homecoming-journey`, titled `Beyond the Edge: Homecoming
 Each mod owns a clear part of the campaign:
 
 - **Homecoming** owns the discovery triggers and the five ancient gate sites (one per planet). It checks each site for solid ground and gates the story, address discovery, and restoration steps. It also owns the four hardware segments, the four databanks, the **Fulgoran Codex and coordinate dialer** window, the **Inter-Stellar Stargate** and its surplus charging, the Shattered Planet route check, and the victory state.
-- **Mechanoids** owns Fulgoran unit behaviour, garrison rosters, the record of which garrisons are cleared, and raid spawning.
+- **Mechanoids** owns Fulgoran unit behavior, garrison rosters, the record of which garrisons are cleared, and raid spawning.
 - **Stargate** owns the `14×14` gate buildings, material delivery, planetary power through `power_bank.lua`, `0 W` receiving-only veils, safe transfers, destination visibility, and train passage. That includes handling trains safely when a gate collapses.
 
 The mods talk only through versioned `remote` interfaces and custom events. No mod reads another mod's `storage` or loads assets from another mod's `__bte-<mod>__/` path. Installing Mechanoids and Stargate without Homecoming never switches on campaign rules.
@@ -124,7 +124,7 @@ Each sibling must provide:
 | **H1** | First Fulgora link | The Warp Drive signal leads to `nauvis-gate`. Clearing it yields `DB 1` and *Ruin Deciphering*. Restoration opens the one-way jump to `fulgora-gate`. Restoring `fulgora-gate` yields `HW 1` and reveals the three outer gates, and the first return trip unlocks optional Stargate upgrades. |
 | **H2** | Five-gate network | All five sites are placed on solid ground across five planets, dial freely once discovered, and can be finished in any order. All hardware and databanks are recoverable. Raids run with safe train collapse, and player gates unlock after all five gates. |
 | **H3** | Orbital finale | Segment alignment and merging, the Codex and dialer, the Shattered Planet fly-through check, gate charging, victory, and continued play all work. |
-| **H3.5** | Flagship benchmark | A playtest flies a flagship with about twelve fusion reactors along the full route under combat and Warp Drive load. The results set the capacitor size, maintenance load, and charge time. |
+| **H3.5** | Flagship benchmark | A playtest sends a flagship with about twelve fusion reactors along the full route under combat and Warp Drive load. The results set the capacitor size, maintenance load, and charge time. |
 | **H4** | Release | Pacing of the voyage against the research, rail against space platform logistics, generated art and audio, `README.md`, and `tests/prototypes.py` are done. |
 
 Validation needs the following:

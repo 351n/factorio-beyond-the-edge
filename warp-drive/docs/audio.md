@@ -4,7 +4,7 @@ Technical reference for the **Beyond the Edge: Warp Drive** procedural sound ban
 
 ## Procedural sound bank
 
-Every sound in `warp-drive/resources/audio/` is deterministically synthesized at `48 kHz` Ogg Vorbis from pure Python (`warp-drive/resources/audio/generate.py`, using standard library math and `ffmpeg` `libvorbis` encoding with no external audio samples):
+Every sound in `warp-drive/resources/audio/` is synthesized as `48 kHz` Ogg Vorbis by a Python script (`warp-drive/resources/audio/generate.py`, using standard library math and `ffmpeg` `libvorbis` encoding with no external audio samples):
 
 | Asset group | Duration | Channels | Acoustic role |
 | --- | --- | --- | --- |
@@ -13,15 +13,15 @@ Every sound in `warp-drive/resources/audio/` is deterministically synthesized at
 | `warp-activation.ogg` | `5.0 s` | Stereo | Suction buildup, `0.54 s` dimensional breach vortex, stereo hall bloom, and crossfade into warp ambience. |
 | `warp-deactivation.ogg` | `3.2 s` | Stereo | Reversed vortex collapse, normal-space re-entry thump, capacitor spin-down, and relay clunk. |
 | `warp-background-01.ogg`, `02.ogg` | `6.0 s` each | Mono | Alternating `12 s` phase-contiguous ship-wide subspace ambience and sonar pings. |
-| `warp-field-hum.ogg` | `256` ticks (`~4.27 s`) | Mono | Seamless positional loop emitted by the Warp Drive core itself during subspace flight. |
+| `warp-field-hum.ogg` | `256` ticks (`~4.27 s`) | Mono | Seamless positional loop emitted by the Warp Drive core itself during warp. |
 
-All sound prototypes register under Factorio's `game-effect` mixer category rather than `ambient` (which maps to the music volume slider and defaults to roughly one-third of effects volume). Midrange harmonics above `150 Hz` carry every cue so charge progression and transitions remain clear on laptop speakers and compact headphones as well as full-range audio setups.
+All sound prototypes register under Factorio's `game-effect` mixer category rather than `ambient` (which maps to the music volume slider and defaults to roughly one-third of effects volume). Every cue has midrange harmonics above `150 Hz`, so it stays audible on laptop speakers and small headphones.
 
 ## Synthesis architecture
 
 ### Seamless charge steps and matched aborts
 
-Each `0.5 s` charge step (`24,000` samples with `libvorbis` preroll compensation) is built from harmonic oscillators completing exact integer cycle counts across the file, aligned on a shared zero-crossing with a `6 ms` edge taper so consecutive steps join without clicks as capacitor charge climbs. Every `warp-failed-activation-NN.ogg` starts at the exact pitch and harmonic profile of step `NN` before sagging unevenly and dropping out, ensuring an aborted charge sounds like the live machine losing containment rather than cutting to a generic sound effect.
+Each `0.5 s` charge step (`24,000` samples with `libvorbis` preroll compensation) is built from harmonic oscillators completing exact integer cycle counts across the file, aligned on a shared zero-crossing with a `6 ms` edge taper so consecutive steps join without clicks as capacitor charge climbs. Every `warp-failed-activation-NN.ogg` starts at the exact pitch and harmonic profile of step `NN` before sagging unevenly and dropping out, so an aborted charge continues from the sound that was playing.
 
 ### Dimensional breach and vortex transition
 
@@ -29,11 +29,11 @@ Each `0.5 s` charge step (`24,000` samples with `libvorbis` preroll compensation
 
 1. **Suction (`0.00 – 0.54 s`):** Continues the step-20 waveform while sweeping the capacitor whine upward by `1.6` octaves alongside rising air intake and reverse-hall pre-verb, dropping to near-silence for a split-second breath immediately before breach.
 2. **Dimensional breach (`0.54 s`):** Layers a `90 Hz → 30 Hz` sub-bass displacement thump, a stereo feedback-comb phasing roar (`0.4 ms → 9 ms` delay sweep), resonant howling wind bands, and a `55 Hz` detuned harmonic drone pulsing at the core's `1.875 Hz` cycle inside a Freeverb-style stereo hall.
-3. **Ambience handoff:** Sub-`120 Hz` energy tapers back so a `4 ms` look-ahead limiter (`0.64` ceiling, keeping Vorbis reconstruction peaks below `-0.5 dBFS`) preserves midrange punch while fading the final seconds of the `12 s` background composition underneath—landing on the exact phase boundary where `warp-background-01.ogg` begins.
+3. **Ambience handoff:** Sub-`120 Hz` energy tapers back so a `4 ms` look-ahead limiter (`0.64` ceiling, keeping Vorbis reconstruction peaks below `-0.5 dBFS`) preserves midrange punch while fading the final seconds of the `12 s` background composition underneath. It ends on the exact phase boundary where `warp-background-01.ogg` begins.
 
 ### Positional core hum
 
-`warp-field-hum.ogg` sustains the `55 Hz` harmonic drone alongside band-passed plasma breath and subtle electrical sparks across `256` game ticks—exactly four `64`-tick building animation cycles (`204,800` samples without preroll). Filtered noise is rendered across two consecutive loop passes, retaining the second pass so filter startup transients never cause a loop seam.
+`warp-field-hum.ogg` sustains the `55 Hz` harmonic drone alongside band-passed plasma breath and subtle electrical sparks across `256` game ticks, exactly four `64`-tick building animation cycles (`204,800` samples without preroll). Filtered noise is rendered across two consecutive loop passes, retaining the second pass so filter startup transients never cause a loop seam.
 
 ## Runtime playback and save-safe scheduling
 

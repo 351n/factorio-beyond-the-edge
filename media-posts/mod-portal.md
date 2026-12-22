@@ -2,7 +2,7 @@
 
 Everything needed to publish each mod on <https://mods.factorio.com>:
 
-- `<mod>/mod-portal/portal.md`: the summary, category, tags, license, links, and the Markdown description to paste.
+- `<mod>/mod-portal/portal.md`: the summary, category, tags, license, links, and the Markdown description to paste. Write it by the [writing guide](../docs/writing-guide.md).
 - `<mod>/mod-portal/gallery/`: screenshots for the gallery, uploaded in file-name order.
 - `../<mod>/thumbnail.png`: the 144x144 mod thumbnail in the repository's mod root, packaged in the zip and also uploaded on the portal.
 

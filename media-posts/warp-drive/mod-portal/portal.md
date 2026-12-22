@@ -4,7 +4,7 @@ Fields to enter at https://mods.factorio.com when uploading `bte-warp-drive_<ver
 
 | Field | Value |
 | --- | --- |
-| Summary | Tired of crawling to the Shattered Planet? Research a Warp Drive with deep-space tachyons, then jump your platform into subspace: no asteroids, and many times the speed on the long route out and back. |
+| Summary | Adds the Warp Drive, a space platform building that lets the platform enter subspace and travel at 10 or more times its thruster speed. It also speeds up research with deep-space tachyons. |
 | Category | Content |
 | Tags | Planets, Transportation, Circuit network, Power |
 | License | MIT |
@@ -19,9 +19,9 @@ Paste everything below the line into the Description field (Markdown). Check in 
 
 ---
 
-Warp Drive adds one space platform building with two modes. As a tachyon detector, it speeds up research of **Practical Warp Drive**, more so the deeper the platform flies. As a warp drive, it carries the platform through subspace at 10 times its thruster speed or more, out of reach of asteroids.
+Adds the Warp Drive, a space platform building with two modes. As a warp drive, it lets the platform enter subspace and travel at 10 or more times its thruster speed, with no asteroids in the way. As a tachyon detector, it speeds up research, and the bonus grows as the platform travels deeper into space.
 
-![Warp Drive at warp](https://raw.githubusercontent.com/megaboich/factorio-beyond-the-edge/main/warp-drive/docs/warp-drive-warp.gif)
+![Warp Drive in warp](https://raw.githubusercontent.com/megaboich/factorio-beyond-the-edge/main/warp-drive/docs/warp-drive-warp.gif)
 
 ### Demo video
 
@@ -31,27 +31,30 @@ Warp Drive adds one space platform building with two modes. As a tachyon detecto
 
 ### How it works
 
-- **Two modes:** the drive works either as a tachyon detector or as a warp drive. A switch in its window picks the mode.
-- **Tachyon detector:** build the Warp Drive on a platform and it observes subspace tachyons. Their signal grows stronger the further you fly into deep space, and it speeds up research of the enormously expensive **Practical Warp Drive**.
-- **Warp travel:** once researched, the same building charges up and breaches subspace with a shockwave. At warp the platform travels 10 times faster or more, climbing warp levels as engine speed and power allow, and asteroids cannot reach it.
-- **The trade-off:** no asteroids also means no raw materials. Long flights become an automation puzzle: warp, drop out, collect, repeat.
-- **Circuit control:** engage and disengage warp, or run the detector, from circuit conditions, and read warp telemetry signals.
-- **Science boost:** after research, the detector boosts science in onboard labs, or remotely in planetary labs.
+First, unlock warp travel by researching **Practical Warp Drive**:
 
-Thrusters, fuel, platform weight and power generation all still matter. Warp is faster travel, not teleportation. One Warp Drive per platform.
+1. Research **Theoretical Warp Drive**, then build a Warp Drive on a space platform. It starts as a tachyon detector.
+2. Select **Practical Warp Drive** as the active research. It costs a billion science units, so it needs the detector's bonus.
+3. Send the platform toward the Shattered Planet. The bonus grows with distance, speed, and detector power.
+
+Once **Practical Warp Drive** is researched:
+
+- **Enter warp:** Set the drive to warp mode and press **Engage warp drive**. The warp level rises with thruster speed and power: 10 times faster at Warp-1, 50 times at Warp-5.
+- **Collect resources:** No asteroids appear in warp, so your platform has to leave warp from time to time to collect them. Circuit conditions can automate this.
+- **Boost other research:** Outside warp, the detector speeds up any research, in laboratories on the platform or on planets.
+
+Your platform still needs thrusters, fuel, and enough power. The heavier it is, the more power warp takes. Each platform can have one Warp Drive.
 
 ### Full manual
 
-Technology costs, energy formulas, circuit signals and tuning tips are in the manual on GitHub:
+Costs, formulas, and circuit signals are in the manual on GitHub:
 https://github.com/megaboich/factorio-beyond-the-edge/tree/main/warp-drive
 
 ### Compatibility
 
 - Requires Factorio 2.1 with Space Age.
-- Needs no mod other than Space Age.
 - Other Beyond the Edge mods: [Space Lab](https://mods.factorio.com/mod/bte-spacelab) and [Stargate](https://mods.factorio.com/mod/bte-stargate).
-- Safe to add to an existing late-game save: it changes no existing recipe, technology or building, and does nothing until you research it and place a drive.
-- Adds no new labs, science packs or items besides the drive itself.
+- Can be added to an existing save. It does not change existing recipes, technologies, or buildings.
 
 Bug reports and ideas are welcome on [GitHub Issues](https://github.com/megaboich/factorio-beyond-the-edge/issues) or the Discussion tab.
 

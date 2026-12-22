@@ -14,9 +14,9 @@ This file lists proposals that are not implemented. Shipped behavior lives in [`
 
 - Coal has some nitrogen in it. In the past, factories made ammonia by heating coal with steam.
 - Coal can be made in orbit with the vanilla Coal Synthesis recipe (5 Carbon, 1 Sulfur, and 10 Water make 1 Coal). So a coal recipe works on space platforms and on planets.
-- Sulfuric acid does not free ammonia. It holds on to it and makes ammonium sulfate, a fertilizer. To get the ammonia out, a base like Calcite is needed.
+- Sulfuric acid does not release ammonia. It binds it as ammonium sulfate, a fertilizer. To get the ammonia out, a base like Calcite is needed.
 - The current Ammonia Extraction recipe (Stone, Water, and Steam) is also plausible. Some asteroids have ammonia locked in their rock, and samples from the asteroids Ryugu and Bennu show this.
-- Plan: keep 2 recipes.
+- Plan: keep the current recipe and add a second one.
 
 ### Proposed recipe
 

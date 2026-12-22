@@ -27,4 +27,4 @@ The suite builds a temporary mod set and checks:
 
 ## Not covered
 
-Headless runs (`--benchmark`) have no player, so GUI code and anything that depends on what a player sees, such as smoke culling, are only exercised in the visible game. Scripted tests do not replace interactive checks for GUI behaviour, visuals, natural travel direction and speed, real brownouts, robots and ghosts, asteroid removal, or wire geometry.
+Headless runs (`--benchmark`) have no player, so GUI code and anything that depends on what a player sees, such as smoke culling, are only exercised in the visible game. Scripted tests do not replace interactive checks for GUI behavior, visuals, natural travel direction and speed, real brownouts, robots and ghosts, asteroid removal, or wire geometry.

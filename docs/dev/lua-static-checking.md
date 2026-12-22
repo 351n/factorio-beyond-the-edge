@@ -57,4 +57,4 @@ The checker fails on warnings and errors. It checks table shapes, nil, every mem
 - The runner matches FMTK's generated text, so an API documentation change can stop it with `FMTK declaration changed`. Factorio 2.1.28 marked the `or_create` parameter of `LuaEntity.get_wire_connector` as optional and put `true` in backticks. The runner now accepts both forms. To fix a similar error, compare the pattern in `compatible_library` with the file under `tmp/luals/factorio/library/`.
 - Disposable probes rejected a string setting default, a numeric `RecipePrototype.enabled`, a string `LuaEntity.health`, and a sprite with a missing `line_length` and string width. A data script referencing `game` failed with `undefined-global`. Repeat these probes when updating the checker or generator.
 
-Static checks cannot verify event ordering, migrations, network behaviour, rail movement, or rendering. Keep the corresponding Factorio tests.
+Static checks cannot verify event ordering, migrations, network behavior, rail movement, or rendering. Keep the corresponding Factorio tests.

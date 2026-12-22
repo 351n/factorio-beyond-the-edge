@@ -8,11 +8,12 @@ Each mod is packaged, versioned, and playable independently.
 
 ✅ Latest version: [0.1.1](https://mods.factorio.com/mod/bte-spacelab) (2026-12-10).
 
-Expands what space platforms can produce:
-- New asteroid-processing recipes extract every resource, most notably **stone**, **tungsten**, and **holmium**.
-- A new building, the **Growth Facility**, grows Gleba crops and incubates biter and pentapod eggs.
-- A new resource, **Flurolite**, comes from red asteroids and supplies lithium and fluorine chemistry.
-- All 12 science packs can be crafted in space.
+Lets space platforms produce all 12 science packs without supplies from planets.
+
+- **Asteroid recipes** produce **stone**, **ammonia**, **tungsten**, **holmium**, and uranium.
+- **Flurolite**, a rare mineral from asteroids, is processed into lithium brine and fluorine.
+- The **Growth Facility** grows Gleba crops and multiplies biter and pentapod eggs.
+- The science packs of Vulcanus, Fulgora, Gleba, and Aquilo can be crafted in space.
 
 <table>
   <tr>
@@ -25,21 +26,23 @@ Expands what space platforms can produce:
   </tr>
 </table>
 
-With these additions, a **Space Lab** platform can produce every science pack in deep space with no resupply from planets. It can cruise indefinitely in the **Shattered Planet** asteroid belt and run research on its own.
+A platform can stay on the route to the **Shattered Planet** and run research on its own.
 
-Full mechanics, recipes, and technology tables: [Space Lab manual](spacelab/README.md).
+Recipes and technologies: [Space Lab manual](spacelab/README.md).
 
 ## Beyond the Edge: Warp Drive
 
 ✅ Latest version: [0.2.0](https://mods.factorio.com/mod/bte-warp-drive) (2026-12-10).
 
-Adds the **Warp Drive**, a platform building that breaks through the subspace barrier. In warp, a platform travels **10×** to **100×** faster.
-- Thruster speed sets the warp level. Each level needs **50 km/s** of thruster speed and multiplies it by a further **10×**:
+Adds the **Warp Drive**, a space platform building for faster travel and research.
+
+- In warp, a platform travels at 10 or more times its thruster speed, and no asteroids appear.
+- Thruster speed sets the warp level. Each level needs **50 km/s** of thruster speed and multiplies the platform's speed by another 10:
     - **Warp-1** at 50 km/s: **500 km/s**
     - **Warp-5** at 250 km/s: **12,500 km/s**
     - **Warp-10** at 500 km/s: **50,000 km/s**
-- Outside of warp, the drive works as a **tachyon detector**. It gives a large research boost to laboratories on the same platform or on planets.
-- The boost is **10×** stronger when science is produced on the drive's own platform (possible with Space Lab).
+- The drive also works as a **tachyon detector**, which speeds up research in laboratories on the same platform or on planets.
+- The bonus is 10 times higher for laboratories on the drive's own platform. Space Lab can supply them with science packs there.
 
 <table>
   <tr>
@@ -52,9 +55,9 @@ Adds the **Warp Drive**, a platform building that breaks through the subspace ba
   </tr>
 </table>
 
-With the Warp Drive, trips between planets take seconds. The long journey to the Shattered Planet becomes practical: a fast platform covers the whole distance in about 15 minutes.
+At a thruster speed of 150 km/s, a platform reaches the Shattered Planet from the Solar System Edge in about 15 minutes.
 
-Full mechanics, formulas, and circuit controls: [Warp Drive manual](warp-drive/README.md).
+Operation, formulas, and circuit control: [Warp Drive manual](warp-drive/README.md).
 
 ## Beyond the Edge: Stargate
 

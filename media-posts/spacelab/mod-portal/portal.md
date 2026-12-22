@@ -4,7 +4,7 @@ Fields to enter at https://mods.factorio.com when uploading `bte-spacelab_<versi
 
 | Field | Value |
 | --- | --- |
-| Summary | Run a complete late-game science chain in orbit: asteroid stone, ammonia, lithium, fluorine, holmium and tungsten, a new Growth Facility for Gleba crops and eggs, and all four planetary science packs made on your platform. |
+| Summary | Adds asteroid recipes, the mineral Flurolite, and the Growth Facility, so that space platforms can produce all 12 science packs without supplies from planets. |
 | Category | Content |
 | Tags | Planets, Manufacturing, Mining, Fluids |
 | License | MIT |
@@ -19,7 +19,7 @@ Paste everything below the line into the Description field (Markdown). Check in 
 
 ---
 
-Space Lab adds asteroid processing recipes, a Growth Facility for Gleba crops and eggs, and crafting of the four planetary science packs on space platforms. With it, one platform can make every science pack without supplies from planets.
+Adds asteroid recipes, the mineral Flurolite, and the Growth Facility, so that space platforms can produce all 12 science packs without supplies from planets.
 
 ![Growth Facility incubating Biter Eggs](https://raw.githubusercontent.com/megaboich/factorio-beyond-the-edge/main/spacelab/docs/growth-facility-biter-egg.gif)
 
@@ -31,25 +31,24 @@ Space Lab adds asteroid processing recipes, a Growth Facility for Gleba crops an
 
 ### What it adds
 
-- **Asteroid chemistry:** new Crusher and Cryogenic Plant recipes recover stone, ammonia, lithium brine, fluorine and trace uranium from ordinary asteroid chunks.
-- **Flurolite:** a rare new mineral from asteroid chunks that feeds high-tier chemistry.
-- **Shattered Synthesis:** turns promethium chunks into tungsten and holmium ore.
-- **Growth Facility:** a 9x9 orbital bio-lab. One seed grows 57 Yumako or Jellynut, and one biter or pentapod egg becomes 19. Nothing spoils while it stays inside.
-- **Science in orbit:** agricultural, cryogenic, electromagnetic and metallurgic science packs can be crafted on space platforms with their usual machines.
+- **Shattered Synthesis:** The Crusher turns red promethium asteroid chunks into tungsten ore, with a chance of holmium ore, Flurolite, and uranium ore.
+- **Growth Facility:** Grows 57 Yumako or Jellynut from one seed, and turns one biter or pentapod egg into 19. Products do not spoil while they stay inside.
+- **Science packs in orbit:** Agricultural, cryogenic, electromagnetic, and metallurgic science packs can be crafted on space platforms.
+- **Stone and ammonia:** The Crusher also produces stone from common asteroid chunks. The Cryogenic Plant turns the stone into ammonia.
+- **Flurolite:** A rare mineral from all asteroid chunks. The Cryogenic Plant turns it into lithium brine and fluorine.
 
-Three technologies unlock it all: **Asteroid Stone Processing**, **Flurolite Processing** and **Growth Facility**.
+Three technologies unlock these features: **Asteroid Stone Processing**, **Flurolite Processing**, and **Growth Facility**.
 
 ### Full manual
 
-Recipes, yields, technology costs and balance values are in the manual on GitHub:
+Recipes and technology costs are in the manual on GitHub:
 https://github.com/megaboich/factorio-beyond-the-edge/tree/main/spacelab
 
 ### Compatibility
 
 - Requires Factorio 2.1 with Space Age.
-- Needs no mod other than Space Age.
 - Other **Beyond the Edge** mods: [Warp Drive](https://mods.factorio.com/mod/bte-warp-drive) and [Stargate](https://mods.factorio.com/mod/bte-stargate).
-- Safe to add to an existing late-game save: it only adds new recipes, technologies and a building. The one vanilla change removes the surface conditions from the four planetary science pack recipes, which only allows more, so existing factories keep running as before.
+- Can be added to an existing save. The only change to the base game is that the four science packs above can be crafted in more places.
 
 Bug reports and ideas are welcome on [GitHub Issues](https://github.com/megaboich/factorio-beyond-the-edge/issues) or the Discussion tab.
 
